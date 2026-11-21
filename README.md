@@ -88,7 +88,7 @@ Settings go in a `.env` file in the project folder. Copy `.env.example` to start
 | `MONTHLY_CAP_USD` | Default monthly spending limit for Claude (also settable in the app) |
 | `QUOTA_GB` | Storage limit per account (default `20`) |
 | `APP_SECRET` | 64 hex characters used to encrypt API keys; otherwise `secret.key` is generated |
-| `ALLOW_CUSTOM_AI` | Set to `1` to let every account, not just the first, use the Other provider |
+| `ALLOW_CUSTOM_AI` | Set to `1` to let every account use the Other provider even when the app is reachable from other computers (otherwise only the first account can then) |
 | `ELEARNING_ORIGINS` | Comma-separated `https://` sites, such as your university eLearning, allowed to send slides straight into the app |
 
 ## Running on a server
@@ -127,7 +127,7 @@ If the project is in a folder that syncs to the cloud (such as an iCloud Desktop
 - Uploads are limited to known file types and served in a sandbox, so a file can't run scripts.
 - Every record and file belongs to one account, and every database query is limited to it.
 - API keys are encrypted with AES-256-GCM. The browser only sends prompts; the server adds the key.
-- The Other provider can reach any address, so only the first account can use it unless `ALLOW_CUSTOM_AI=1`. Its key is only ever sent to the address it was saved for.
+- The Other provider makes the server connect to the address you enter. Every account can use it while the app runs only on your computer; once it's reachable from elsewhere, only the first account can, unless `ALLOW_CUSTOM_AI=1`. Cloud metadata addresses are always refused, and its key is only ever sent to the address it was saved for.
 
 ## Development
 

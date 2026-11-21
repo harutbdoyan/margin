@@ -26,6 +26,8 @@ export function cleanBaseURL(u) {
   try { url = new URL(String(u || "").trim()); } catch { return null; }
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
   if (url.username || url.password) return null;
+  // never cloud metadata services (they hand out credentials to anything on the machine)
+  if (/^(169\.254\.|\[fe80:|\[fd00:ec2::254\]|metadata\.google\.internal$)/i.test(url.hostname)) return null;
   url.hash = ""; url.search = "";
   return url.toString().replace(/\/+$/, "");
 }
@@ -38,7 +40,13 @@ export function cleanBaseURL(u) {
 function rawAi(userId) { const a = getPrefs(userId).ai; return a && typeof a === "object" ? a : {}; }
 // A custom server address makes this server send requests wherever it points, so only the owner may set one
 // (or everyone, with ALLOW_CUSTOM_AI=1 in .env).
-export const customAllowed = userId => process.env.ALLOW_CUSTOM_AI === "1" || isOwner(userId);
+// True while the server can only be reached from this computer: loopback HOST, no extra ALLOWED_HOSTS and no
+// TRUST_PROXY (a reverse proxy or tunnel on this machine also connects from 127.0.0.1).
+export const LOCAL_ONLY = ["127.0.0.1", "localhost", "::1"].includes(process.env.HOST || "127.0.0.1") && !String(process.env.ALLOWED_HOSTS || "").trim() && !process.env.TRUST_PROXY;
+// The custom provider makes the server fetch any address. Everyone using a local-only app is on this computer
+// anyway, so they may all use it; once the app is reachable from elsewhere, only the first account (or everyone
+// with ALLOW_CUSTOM_AI=1).
+export const customAllowed = userId => LOCAL_ONLY || process.env.ALLOW_CUSTOM_AI === "1" || isOwner(userId);
 const okProvider = (userId, p) => typeof p === "string" && Object.hasOwn(PROVIDERS, p) && (p !== "custom" || customAllowed(userId));
 function tiersOf(a, p) {
   const t = (a.tiersBy && typeof a.tiersBy === "object" && a.tiersBy[p]) || (a.provider === p && a.tiers) || {};

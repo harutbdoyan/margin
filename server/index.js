@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { db, assetPath, getPrefs, setPrefs, monthStart } from "./db.js";
-import { PROVIDERS, TIERS, TIER_LABEL, ANTHROPIC_KEY_RE, KEY_RE, cleanBaseURL, customAllowed, aiSettings, saveAiSettings, keyFor, aiStatus, listModels, guessTiers, providerReady, connectedProviders, resolveRoute, modelsFor, rememberModels } from "./providers.js";
+import { PROVIDERS, TIERS, TIER_LABEL, ANTHROPIC_KEY_RE, KEY_RE, cleanBaseURL, customAllowed, LOCAL_ONLY, aiSettings, saveAiSettings, keyFor, aiStatus, listModels, guessTiers, providerReady, connectedProviders, resolveRoute, modelsFor, rememberModels } from "./providers.js";
 import { MODELS, EFFORTS, TASKS } from "./models.js";
 import {
   COOKIE, checkLogin, createSession, readSession, destroySession, cookieOptions, parseCookies, safeEqual,
@@ -97,8 +97,7 @@ const json = (limit = "64kb") => express.json({ limit });
 // - with ALLOWED_EMAILS set, only those emails;
 // - otherwise anyone, but only while the server is reachable from this computer alone: loopback HOST, no extra
 //   ALLOWED_HOSTS and no TRUST_PROXY (a reverse proxy or tunnel on this machine also connects from 127.0.0.1),
-//   and the request itself is addressed to localhost.
-const LOCAL_ONLY = ["127.0.0.1", "localhost", "::1"].includes(HOST) && !String(process.env.ALLOWED_HOSTS || "").trim() && !process.env.TRUST_PROXY;
+//   and the request itself is addressed to localhost. (LOCAL_ONLY is in providers.js.)
 const LOCAL_HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
 const allowList = () => String(process.env.ALLOWED_EMAILS || "").split(",").map(s => s.trim()).filter(Boolean);
 const openSignup = req => !allowList().length && LOCAL_ONLY && LOCAL_HOSTS.has(String(req.headers.host || "").toLowerCase());
@@ -176,7 +175,7 @@ async function connectProvider(req, res) {
   const provider = String(req.body?.provider || "anthropic");
   const info = Object.hasOwn(PROVIDERS, provider) ? PROVIDERS[provider] : null;
   if (!info) return res.status(400).json({ code: "bad_provider", message: "Unknown AI provider." });
-  if (info.needsBase && !customAllowed(userId)) return res.status(403).json({ code: "not_allowed", message: "Only the first account on this app can connect its own AI server." });
+  if (info.needsBase && !customAllowed(userId)) return res.status(403).json({ code: "not_allowed", message: "Only the first account can connect its own AI server while this app is reachable from other computers." });
   let baseURL = info.base || "";
   if (info.needsBase) {
     baseURL = cleanBaseURL(req.body?.baseURL);
@@ -222,7 +221,7 @@ app.put("/api/settings/ai/tiers", needUser, json(), (req, res) => {
   const userId = req.user.userId, s = aiSettings(userId);
   const provider = String(req.body?.provider || s.provider);
   if (!Object.hasOwn(PROVIDERS, provider) || provider === "anthropic") return res.status(400).json({ code: "bad_provider", message: "Pick Claude models per feature under Account → Models." });
-  if (provider === "custom" && !customAllowed(userId)) return res.status(403).json({ code: "not_allowed", message: "Only the first account on this app can use its own AI server." });
+  if (provider === "custom" && !customAllowed(userId)) return res.status(403).json({ code: "not_allowed", message: "Only the first account can use its own AI server while this app is reachable from other computers." });
   const tiers = {};
   for (const t of TIERS) {
     const v = String(req.body?.[t] || "").trim();

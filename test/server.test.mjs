@@ -96,9 +96,9 @@ async function freshServer(extraEnv = {}) {
   const port = await freePort();
   const srv = spawn(process.execPath, ["--no-warnings", "server/index.js"], { cwd: root, env: { ...env(), DATA_DIR: dir, PORT: String(port), ...extraEnv } });
   await waitFor(srv, "is running at");
-  const call = (method, p, body) => new Promise((res, rej) => {
+  const call = (method, p, body, extra = {}) => new Promise((res, rej) => {
     const data = body ? Buffer.from(JSON.stringify(body)) : null;
-    const r = http.request({ host: "127.0.0.1", port, method, path: p, headers: { host: `127.0.0.1:${port}`, origin: `http://127.0.0.1:${port}`, ...(data ? { "content-type": "application/json", "content-length": data.length } : {}) } }, resp => {
+    const r = http.request({ host: "127.0.0.1", port, method, path: p, headers: { host: `127.0.0.1:${port}`, origin: `http://127.0.0.1:${port}`, ...extra, ...(data ? { "content-type": "application/json", "content-length": data.length } : {}) } }, resp => {
       let t = ""; resp.on("data", d => t += d); resp.on("end", () => res({ status: resp.statusCode, headers: resp.headers, json: JSON.parse(t || "null") }));
     });
     r.on("error", rej); if (data) r.write(data); r.end();
@@ -127,6 +127,21 @@ test("behind a proxy (ALLOWED_HOSTS or TRUST_PROXY), sign-up isn't open to every
       assert.equal((await s.call("POST", "/api/auth/signup", { email: "stranger@example.com", password: PW })).status, 403);
     } finally { s.stop(); }
   }
+});
+
+test("own AI server: once the app is reachable from elsewhere, only the first account can use one", async () => {
+  const s = await freshServer({ ALLOWED_HOSTS: "study.example.com", ALLOWED_EMAILS: "bob@example.com" });
+  try {
+    const first = await s.call("POST", "/api/auth/signup", { email: "owner@example.com", password: PW });
+    const bob = await s.call("POST", "/api/auth/signup", { email: "bob@example.com", password: PW });
+    for (const [who, r, allowed] of [["owner", first, true], ["bob", bob, false]]) {
+      const cookie = r.headers["set-cookie"][0].split(";")[0];
+      const me = await s.call("GET", "/api/me", null, { cookie });
+      assert.equal((await s.call("GET", "/api/ai/providers", null, { cookie })).json.providers.some(p => p.id === "custom"), allowed, who);
+      const put = await s.call("PUT", "/api/settings/ai", { provider: "custom", baseURL: `http://127.0.0.1:${MOCK_PORT}/v1` }, { cookie, "x-csrf-token": me.json.csrf });
+      assert.equal(put.status === 403, !allowed, who + ": " + put.status);
+    }
+  } finally { s.stop(); }
 });
 
 test("with ALLOWED_EMAILS, only those emails can sign up after the first account", async () => {
@@ -232,11 +247,11 @@ test("API key: validated, stored encrypted, never sent back", async () => {
 });
 
 test("other providers: an OpenAI-compatible server, its models per tier, and streaming", async () => {
-  const B2 = await login("bob@example.com"); // Bob isn't the owner: no .env key, and no custom server address
+  const B2 = await login("bob@example.com"); // Bob isn't the owner: no .env key
   assert.equal(B2.me.ai.ready, false);
   const base = `http://127.0.0.1:${MOCK_PORT}/v1`;
-  assert.equal((await req("PUT", "/api/settings/ai", { body: { provider: "custom", baseURL: base }, ...authed(B2) })).status, 403, "only the owner may point the server at an address");
-  assert.ok(!(await req("GET", "/api/ai/providers", { cookie: B2.cookie })).json.providers.some(p => p.id === "custom"));
+  assert.ok((await req("GET", "/api/ai/providers", { cookie: B2.cookie })).json.providers.some(p => p.id === "custom"), "a local-only app lets every account use its own AI server");
+  assert.equal((await req("PUT", "/api/settings/ai", { body: { provider: "custom", baseURL: "http://169.254.169.254/v1" }, ...authed(B2) })).json.code, "bad_url", "never cloud metadata");
   const S = A; // the owner
   assert.equal((await req("PUT", "/api/settings/ai", { body: { provider: "custom", baseURL: "file:///etc/passwd" }, ...authed(S) })).status, 400, "only http(s) addresses");
   assert.equal((await req("PUT", "/api/settings/ai", { body: { provider: "custom", baseURL: base, key: "revoked-key-123" }, ...authed(S) })).json.code, "bad_key");

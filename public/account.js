@@ -52,6 +52,15 @@
     const showB = el("button", { class: "btn outline", type: "button", "aria-pressed": "false" }, "Show");
     showB.onclick = () => { const s = keyIn.type === "password"; keyIn.type = s ? "text" : "password"; showB.textContent = s ? "Hide" : "Show"; showB.setAttribute("aria-pressed", String(s)); keyIn.focus(); };
     const keyRow = el("li", {}, el("span", { class: "ai-pastelabel" }, "Paste it here:"), el("div", { class: "ks-row" }, keyIn, showB));
+    // shown when "Other" (a local AI such as Ollama or LM Studio) is chosen
+    const localNote = el("aside", { class: "ai-note", hidden: true, "aria-label": "Note about local AI" },
+      el("strong", {}, "Note: using a local AI"),
+      el("ul", {},
+        el("li", {}, "Start its server first. Ollama: ", el("code", {}, "http://localhost:11434/v1"), ". LM Studio (turn on its server): ", el("code", {}, "http://localhost:1234/v1"), "."),
+        el("li", {}, "“localhost” is the computer this app runs on. Your requests and files stay there, at no cost."),
+        el("li", {}, "Reading pages, screenshots and photos needs a model that can see images, such as Qwen2.5-VL, Gemma 3 or LLaVA."),
+        el("li", {}, "Small models make more mistakes in quizzes, timetables and study plans. Bigger models work better but are slower."),
+        el("li", {}, "Long files can be cut off: raise the context length in Ollama or LM Studio.")));
     const defBox = el("input", { type: "checkbox" });
     const defRow = el("label", { class: "toggle ai-default" }, defBox, " Use it by default for all AI tools");
 
@@ -72,7 +81,7 @@
       const line = keyStep.querySelector(".ai-keyline");
       if (p.keyUrl) { link.href = p.keyUrl; link.textContent = new URL(p.keyUrl).host; line.replaceChildren("Create an API key at ", link, ", then copy it."); }
       else line.replaceChildren("If your server needs an API key, have it ready. Local servers usually don't.");
-      baseRow.hidden = !p.needsBase;
+      baseRow.hidden = localNote.hidden = !p.needsBase;
       keyIn.placeholder = p.keyHint || "";
       keyRow.querySelector(".ai-pastelabel").textContent =
         p.keyOptional ? "API key (optional):" :
@@ -120,7 +129,7 @@
       el("p", { class: "sub" }, "AI tools (chat, explanations, quizzes, study materials) use your own API key. It's checked, then stored encrypted on this computer. The browser never sees it again. You can connect several providers."),
       el("label", { class: "fl" }, el("span", {}, "Provider"), provSel),
       el("ol", { class: "ks-steps" }, baseRow, keyStep, keyRow),
-      defRow, tierBox, msg,
+      localNote, defRow, tierBox, msg,
       el("div", { class: "dlg-actions" }, skip, el("div", { class: "right" }, go)),
       opts.fromAccount ? null : el("p", { class: "status" }, "You can change this any time under Account → AI providers."));
     const ov = el("div", { class: "overlay ks-overlay", role: "dialog", "aria-modal": "true", "aria-label": "Connect an AI" }, el("div", { class: "dialog ks-dialog" }, form));
@@ -314,6 +323,10 @@
     .ks-row { display: flex; gap: 8px; margin-top: 8px; }
     .ks-row .field { flex: 1; min-width: 0; }
     .ai-prov { justify-self: start; min-width: 240px; }
+    .ai-note { border-left: 3px solid var(--accent, #7a6cf0); background: var(--surface-2, rgba(127,127,127,.08)); border-radius: 8px; padding: 10px 14px; font-size: var(--fs-sm, 13px); line-height: 1.5; }
+    .ai-note[hidden] { display: none; }
+    .ai-note ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+    .ai-note code { font-size: .95em; overflow-wrap: anywhere; }
     .ai-tiers { display: grid; gap: 10px; }
     .ai-tiers select { width: 100%; }
     .ai-list { display: grid; gap: 8px; }
