@@ -138,7 +138,11 @@ export async function modelsFor(userId, p, fresh) {
 export function rememberModels(userId, p, baseURL, ids) { listCache.set(userId + "|" + p + "|" + baseURL, { at: Date.now(), ids }); }
 
 // ---------- Listing models (also checks the key) ----------
-const NOT_CHAT = /(embed|whisper|tts|dall-e|image|audio|moderation|realtime|transcribe|search|rerank|davinci|babbage|computer-use|veo|imagen|aqa|sora|codex|deep-research|live|gemma|guard|vision-preview|learnlm)/i;
+// Whole words of the model's own name (after any "vendor/"), so "nousresearch/hermes" isn't a search model.
+const NOT_CHAT = /(?<![a-z])(embed|embedding|whisper|tts|dall-e|image|audio|moderation|realtime|transcribe|search|rerank|davinci|babbage|computer-use|veo|imagen|aqa|sora|deep-research|live|guard|safeguard|vision-preview|learnlm)(?![a-z])/i;
+// Not on the chat endpoint of OpenAI (Codex) and Google (Gemma); through OpenRouter they work.
+const NOT_CHAT_DIRECT = /(?<![a-z])(codex|gemma)(?![a-z])/i;
+const isChat = (id, provider) => { const name = id.slice(id.lastIndexOf("/") + 1); return !NOT_CHAT.test(name) && !((provider === "openai" || provider === "gemini") && NOT_CHAT_DIRECT.test(name)); };
 
 export async function listModels({ provider, key, baseURL }) {
   if (provider === "anthropic") {
@@ -146,11 +150,16 @@ export async function listModels({ provider, key, baseURL }) {
     const page = await new Anthropic({ apiKey: key, maxRetries: 0, timeout: 10e3 }).models.list({ limit: 100 });
     return (page.data || []).map(m => m.id);
   }
+  // OpenRouter's model list is public, so check the key itself first
+  if (provider === "openrouter") {
+    const k = await fetch(baseURL + "/key", { headers: { Authorization: "Bearer " + key }, signal: AbortSignal.timeout(10e3), redirect: "error" });
+    if (!k.ok) throw Object.assign(new Error("key check failed"), { status: k.status });
+  }
   const r = await fetch(baseURL + "/models", { headers: key ? { Authorization: "Bearer " + key } : {}, signal: AbortSignal.timeout(10e3), redirect: "error" });
   if (!r.ok) throw Object.assign(new Error("models list failed"), { status: r.status });
   const d = await r.json().catch(() => ({}));
   const list = Array.isArray(d.data) ? d.data : Array.isArray(d.models) ? d.models : [];
-  return [...new Set(list.map(m => String(m.id || m.name || "").replace(/^models\//, "")).filter(id => id && id.length <= 200 && !NOT_CHAT.test(id)))].sort();
+  return [...new Set(list.map(m => String(m.id || m.name || "").replace(/^models\//, "")).filter(id => id && id.length <= 200 && isChat(id, provider)))].sort();
 }
 
 // A sensible first guess for each tier from a provider's model list; the user confirms or changes it.
@@ -173,8 +182,10 @@ function best(list) {
 export function guessTiers(ids, provider) {
   let pool = ids;
   if (provider === "openai") pool = pool.filter(i => !/-pro\b/i.test(i)); // OpenAI's -pro models don't use Chat Completions
-  const fam = FAMILY[provider];
-  if (fam && pool.some(i => fam.test(i))) pool = pool.filter(i => fam.test(i));
+  // OpenRouter lists hundreds of models: suggest from the best-known families (Claude, then GPT, then Gemini)
+  const fams = provider === "openrouter" ? [/^anthropic\/claude-/i, /^openai\/(gpt-\d|o\d)/i, /^google\/gemini-\d/i] : [FAMILY[provider]].filter(Boolean);
+  const fam = fams.find(f => pool.some(i => f.test(i) && !/:/.test(i)));
+  if (fam) pool = pool.filter(i => fam.test(i) && !/:/.test(i)); // skip ":free", ":thinking" and other variants
   if (!pool.length) pool = ids;
   if (!pool.length) return {};
   const big = pool.filter(i => !FAST_RE.test(i));
