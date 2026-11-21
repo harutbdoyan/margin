@@ -184,7 +184,7 @@ async function connectProvider(req, res) {
   }
   const typed = String(req.body?.key || "").trim();
   if (typed && !(provider === "anthropic" ? ANTHROPIC_KEY_RE : KEY_RE).test(typed))
-    return res.status(400).json({ code: "bad_key", message: provider === "anthropic" ? "That doesn't look like an Anthropic API key (it starts with sk-ant-)." : "That doesn't look like an API key." });
+    return res.status(400).json({ code: "bad_key", message: "That doesn't look like a valid API key. Check that you copied all of it, with no spaces." });
   // a key saved for a custom server is only ever sent to that same address
   const key = typed || keyFor(userId, provider, info.needsBase ? baseURL : undefined).key;
   if (!key && !info.keyOptional) return res.status(400).json({ code: "bad_key", message: "Paste your API key." });
