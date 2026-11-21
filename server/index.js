@@ -8,6 +8,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { spawn } from "node:child_process";
+import Anthropic from "@anthropic-ai/sdk";
 import { db, assetPath, getPrefs, setPrefs, monthStart } from "./db.js";
 import { MODELS, EFFORTS, TASKS, routeFor } from "./models.js";
 import {
@@ -141,9 +143,15 @@ app.post("/api/settings/password", needUser, json(), async (req, res) => {
   } catch (e) { res.status(400).json({ code: "bad_password", message: e.message }); }
 });
 
-app.put("/api/settings/api-key", needUser, json(), (req, res) => {
+app.put("/api/settings/api-key", needUser, json(), async (req, res) => {
   const key = String(req.body?.key || "").trim();
   if (!/^sk-ant-[A-Za-z0-9_-]{20,300}$/.test(key)) return res.status(400).json({ code: "bad_key", message: "That doesn't look like an Anthropic API key (it starts with sk-ant-)." });
+  // Check the key before saving it: listing models is free and needs a valid key
+  try { await new Anthropic({ apiKey: key, maxRetries: 0, timeout: 10e3 }).models.list({ limit: 1 }); }
+  catch (e) {
+    if (e?.status === 401 || e?.status === 403) return res.status(400).json({ code: "bad_key", message: "Anthropic rejected this key. Check that you copied all of it and that it hasn't been revoked." });
+    return res.status(502).json({ code: "unreachable", message: "Couldn't reach Anthropic to check the key, so it wasn't saved. Check your connection and try again." });
+  }
   setUserApiKey(req.user.userId, key);
   res.json({ ok: true, apiKey: keySource(req.user.userId) });
 });
@@ -302,5 +310,11 @@ app.listen(PORT, HOST, () => {
   const users = db.prepare("SELECT COUNT(*) AS n FROM users").get().n;
   console.log(`Study Manager is running at http://localhost:${PORT}`);
   if (!users) console.log("No account yet. Create one with:  npm run user:add -- you@example.com");
-  if (!process.env.ANTHROPIC_API_KEY) console.log("ANTHROPIC_API_KEY isn't set; you can also add your key in the app's Settings.");
+  if (!process.env.ANTHROPIC_API_KEY) console.log("ANTHROPIC_API_KEY isn't set; the app will ask for your key after you sign in.");
+  // npm start passes --open: open the app (or its sign-in page) in your default browser
+  if (process.argv.includes("--open") && process.env.OPEN_BROWSER !== "0") {
+    const url = `http://localhost:${PORT}/`;
+    const [cmd, args] = process.platform === "darwin" ? ["open", [url]] : process.platform === "win32" ? ["cmd", ["/c", "start", "", url]] : ["xdg-open", [url]];
+    try { spawn(cmd, args, { detached: true, stdio: "ignore" }).on("error", () => {}).unref(); } catch {}
+  }
 });

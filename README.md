@@ -38,7 +38,7 @@ npm run import -- you@example.com
 Each feature names a task, and the server picks its model:
 
 - **Opus 5.5:** chat, study materials and quizzes, and the "More" part of an explanation.
-- **Sonnet 5.5:** short explanations of marks, terms, topics, definitions sheets, the timetable and page transcription.
+- **Sonnet 5.5:** short explanations of marks, topics, definitions sheets, the timetable and page transcription.
 - **Haiku 5.5:** reading file and course details.
 
 Under **Account → Models** you can change any of these. You can also set a monthly spending limit and see what each feature cost this month.

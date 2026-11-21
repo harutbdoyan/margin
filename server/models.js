@@ -21,7 +21,6 @@ export const TASKS = {
   readPages:      { label: "Read many pages (transcribe)",      model: "claude-sonnet-5-5", effort: "medium" },
   timetable:      { label: "Timetable update",                  model: "claude-sonnet-5-5", effort: "high" },
   topics:         { label: "Topics from slide headers",         model: "claude-sonnet-5-5", effort: "medium" },
-  vocab:          { label: "Terms (German/English → Armenian)", model: "claude-sonnet-5-5", effort: "low" },
   // Simple extraction: fast and cheap
   lectureDetails: { label: "New lecture details",               model: "claude-haiku-5-5",  effort: "low" },
   importDetails:  { label: "eLearning import details",          model: "claude-haiku-5-5",  effort: "low" },

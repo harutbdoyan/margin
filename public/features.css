@@ -40,3 +40,6 @@
   border-radius: var(--r-sm); border: 1px solid var(--line); background: #fff; filter: var(--page-filter);
 }
 .rv .mean.mdtext { text-align: left; }
+
+/* Vocabulary and Terms are removed: keep every way in hidden */
+#vocabNav, #wordsBtn, #tabVocab, #vocabPanel, #wordsView, .ip-term { display: none !important; }

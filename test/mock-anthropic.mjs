@@ -7,6 +7,11 @@ http.createServer((req, res) => {
     const body = JSON.parse(b || "{}");
     log.push({ model: body.model, effort: body.output_config?.effort, fallbacks: body.fallbacks, system: !!body.system, stream: !!body.stream, imgs: JSON.stringify(body.messages||[]).split('"image"').length - 1 });
     if (req.url === "/log") { res.end(JSON.stringify(log)); return; }
+    if (req.url.startsWith("/v1/models")) { // key check: a key containing "revoked" is rejected
+      res.setHeader("content-type", "application/json");
+      if (String(req.headers["x-api-key"] || req.headers.authorization || "").includes("revoked")) { res.statusCode = 401; res.end(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } })); return; }
+      res.end(JSON.stringify({ data: [{ id: "claude-opus-5-5", type: "model", display_name: "Opus 5.5", created_at: "2026-01-01T00:00:00Z" }], has_more: false, first_id: "claude-opus-5-5", last_id: "claude-opus-5-5" })); return;
+    }
     const user = JSON.stringify(body.messages);
     const text = user.includes('\\"armenian\\"') ? '{"word":"die Imputation","pos":"noun","en":"imputation","meaning":"Filling in missing values with estimates.","context":"","armenian":"լրացում","armenianAlt":""}' : user.includes("Fix this into") ? '{"word":"fixed"}' : user.includes("BROKENJSON") ? '{"word": "x",, }' : 'Hello {"word":"Haus"}';
     const usage = { input_tokens: 1000, output_tokens: 200, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };

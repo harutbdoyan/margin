@@ -25,13 +25,13 @@ patch("default section",
   `let libSection = LS.get("tbr.libSection", "courses"); if (libSection === "shelf") libSection = "courses";`);
 patch("section whitelist",
   `libSection = ["shelf", "courses", "mycourses", "words", "schedule", "program"].includes(sec) ? sec : "shelf";`,
-  `libSection = ["courses", "mycourses", "words", "schedule", "program"].includes(sec) ? sec : "courses";`);
+  `libSection = ["courses", "mycourses", "schedule", "program"].includes(sec) ? sec : "courses";`);
 patch("words tab",
   `libSection === "words" ? (LS.get("tbr.lastLibSection", "shelf") === "courses" ? "shelf" : LS.get("tbr.lastLibSection", "shelf")) : libSection;`,
   `libSection === "words" ? "" : libSection;`);
 patch("vocab button visible",
   `$("vocabNav").hidden = !(libSection === "shelf" || libSection === "words");`,
-  `$("vocabNav").hidden = false;`);
+  `$("vocabNav").hidden = true;`);
 patch("words fallback",
   `if (libSection === "words" && LS.get("tbr.lastLibSection", "shelf") === "courses") libSection = "shelf";`,
   ``);
@@ -47,6 +47,53 @@ patch("palette: add book",
 patch("after adding a book",
   `const want = dlgKind === "book" ? "shelf" :`,
   `const want = dlgKind === "book" ? "courses" :`);
+
+// ---------- No Vocabulary / Terms ----------
+// The DOM stays (the app looks these elements up), but every way in is hidden and the word list stays empty.
+// Saved words are kept in the database, just not shown.
+patch("meta description",
+  `review your vocabulary with flashcards, `, ``);
+patch("vocab tab hidden",
+  `tabVocab.hidden = false;`, `tabVocab.hidden = true;`);
+patch("vocab button hidden",
+  `wordsBtn.hidden = false;`, `wordsBtn.hidden = true;`);
+patch("default side tab",
+  `let sideTab = LS.get("tbr.tab", "vocab"); if (!["vocab", "marks", "mat"].concat(STUDY_TABS).includes(sideTab)) sideTab = "vocab";`,
+  `let sideTab = LS.get("tbr.tab", "marks"); if (!["marks", "mat"].concat(STUDY_TABS).includes(sideTab)) sideTab = "marks";`);
+patch("book side tab",
+  `else if (!st && STUDY_TABS.includes(sideTab)) showTab("vocab");`,
+  `else if (!st && STUDY_TABS.includes(sideTab)) showTab("marks");`);
+patch("empty word list",
+  `makeStore("vocab", "tbr.vocab", items => { words = items;`,
+  `makeStore("vocab", "tbr.vocab", items => { words = [];`);
+patch("no Term choice",
+  `      { const b = document.createElement("button"); b.type = "button"; b.className = "ip ip-term"; b.innerHTML = '<i class="dotc"></i><span>Term</span><kbd>4</kbd>'; b.title = "A technical word: look it up with its English and Armenian equivalents";
+        b.onclick = e => { e.stopPropagation(); finish("term"); }; pop.appendChild(b); }
+`, ``);
+patch("no Term key",
+  `        else if (e.key === "4") { e.preventDefault(); e.stopPropagation(); finish("term"); }
+`, ``);
+patch("no Add to Vocabulary",
+  `toVocab.hidden = !m.text || m.text.length > 60 || (book && isCourseItem(book));`,
+  `toVocab.hidden = true;`);
+patch("palette: go to vocabulary",
+  `      { g: "Go to", t: "Vocabulary", s: words.length + " words from every book", ic: "words", run: nav("words") },
+`, ``);
+patch("palette: review",
+  `t: "Review vocabulary", s: dueWords().length + " due now`,
+  `t: "Review flashcards", s: dueWords().length + " due now`);
+patch("review dialog label",
+  `ov.setAttribute("aria-label", "Review vocabulary");`,
+  `ov.setAttribute("aria-label", "Review flashcards");`);
+patch("palette: mark hint",
+  `then choose Unclear, Learn, Exam or Term"`,
+  `then choose Unclear, Learn or Exam"`);
+patch("palette: open terms",
+  `        { g: "This document", t: "Open Terms", s: "Technical words with English and Armenian", ic: "words", run: () => openSide(true, "vocab") },
+`, ``);
+patch("palette: anki",
+  `      { g: "Study", t: "Copy vocabulary for Anki", s: "Tab-separated, imports straight into Anki", ic: "words", k: "export", run: () => rdCopy(ankiText(words), "Copied " + words.length + " words for Anki. In Anki: File › Import, paste into a .txt file first.") },
+`, ``);
 
 // ---------- Subresource integrity: a tampered CDN file is refused ----------
 const SRI = {

@@ -141,7 +141,15 @@
       box-shadow: var(--shadow); font: 500 13.5px var(--font-ui); cursor: pointer; }
     .ls-stop::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: var(--danger, #b3261e); }
     .ls-stop:hover { border-color: var(--danger, #b3261e); }
-    .ls-stop[hidden] { display: none; }`;
+    .ls-stop[hidden] { display: none; }
+    .ks-overlay { z-index: 200; }
+    .ks-dialog { width: min(520px, 100%); }
+    .ks-form { display: grid; gap: 14px; }
+    .ks-steps { margin: 0; padding-left: 20px; display: grid; gap: 12px; }
+    .ks-steps a { color: var(--accent-text); }
+    .ks-row { display: flex; gap: 8px; margin-top: 8px; }
+    .ks-row .field { flex: 1; min-width: 0; }
+    .ks-form .status.ok { color: var(--ok, #2e7d32); }`;
   document.head.append(css);
 
   // ---------- Stop button: shown while Claude is answering ----------
@@ -165,6 +173,44 @@
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addButtons); else addButtons();
 
-  // First visit with no key: open the account menu once
-  A.me().then(me => { if (!me.apiKey) setTimeout(() => openDialog("account"), 800); }).catch(() => {});
+  // ---------- First run with no key: a setup screen that checks the key before saving ----------
+  const SKIP = "ls.keySetupSkipped";
+  const skipped = () => { try { return sessionStorage.getItem(SKIP) === "1"; } catch (e) { return false; } };
+  function keySetup(me) {
+    const keyIn = el("input", { class: "field", type: "password", placeholder: "sk-ant-…", autocomplete: "off", spellcheck: "false", "aria-label": "Anthropic API key", required: true });
+    const showB = el("button", { class: "btn outline", type: "button", "aria-pressed": "false" }, "Show");
+    showB.onclick = () => { const s = keyIn.type === "password"; keyIn.type = s ? "text" : "password"; showB.textContent = s ? "Hide" : "Show"; showB.setAttribute("aria-pressed", String(s)); keyIn.focus(); };
+    const msg = el("p", { class: "status", role: "status", "aria-live": "polite" });
+    const go = el("button", { class: "btn solid", type: "submit" }, "Check and save");
+    const skip = el("button", { class: "linkbtn", type: "button" }, "Skip for now");
+    const done = () => { ov.remove(); };
+    skip.onclick = () => { try { sessionStorage.setItem(SKIP, "1"); } catch (e) {} done(); };
+    const form = el("form", { class: "ks-form", onsubmit: async e => {
+      e.preventDefault();
+      const key = keyIn.value.trim();
+      if (!key) { msg.className = "status err"; msg.textContent = "Paste your key first."; keyIn.focus(); return; }
+      go.disabled = true; msg.className = "status"; msg.textContent = "Checking your key with Anthropic…";
+      try {
+        const r = await (await A.api("PUT", "/api/settings/api-key", { key })).json();
+        me.apiKey = r.apiKey; keyIn.value = "";
+        msg.className = "status ok"; msg.textContent = "Connected. Claude is ready.";
+        setTimeout(done, 1100);
+      } catch (x) { msg.className = "status err"; msg.textContent = x.message || "That didn't work. Try again."; go.disabled = false; keyIn.focus(); }
+    } },
+      el("h2", {}, "Connect Claude"),
+      el("p", { class: "sub" }, "Chat, explanations and quizzes use your own Anthropic API key. It's checked, then stored encrypted on this computer. The browser never sees it again."),
+      el("ol", { class: "ks-steps" },
+        el("li", {}, "Create a key at ", el("a", { href: "https://console.anthropic.com/settings/keys", target: "_blank", rel: "noopener noreferrer" }, "console.anthropic.com"), ". Choose Create Key and copy it."),
+        el("li", {}, "Paste it here:", el("div", { class: "ks-row" }, keyIn, showB))),
+      msg,
+      el("div", { class: "dlg-actions" }, skip, el("div", { class: "right" }, go)),
+      el("p", { class: "status" }, "You can change or remove the key later under Account."));
+    const ov = el("div", { class: "overlay ks-overlay", role: "dialog", "aria-modal": "true", "aria-label": "Connect Claude" }, el("div", { class: "dialog ks-dialog" }, form));
+    document.body.append(ov);
+    setTimeout(() => keyIn.focus(), 50);
+  }
+  A.me().then(me => {
+    if (me.apiKey || skipped()) return;
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => keySetup(me)); else keySetup(me);
+  }).catch(() => {});
 })();

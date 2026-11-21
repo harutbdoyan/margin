@@ -7,3 +7,4 @@ public/app.js
 data/library.db*
 data/assets/
 data/secret.key
+data/export/

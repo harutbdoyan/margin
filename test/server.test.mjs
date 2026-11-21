@@ -155,6 +155,9 @@ test("files: type allowlist, PDF check, sandboxed and private downloads", async 
 
 test("API key: validated, stored encrypted, never sent back", async () => {
   assert.equal((await req("PUT", "/api/settings/api-key", { body: { key: "hello" }, ...authed(A) })).status, 400);
+  const revoked = await req("PUT", "/api/settings/api-key", { body: { key: "sk-ant-api03-revoked-" + "x".repeat(30) }, ...authed(A) });
+  assert.equal(revoked.status, 400); assert.equal(revoked.json.code, "bad_key");
+  assert.equal((await req("GET", "/api/me", { cookie: A.cookie })).json.apiKey, "env", "a key Anthropic rejects isn't saved");
   const key = "sk-ant-api03-" + "x".repeat(40);
   const r = await req("PUT", "/api/settings/api-key", { body: { key }, ...authed(A) });
   assert.equal(r.status, 200); assert.equal(r.json.apiKey, "settings");
