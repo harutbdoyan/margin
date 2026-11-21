@@ -16,6 +16,7 @@ http.createServer((req, res) => {
     if (req.url.endsWith("/chat/completions")) { // OpenAI-compatible streaming
       if (String(req.headers.authorization || "").includes("revoked")) { res.statusCode = 401; res.end(JSON.stringify({ error: { message: "bad key" } })); return; }
       if (body.model === "missing-model") { res.statusCode = 404; res.end(JSON.stringify({ error: { message: "model not found" } })); return; }
+      if (body.model === "broke-model") { res.statusCode = 402; res.end(JSON.stringify({ error: { message: "Insufficient credits", code: 402 } })); return; }
       res.writeHead(200, { "content-type": "text/event-stream" });
       const sys = (body.messages || []).some(m => m.role === "system");
       const said = JSON.stringify(body.messages);

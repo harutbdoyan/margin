@@ -6,11 +6,11 @@ import { getUserApiKey, isOwner } from "./auth.js";
 import { MODELS, TASKS, routeFor } from "./models.js";
 
 export const PROVIDERS = {
-  anthropic:  { label: "Anthropic (Claude)", keyUrl: "https://console.anthropic.com/settings/keys", keyHint: "sk-ant-…" },
-  openai:     { label: "OpenAI", base: "https://api.openai.com/v1", keyUrl: "https://platform.openai.com/api-keys", keyHint: "sk-…" },
-  gemini:     { label: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", keyUrl: "https://aistudio.google.com/apikey", keyHint: "AIza…" },
-  openrouter: { label: "OpenRouter", base: "https://openrouter.ai/api/v1", keyUrl: "https://openrouter.ai/keys", keyHint: "sk-or-…" },
-  custom:     { label: "Other (OpenAI-compatible)", keyHint: "Optional for local servers", keyOptional: true, needsBase: true }
+  anthropic:  { label: "Anthropic (Claude)", name: "Anthropic", keyUrl: "https://console.anthropic.com/settings/keys", keyHint: "sk-ant-…" },
+  openai:     { label: "OpenAI", name: "OpenAI", base: "https://api.openai.com/v1", keyUrl: "https://platform.openai.com/api-keys", keyHint: "sk-…" },
+  gemini:     { label: "Google Gemini", name: "Google Gemini", base: "https://generativelanguage.googleapis.com/v1beta/openai", keyUrl: "https://aistudio.google.com/apikey", keyHint: "AIza…" },
+  openrouter: { label: "OpenRouter", name: "OpenRouter", base: "https://openrouter.ai/api/v1", keyUrl: "https://openrouter.ai/keys", keyHint: "sk-or-…" },
+  custom:     { label: "Other (OpenAI-compatible)", name: "your AI server", keyHint: "Optional for local servers", keyOptional: true, needsBase: true }
 };
 
 // Features name one of three tiers through the Claude model they default to (server/models.js).

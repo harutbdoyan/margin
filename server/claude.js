@@ -26,20 +26,22 @@ function buildMessages(body) {
   const { prompt, messages, images } = body || {};
   let msgs;
   if (Array.isArray(messages)) {
-    if (!messages.length || messages.length > 60) throw bad("messages must have 1-60 entries");
+    if (!messages.length) throw bad("There was nothing to send to the AI.");
+    if (messages.length > 60) throw bad("This conversation is too long. Start a new one.");
     msgs = messages.map(m => {
-      if (!m || (m.role !== "user" && m.role !== "assistant") || typeof m.content !== "string") throw bad("invalid message");
+      if (!m || (m.role !== "user" && m.role !== "assistant") || typeof m.content !== "string") throw bad("The request was malformed. Reload the page and try again.");
       return { role: m.role, text: m.content, images: [] };
     });
   } else if (typeof prompt === "string" && prompt.length) {
     msgs = [{ role: "user", text: prompt, images: [] }];
-  } else throw bad("prompt or messages required");
-  if (msgs[msgs.length - 1].role !== "user") throw bad("last message must be from the user");
+  } else throw bad("There was nothing to send to the AI.");
+  if (msgs[msgs.length - 1].role !== "user") throw bad("The request was malformed. Reload the page and try again.");
 
   if (images != null) {
-    if (!Array.isArray(images) || images.length > MAX_IMAGES) throw bad(`at most ${MAX_IMAGES} images`);
+    if (!Array.isArray(images)) throw bad("The request was malformed. Reload the page and try again.");
+    if (images.length > MAX_IMAGES) throw bad(`The AI can look at up to ${MAX_IMAGES} images at once. Try fewer pages.`);
     msgs[msgs.length - 1].images = images.map(im => {
-      if (!im || !IMAGE_TYPES.has(im.media_type) || typeof im.data !== "string" || !/^[A-Za-z0-9+/=]+$/.test(im.data)) throw bad("invalid image");
+      if (!im || !IMAGE_TYPES.has(im.media_type) || typeof im.data !== "string" || !/^[A-Za-z0-9+/=]+$/.test(im.data)) throw bad("One of the images couldn't be read. Try another file.");
       return { media_type: im.media_type, data: im.data };
     });
   }
@@ -110,7 +112,7 @@ async function runOpenAI({ key, base, provider, model, msgs, json, signal, onTex
     let ev; try { ev = JSON.parse(data); } catch { return; }
     if (ev.error) { // mid-stream error: codes are numbers on some servers, strings like "rate_limit_exceeded" on others
       const c = ev.error.code ?? ev.error.type ?? "", n = Number(c);
-      const status = Number.isInteger(n) && n >= 400 ? n : /rate|quota|limit/i.test(c) ? 429 : /auth|key|permission|unauthori/i.test(c) ? 401 : /invalid|not_found|unsupported/i.test(c) ? 400 : 500;
+      const status = Number.isInteger(n) && n >= 400 ? n : /insufficient|credit|billing/i.test(c) ? 402 : /rate|quota|limit/i.test(c) ? 429 : /auth|key|permission|unauthori/i.test(c) ? 401 : /invalid|not_found|unsupported/i.test(c) ? 400 : 500;
       throw Object.assign(new Error(String(ev.error.message || "stream error").slice(0, 300)), { status });
     }
     const ch = ev.choices && ev.choices[0];
@@ -163,7 +165,7 @@ export async function claudeRoute(req, res) {
   const task = String(req.body?.task || "");
   const route = resolveRoute(userId, task, prefs);
   const info = PROVIDERS[route.provider];
-  if (!providerReady(userId, route.provider)) return res.status(400).json({ code: "no_key", message: "Connect an AI provider to use this: Account → AI providers." });
+  if (!providerReady(userId, route.provider)) return res.status(400).json({ code: "no_key", message: "Connect an AI provider to use this, under Account → AI providers." });
 
   // the limit counts Claude costs (other providers' prices aren't known), so it only applies to Claude requests
   const cap = route.provider === "anthropic" ? Number(prefs.monthlyCapUSD || process.env.MONTHLY_CAP_USD || 0) : 0;
@@ -197,15 +199,21 @@ export async function claudeRoute(req, res) {
       try { const u = partial.usage && partial.usage(); if (u) logUsage(userId, route.task, route.model, u, 0); } catch {}
       return;
     }
-    const status = e && e.status;
-    const code = status === 401 || status === 403 ? "bad_key" : status === 429 ? "rate_limited" : status === 400 || status === 404 ? "bad_request" : status === 529 || status >= 500 ? "overloaded" : "failed";
+    const status = e && e.status, detail = e && e.message ? String(e.message).slice(0, 160) : "";
+    // out of credit: 402 (OpenRouter), 429 insufficient_quota (OpenAI), 400 "credit balance is too low" (Anthropic)
+    const noCredit = status === 402 || /insufficient_quota|credit balance|out of credit|insufficient credits|exceeded your current quota|billing/i.test(detail);
+    const code = status === 401 || status === 403 ? "bad_key" : noCredit ? "no_credit" : status === 429 ? "rate_limited" : status === 413 ? "too_large"
+      : status === 400 || status === 404 || status === 422 ? "bad_request" : status === 529 || status >= 500 ? "overloaded" : "failed";
+    const Name = info.name[0].toUpperCase() + info.name.slice(1);
     console.error("[ai]", route.provider, route.model, task, status || "", e && e.message ? e.message.slice(0, 300) : e);
     send({ type: "error", code, message:
-      code === "bad_key" ? `${info.label} rejected the API key. Check it under Account → AI providers.` :
-      code === "overloaded" ? "The AI is busy right now. Try again in a moment." :
-      code === "rate_limited" ? "Too many requests to the AI right now. Wait a moment and try again." :
-      code === "bad_request" && route.provider !== "anthropic" ? `${info.label} couldn't use this request${e && e.message ? ": " + e.message.slice(0, 160) : ""}. The chosen model may not exist or may not accept images.` :
-      "The AI couldn't answer. Try again." });
+      code === "bad_key" ? `${Name} rejected the API key. Check it under Account → AI providers.` :
+      code === "no_credit" ? `${Name} says there's no credit left on this account. Add credit in its dashboard, or pick another provider's model under Account → Models.` :
+      code === "overloaded" ? `${Name} is busy right now. Try again in a moment.` :
+      code === "rate_limited" ? `${Name} is getting too many requests right now. Wait a minute and try again.` :
+      code === "too_large" ? "That's too much to send at once. Try fewer pages or smaller images." :
+      code === "bad_request" ? `${Name} couldn't use this request${detail ? " (" + detail.replace(/[.\s]+$/, "") + ")" : ""}. The model ${route.model} may not exist or may not accept images; pick another under Account → Models.` :
+      `${Name} couldn't answer. Try again.` });
   }
   res.end();
 }

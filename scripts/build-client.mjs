@@ -181,9 +181,16 @@ function neutral(s) {
     .replace(/\bClaude\b/g, "the AI");
 }
 html = neutral(html); js = neutral(js);
+// Messages written for claude.ai (permission prompts, "open this page on claude.ai") don't apply here
+js = js
+  .replace(/ Open this page on claude\.ai while signed in\./g, " Reload the page and try again.")
+  .replace(/The AI wasn't given permission to answer from this page\. (Ask|Try) again and allow it when prompted\./g, "The AI couldn't answer. $1 again.")
+  .replace(/The AI wasn't given permission\. Allow it when prompted, or fill in the details yourself\./g, "The AI couldn't answer. Fill in the details yourself or try again.")
+  .replace(/The AI wasn't given permission\. Try again and allow it when prompted\./g, "The AI couldn't answer. Try again.")
+  .replace(/ in this view\./g, " right now.");
 for (const [name, text] of [["app.html", html], ["app.js", js]]) {
-  const left = text.match(/.{0,40}\bClaude\b.{0,40}/);
-  if (left) throw new Error(`"Claude" is still in ${name}: ${left[0]}`);
+  const left = text.match(/.{0,40}(\bClaude\b|claude\.ai|allow it when prompted).{0,40}/);
+  if (left) throw new Error(`Claude-specific wording is still in ${name}: ${left[0]}`);
 }
 
 const OUT = process.env.BUILD_OUT || path.join(root, "public");

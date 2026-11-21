@@ -272,7 +272,11 @@ test("other providers: an OpenAI-compatible server, its models per tier, and str
   // a model the server doesn't have: a clear error, not a crash
   assert.equal((await req("PUT", "/api/settings/ai/tiers", { body: { provider: "custom", smart: "missing-model", balanced: "local-medium", fast: "local-mini" }, ...authed(S) })).status, 200);
   x = await req("POST", "/api/claude", { body: { prompt: "hi", task: "chat" }, ...authed(S) });
-  assert.match(x.text, /"type":"error"/); assert.match(x.text, /bad_request/);
+  assert.match(x.text, /"type":"error"/); assert.match(x.text, /bad_request/); assert.match(x.text, /Your AI server couldn.t use this request \(model not found\). The model missing-model may not exist/);
+  // no credit left: says so, instead of "try again"
+  assert.equal((await req("PUT", "/api/settings/ai/tiers", { body: { provider: "custom", smart: "broke-model", balanced: "local-medium", fast: "local-mini" }, ...authed(S) })).status, 200);
+  x = await req("POST", "/api/claude", { body: { prompt: "hi", task: "chat" }, ...authed(S) });
+  assert.match(x.text, /"code":"no_credit"/); assert.match(x.text, /no credit left/);
   // saving Models keeps the provider settings
   assert.equal((await req("PUT", "/api/models", { body: { tasks: {}, monthlyCapUSD: 5 }, ...authed(S) })).status, 200);
   const me = await req("GET", "/api/me", { cookie: S.cookie });

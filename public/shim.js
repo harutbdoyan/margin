@@ -17,7 +17,7 @@
       body: body === undefined ? undefined : body instanceof Blob ? body : JSON.stringify(body)
     });
     if (r.status === 401) { location.replace("/login"); throw { code: "signed_out" }; }
-    if (!r.ok) { let e = {}; try { e = await r.json(); } catch (x) {} throw Object.assign(new Error(e.message || "Request failed"), { code: e.code || "failed", status: r.status }); }
+    if (!r.ok) { let e = {}; try { e = await r.json(); } catch (x) {} throw Object.assign(new Error(e.message || "Something went wrong. Try again."), { code: e.code || "failed", status: r.status }); }
     return r;
   }
 
@@ -118,7 +118,17 @@
   // while the "Fill in with AI" button for the same task is something you clicked).
   const BACKGROUND = new Set(["topics", "lectureDetails", "importDetails"]);
   const isBackground = (task, opts) => opts.background === true || (opts.background !== false && BACKGROUND.has(task));
-  const noKey = () => Object.assign(new Error("Connect an AI provider to use this. Account → AI providers."), { code: "no_key" });
+  const noKey = () => Object.assign(new Error("Connect an AI provider to use this, under Account → AI providers."), { code: "no_key" });
+  // The app mostly says just "Couldn't … Try again.", so show the server's reason (no credit, wrong model, ...) beside it.
+  const EXPLAIN = new Set(["no_credit", "overloaded", "bad_request", "too_large", "refused", "cap_reached", "bad_json", "failed"]);
+  let noteT = 0;
+  function explain(e) {
+    if (!e || !EXPLAIN.has(e.code) || !e.message) return;
+    let n = document.getElementById("lsAiNote");
+    if (!n) { n = document.createElement("div"); n.id = "lsAiNote"; n.className = "ls-ai-note"; n.setAttribute("role", "alert"); n.addEventListener("click", () => (n.hidden = true)); document.body.appendChild(n); }
+    n.textContent = e.message; n.hidden = false;
+    clearTimeout(noteT); noteT = setTimeout(() => (n.hidden = true), 9000);
+  }
   // Everything else is something you clicked: if no AI is connected yet, ask for a key first, then carry on.
   async function ensureAI(bg) {
     await meReady;
@@ -139,6 +149,7 @@
         if (me.ai) me.ai.ready = false;
         if (await window.lsAccount.requestKey(e.message)) return run1(input, opts, json, task);
       }
+      if (!bg && opts.explain !== false) explain(e);
       throw e;
     }
   }
@@ -180,7 +191,12 @@
     return done;
   }
   const sample = (input, opts) => run(input, opts, false).then(d => ({ text: d.text }));
-  sample.json = (input, opts) => run(input, opts, true).then(d => { if (d.json == null) throw { code: "bad_json" }; return d.json; });
+  sample.json = (input, opts) => run(input, opts, true).then(d => {
+    if (d.json != null) return d.json;
+    const e = Object.assign(new Error("The AI's answer wasn't in the expected format. Try again, or pick a stronger model under Account → Models."), { code: "bad_json" });
+    if (!isBackground((opts && opts.task) || "other", opts || {}) && !(opts && opts.explain === false)) explain(e);
+    throw e;
+  });
   sample.limits = async () => { await meReady; return { images: { maxCount: me.maxImages || 20 } }; };
 
   // ---------- downloads ----------

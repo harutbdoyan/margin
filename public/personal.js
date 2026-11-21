@@ -185,14 +185,14 @@
         status.textContent = "The AI is reading your " + K.noun + "… This can take a minute.";
         const sample = await window.claude.use("sample");
         const prompt = PROMPT[kind]() + (input.text ? "\n\nTEXT OF THE FILES:\n\"\"\"\n" + input.text + "\n\"\"\"" : "");
-        const raw = await sample.json(prompt, { task: K.task, cache: false, ...(input.images.length ? { images: input.images } : {}) });
+        const raw = await sample.json(prompt, { task: K.task, cache: false, explain: false, ...(input.images.length ? { images: input.images } : {}) });
         const clean = CLEAN[kind](raw);
         if (kind === "schedule" ? !clean.slots.length : !clean.sems.length) throw new Error("The AI couldn't find a " + K.noun + " in that. Try a clearer file, or paste the text.");
         await save(kind, raw);
         rerender();
       } catch (e) {
         status.className = "status err";
-        status.textContent = e && e.code === "no_key" ? "Connect an AI provider to read your files (Account → AI providers)." : (e && e.message) || "That didn't work. Try again.";
+        status.textContent = (e && e.message) || "That didn't work. Try again.";
         go.disabled = false;
       }
     };

@@ -43,3 +43,7 @@
 
 /* Vocabulary and Terms are removed: keep every way in hidden */
 #vocabNav, #wordsBtn, #tabVocab, #vocabPanel, #wordsView, .ip-term { display: none !important; }
+
+/* Why an AI request failed (shim.js), shown beside the app's own "Try again" line; click to close */
+.ls-ai-note { position: fixed; z-index: 10000; left: 50%; bottom: 22px; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100vw - 32px)); padding: 10px 16px; border-radius: 12px; background: var(--ink, #222); color: var(--surface, #fff); font: 500 14px/1.45 var(--font-ui, system-ui, sans-serif); box-shadow: 0 10px 30px rgba(0,0,0,.25); cursor: pointer; }
+.ls-ai-note[hidden] { display: none; }

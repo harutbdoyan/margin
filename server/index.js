@@ -130,7 +130,7 @@ app.post("/api/auth/signup", loginLimiter, json(), async (req, res) => {
   const email = String(req.body?.email || "");
   // See openSignup above: the first account, ALLOWED_EMAILS, or anyone while the server is local-only
   const firstRun = !hasUsers();
-  if (!firstRun && !openSignup(req) && !signupAllowed(email)) return res.status(403).json({ code: "not_allowed", message: "This email can't create an account here." });
+  if (!firstRun && !openSignup(req) && !signupAllowed(email)) return res.status(403).json({ code: "not_allowed", message: "Sign-up is limited on this app, and this email isn't on the list. Ask whoever runs it to add you." });
   try {
     const u = await createUser(email, req.body?.password, { firstOnly: firstRun });
     const uni = cleanUni(req.body?.university);
@@ -176,7 +176,7 @@ async function connectProvider(req, res) {
   const provider = String(req.body?.provider || "anthropic");
   const info = Object.hasOwn(PROVIDERS, provider) ? PROVIDERS[provider] : null;
   if (!info) return res.status(400).json({ code: "bad_provider", message: "Unknown AI provider." });
-  if (info.needsBase && !customAllowed(userId)) return res.status(403).json({ code: "not_allowed", message: "Only the owner of this app can connect a custom AI server." });
+  if (info.needsBase && !customAllowed(userId)) return res.status(403).json({ code: "not_allowed", message: "Only the first account on this app can connect its own AI server." });
   let baseURL = info.base || "";
   if (info.needsBase) {
     baseURL = cleanBaseURL(req.body?.baseURL);
@@ -191,10 +191,12 @@ async function connectProvider(req, res) {
   let models;
   try { models = await listModels({ provider, key, baseURL }); }
   catch (e) {
-    if (e?.status === 401 || e?.status === 403) return res.status(400).json({ code: "bad_key", message: `${info.label} rejected this key. Check that you copied all of it and that it hasn't been revoked.` });
-    return res.status(502).json({ code: "unreachable", message: `Couldn't reach ${info.label} to check the key, so nothing was saved. Check ${info.needsBase ? "the address and that the server is running" : "your connection"} and try again.` });
+    const Name = info.name[0].toUpperCase() + info.name.slice(1);
+    if (e?.status === 401 || e?.status === 403) return res.status(400).json({ code: "bad_key", message: key ? `${Name} rejected this key. Check that you copied all of it and that it hasn't been revoked.` : `${Name} needs an API key. Paste it and try again.` });
+    if (e?.status === 404 && info.needsBase) return res.status(400).json({ code: "bad_url", message: "There's no AI API at this address. It usually ends in /v1, e.g. http://localhost:11434/v1" });
+    return res.status(502).json({ code: "unreachable", message: `Couldn't reach ${info.name} to check the key, so nothing was saved. Check ${info.needsBase ? "the address and that the server is running" : "your internet connection"} and try again.` });
   }
-  if (provider !== "anthropic" && !models.length) return res.status(400).json({ code: "no_models", message: `${info.label} didn't list any chat models for this key.` });
+  if (provider !== "anthropic" && !models.length) return res.status(400).json({ code: "no_models", message: `${info.name[0].toUpperCase() + info.name.slice(1)} didn't list any chat models for this key.` });
   const prev = aiSettings(userId), hadDefault = providerReady(userId, prev.provider);
   const patch = {};
   if (info.needsBase) {
@@ -219,8 +221,8 @@ app.put("/api/settings/ai", needUser, json(), connectProvider);
 app.put("/api/settings/ai/tiers", needUser, json(), (req, res) => {
   const userId = req.user.userId, s = aiSettings(userId);
   const provider = String(req.body?.provider || s.provider);
-  if (!Object.hasOwn(PROVIDERS, provider) || provider === "anthropic") return res.status(400).json({ code: "bad_provider", message: "Claude models are chosen under Models." });
-  if (provider === "custom" && !customAllowed(userId)) return res.status(403).json({ code: "not_allowed", message: "Only the owner of this app can use a custom AI server." });
+  if (!Object.hasOwn(PROVIDERS, provider) || provider === "anthropic") return res.status(400).json({ code: "bad_provider", message: "Pick Claude models per feature under Account → Models." });
+  if (provider === "custom" && !customAllowed(userId)) return res.status(403).json({ code: "not_allowed", message: "Only the first account on this app can use its own AI server." });
   const tiers = {};
   for (const t of TIERS) {
     const v = String(req.body?.[t] || "").trim();
@@ -234,7 +236,7 @@ app.put("/api/settings/ai/tiers", needUser, json(), (req, res) => {
 // Use a connected provider by default
 app.put("/api/settings/ai/default", needUser, json(), (req, res) => {
   const userId = req.user.userId, provider = String(req.body?.provider || "");
-  if (!Object.hasOwn(PROVIDERS, provider) || !providerReady(userId, provider)) return res.status(400).json({ code: "not_connected", message: "Connect that provider first." });
+  if (!Object.hasOwn(PROVIDERS, provider) || !providerReady(userId, provider)) return res.status(400).json({ code: "not_connected", message: "Connect that provider first, under Account → AI providers." });
   saveAiSettings(userId, { provider });
   res.json({ ok: true, ai: aiStatus(userId) });
 });
@@ -407,7 +409,7 @@ app.use(express.static(PUBLIC, { index: false, extensions: false, setHeaders: r 
 app.use("/api", (req, res) => res.status(404).json({ code: "not_found" }));
 
 app.use((err, req, res, next) => {
-  if (err.type === "entity.too.large") return res.status(413).json({ code: "too_large" });
+  if (err.type === "entity.too.large") return res.status(413).json({ code: "too_large", message: "That's too much to send at once. Try fewer pages or smaller images." });
   if (err.type === "entity.parse.failed") return res.status(400).json({ code: "bad_json" });
   console.error(err);
   res.status(500).json({ code: "server_error" });
