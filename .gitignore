@@ -1,0 +1,13 @@
+node_modules/
+.env
+.DS_Store
+public/app.html
+public/app.js
+# runtime data: your database, files and encryption key
+data/library.db*
+data/assets/
+data/secret.key
+data/export/
+
+# Notes for Claude Code (kept local)
+CLAUDE.md

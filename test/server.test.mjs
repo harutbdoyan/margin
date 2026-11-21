@@ -1,0 +1,324 @@
+// End-to-end checks of the server's security rules. Each run uses a throwaway data folder,
+// random ports and a mock Anthropic API, so nothing touches your real data or spends money.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn, execFileSync } from "node:child_process";
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import net from "node:net";
+import { fileURLToPath } from "node:url";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "sm-test-"));
+const PW = "correct horse battery staple";
+let PORT, MOCK_PORT, server, mock;
+
+const freePort = () => new Promise(res => { const s = net.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); }); });
+const waitFor = (proc, text) => new Promise((res, rej) => {
+  let out = "";
+  const t = setTimeout(() => rej(new Error("timed out waiting for: " + text + "\n" + out)), 15000);
+  const on = d => { out += d; if (out.includes(text)) { clearTimeout(t); res(); } };
+  proc.stdout.on("data", on); proc.stderr.on("data", on);
+  proc.on("exit", c => { clearTimeout(t); rej(new Error(`exited with ${c}\n${out}`)); });
+});
+
+// Raw HTTP so the tests can send any Host / Origin / Cookie header they like.
+function req(method, p, { body, headers = {}, cookie, raw } = {}) {
+  return new Promise((res, rej) => {
+    const data = body == null ? null : raw ? body : Buffer.from(JSON.stringify(body));
+    const h = { host: `127.0.0.1:${PORT}`, ...(data && !raw ? { "content-type": "application/json" } : {}), ...(cookie ? { cookie } : {}), ...headers };
+    if (data) h["content-length"] = data.length;
+    const r = http.request({ host: "127.0.0.1", port: PORT, method, path: p, headers: h }, resp => {
+      const chunks = []; resp.on("data", c => chunks.push(c));
+      resp.on("end", () => {
+        const text = Buffer.concat(chunks).toString("utf8");
+        let json = null; try { json = JSON.parse(text); } catch {}
+        res({ status: resp.statusCode, headers: resp.headers, text, json, buf: Buffer.concat(chunks) });
+      });
+    });
+    r.on("error", rej); if (data) r.write(data); r.end();
+  });
+}
+
+const env = () => ({ ...process.env, DATA_DIR: DATA, PORT: String(PORT), HOST: "127.0.0.1", ANTHROPIC_API_KEY: "sk-ant-test-not-a-real-key-000000", ANTHROPIC_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`, ALLOWED_EMAILS: "", APP_SECRET: "", LOGIN_RATE_LIMIT: "100" });
+const addUser = email => execFileSync(process.execPath, ["--no-warnings", "scripts/add-user.mjs", email], { cwd: root, env: { ...env(), NEW_PASSWORD: PW } });
+
+async function login(email, password = PW) {
+  const r = await req("POST", "/api/auth/login", { body: { email, password }, headers: { origin: `http://127.0.0.1:${PORT}` } });
+  if (r.status !== 200) return { r };
+  const cookie = r.headers["set-cookie"][0].split(";")[0];
+  const me = await req("GET", "/api/me", { cookie });
+  return { r, cookie, csrf: me.json.csrf, me: me.json };
+}
+const authed = (s, extra = {}) => ({ cookie: s.cookie, headers: { "x-csrf-token": s.csrf, origin: `http://127.0.0.1:${PORT}`, ...extra } });
+
+let A, B;
+before(async () => {
+  PORT = await freePort(); MOCK_PORT = await freePort();
+  if (!fs.existsSync(path.join(root, "public", "app.html"))) execFileSync(process.execPath, ["scripts/build-client.mjs"], { cwd: root });
+  mock = spawn(process.execPath, ["test/mock-anthropic.mjs"], { cwd: root, env: { ...process.env, MOCK_PORT: String(MOCK_PORT) } });
+  addUser("alice@example.com"); addUser("bob@example.com"); addUser("locked@example.com");
+  server = spawn(process.execPath, ["--no-warnings", "server/index.js"], { cwd: root, env: env() });
+  await waitFor(server, "is running at");
+  A = await login("alice@example.com"); B = await login("bob@example.com");
+});
+after(() => { server?.kill(); mock?.kill(); fs.rmSync(DATA, { recursive: true, force: true }); });
+
+test("signed out: pages redirect, the app and APIs refuse", async () => {
+  const r = await req("GET", "/");
+  assert.equal(r.status, 302); assert.equal(r.headers.location, "/login");
+  assert.equal((await req("GET", "/login")).status, 200);
+  assert.equal((await req("GET", "/app.js")).status, 401);
+  assert.equal((await req("GET", "/app.html")).status, 401);
+  assert.equal((await req("GET", "/api/db/library")).status, 401);
+  assert.equal((await req("GET", "/api/me")).status, 401);
+});
+
+test("local server: anyone can sign up, but the server's .env key is only for the first account", async () => {
+  const c = await req("GET", "/api/auth/config");
+  assert.equal(c.json.firstRun, false); assert.equal(c.json.signup, true);
+  const o = { origin: `http://127.0.0.1:${PORT}` };
+  const r = await req("POST", "/api/auth/signup", { body: { email: "mallory@example.com", password: PW }, headers: o });
+  assert.equal(r.status, 200);
+  assert.equal((await req("POST", "/api/auth/signup", { body: { email: "mallory@example.com", password: PW }, headers: o })).status, 400, "no duplicate accounts");
+  const M = await login("mallory@example.com");
+  assert.equal(M.me.ai.ready, false); assert.equal(M.me.ai.source, null);
+  assert.equal(A.me.ai.ready, true); assert.equal(A.me.ai.source, "env");
+  const x = await req("POST", "/api/claude", { body: { prompt: "hi", task: "chat" }, ...authed(M) });
+  assert.equal(x.status, 400); assert.equal(x.json.code, "no_key");
+});
+
+// Start a second server on its own data folder, for tests that need a fresh install
+async function freshServer(extraEnv = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sm-first-"));
+  const port = await freePort();
+  const srv = spawn(process.execPath, ["--no-warnings", "server/index.js"], { cwd: root, env: { ...env(), DATA_DIR: dir, PORT: String(port), ...extraEnv } });
+  await waitFor(srv, "is running at");
+  const call = (method, p, body) => new Promise((res, rej) => {
+    const data = body ? Buffer.from(JSON.stringify(body)) : null;
+    const r = http.request({ host: "127.0.0.1", port, method, path: p, headers: { host: `127.0.0.1:${port}`, origin: `http://127.0.0.1:${port}`, ...(data ? { "content-type": "application/json", "content-length": data.length } : {}) } }, resp => {
+      let t = ""; resp.on("data", d => t += d); resp.on("end", () => res({ status: resp.statusCode, headers: resp.headers, json: JSON.parse(t || "null") }));
+    });
+    r.on("error", rej); if (data) r.write(data); r.end();
+  });
+  return { call, stop: () => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); } };
+}
+
+test("fresh install: the first account is created in the browser", async () => {
+  const s = await freshServer();
+  try {
+    const c = await s.call("GET", "/api/auth/config");
+    assert.equal(c.json.firstRun, true); assert.equal(c.json.signup, true);
+    assert.equal((await s.call("POST", "/api/auth/signup", { email: "first@example.com", password: "short" })).status, 400, "password rules still apply");
+    const ok = await s.call("POST", "/api/auth/signup", { email: "first@example.com", password: PW });
+    assert.equal(ok.status, 200); assert.match(ok.headers["set-cookie"][0], /HttpOnly/i);
+    assert.equal((await s.call("GET", "/api/auth/config")).json.firstRun, false);
+  } finally { s.stop(); }
+});
+
+test("behind a proxy (ALLOWED_HOSTS or TRUST_PROXY), sign-up isn't open to everyone", async () => {
+  for (const extra of [{ ALLOWED_HOSTS: "study.example.com" }, { TRUST_PROXY: "1" }]) {
+    const s = await freshServer(extra);
+    try {
+      assert.equal((await s.call("POST", "/api/auth/signup", { email: "owner@example.com", password: PW })).status, 200, "first account");
+      assert.equal((await s.call("GET", "/api/auth/config")).json.signup, false);
+      assert.equal((await s.call("POST", "/api/auth/signup", { email: "stranger@example.com", password: PW })).status, 403);
+    } finally { s.stop(); }
+  }
+});
+
+test("with ALLOWED_EMAILS, only those emails can sign up after the first account", async () => {
+  const s = await freshServer({ ALLOWED_EMAILS: "listed@example.com" });
+  try {
+    assert.equal((await s.call("POST", "/api/auth/signup", { email: "owner@example.com", password: PW })).status, 200, "first account");
+    assert.equal((await s.call("POST", "/api/auth/signup", { email: "other@example.com", password: PW })).status, 403);
+    assert.equal((await s.call("POST", "/api/auth/signup", { email: "listed@example.com", password: PW })).status, 200);
+  } finally { s.stop(); }
+});
+
+test("unknown Host header is refused (DNS rebinding)", async () => {
+  const r = await req("GET", "/login", { headers: { host: "evil.example:80" } });
+  assert.equal(r.status, 421);
+});
+
+test("security headers are set", async () => {
+  const r = await req("GET", "/login");
+  assert.match(r.headers["content-security-policy"], /default-src 'self'/);
+  assert.match(r.headers["content-security-policy"], /frame-ancestors 'none'/);
+  assert.equal(r.headers["x-content-type-options"], "nosniff");
+  assert.equal(r.headers["x-powered-by"], undefined);
+});
+
+test("login: right password gives an HttpOnly, SameSite=Strict session; wrong password doesn't", async () => {
+  assert.equal(A.r.status, 200);
+  assert.match(A.r.headers["set-cookie"][0], /HttpOnly/i);
+  assert.match(A.r.headers["set-cookie"][0], /SameSite=Strict/i);
+  assert.equal(A.me.email, "alice@example.com");
+  const bad = await login("alice@example.com", "wrong password here");
+  assert.equal(bad.r.status, 401);
+  const ghost = await login("nobody@example.com", "whatever password");
+  assert.equal(ghost.r.status, 401);
+  assert.equal((await req("GET", "/app.js", { cookie: A.cookie })).status, 200);
+});
+
+test("an account locks after repeated wrong passwords", async () => {
+  let last;
+  for (let i = 0; i < 6; i++) last = await login("locked@example.com", "wrong password " + i);
+  assert.equal(last.r.status, 429);
+  const right = await login("locked@example.com");
+  assert.equal(right.r.status, 429, "even the right password is refused while locked");
+});
+
+test("a malformed cookie doesn't break the server", async () => {
+  const r = await req("GET", "/login", { cookie: "junk=%E0%A4%A; other=1" });
+  assert.equal(r.status, 200);
+});
+
+test("state-changing calls need the CSRF token and this origin", async () => {
+  const put = (opts) => req("PUT", "/api/db/notes/n1", { body: { t: 1 }, ...opts });
+  assert.equal((await put({ cookie: A.cookie })).status, 403, "no token");
+  assert.equal((await put({ cookie: A.cookie, headers: { "x-csrf-token": "wrong" } })).status, 403, "wrong token");
+  assert.equal((await put({ cookie: A.cookie, headers: { "x-csrf-token": A.csrf, origin: "https://evil.example" } })).status, 403, "foreign origin");
+  assert.equal((await put(authed(A))).status, 200);
+});
+
+test("documents: path validation and user isolation", async () => {
+  assert.equal((await req("PUT", "/api/db/library/secret-1", { body: { title: "Alice's course" }, ...authed(A) })).status, 200);
+  const mine = await req("GET", "/api/db/library", { cookie: A.cookie });
+  assert.ok(mine.json.some(d => d.id === "secret-1"));
+  const theirs = await req("GET", "/api/db/library", { cookie: B.cookie });
+  assert.ok(!theirs.json.some(d => d.id === "secret-1"), "Bob can't list Alice's docs");
+  assert.equal((await req("GET", "/api/db/library/secret-1", { cookie: B.cookie })).status, 404, "Bob can't read it");
+  await req("DELETE", "/api/db/library/secret-1", authed(B));
+  assert.equal((await req("GET", "/api/db/library/secret-1", { cookie: A.cookie })).status, 200, "Bob can't delete it");
+  assert.equal((await req("GET", "/api/db/Bad..Col", { cookie: A.cookie })).status, 400);
+  assert.equal((await req("PUT", "/api/db/library/x", { body: [1, 2], ...authed(A) })).status, 400, "arrays aren't documents");
+});
+
+test("files: type allowlist, PDF check, sandboxed and private downloads", async () => {
+  const up = (buf, type, s = A) => req("POST", "/api/assets", { body: buf, raw: true, ...authed(s, { "content-type": type }) });
+  assert.equal((await up(Buffer.from("<script>alert(1)</script>"), "text/html")).status, 415);
+  assert.equal((await up(Buffer.from("<svg onload=alert(1)>"), "image/svg+xml")).status, 415);
+  assert.equal((await up(Buffer.from("not a pdf at all"), "application/pdf")).status, 415);
+  const ok = await up(Buffer.from("%PDF-1.4\n%test\n"), "application/pdf");
+  assert.equal(ok.status, 200);
+  const id = ok.json.id;
+  const dl = await req("GET", "/_blob/" + id, { cookie: A.cookie });
+  assert.equal(dl.status, 200);
+  assert.match(dl.headers["content-security-policy"], /sandbox/);
+  assert.equal(dl.buf.toString(), "%PDF-1.4\n%test\n");
+  assert.equal((await req("GET", "/_blob/" + id, { cookie: B.cookie })).status, 404, "Bob can't download Alice's file");
+  assert.equal((await req("GET", "/_blob/" + id)).status, 401);
+  assert.equal((await req("DELETE", "/api/assets/" + id, authed(B))).status, 404, "Bob can't delete it");
+  assert.equal((await req("GET", "/_blob/../../secret.key", { cookie: A.cookie })).status, 404);
+});
+
+test("API key: validated, stored encrypted, never sent back", async () => {
+  assert.equal((await req("PUT", "/api/settings/ai", { body: { provider: "anthropic", key: "hello" }, ...authed(A) })).status, 400);
+  const revoked = await req("PUT", "/api/settings/ai", { body: { provider: "anthropic", key: "sk-ant-api03-revoked-" + "x".repeat(30) }, ...authed(A) });
+  assert.equal(revoked.status, 400); assert.equal(revoked.json.code, "bad_key");
+  assert.equal((await req("GET", "/api/me", { cookie: A.cookie })).json.ai.source, "env", "a key the provider rejects isn't saved");
+  const key = "sk-ant-api03-" + "x".repeat(40);
+  const r = await req("PUT", "/api/settings/ai", { body: { provider: "anthropic", key }, ...authed(A) });
+  assert.equal(r.status, 200); assert.equal(r.json.ai.source, "settings"); assert.equal(r.json.ai.ready, true);
+  const me = await req("GET", "/api/me", { cookie: A.cookie });
+  assert.ok(!me.text.includes(key)); assert.equal(me.json.ai.source, "settings");
+  const { DatabaseSync } = await import("node:sqlite");
+  const row = new DatabaseSync(path.join(DATA, "library.db")).prepare("SELECT key_enc FROM provider_keys p JOIN users u ON u.id = p.user_id WHERE u.email = ? AND provider = 'anthropic'").get("alice@example.com");
+  assert.ok(row.key_enc && !row.key_enc.includes("sk-ant"), "stored encrypted");
+  assert.equal((await req("DELETE", "/api/settings/ai/anthropic", authed(A))).json.ai.source, "env", "removing the saved key falls back to the .env key");
+});
+
+test("other providers: an OpenAI-compatible server, its models per tier, and streaming", async () => {
+  const B2 = await login("bob@example.com"); // Bob isn't the owner: no .env key, and no custom server address
+  assert.equal(B2.me.ai.ready, false);
+  const base = `http://127.0.0.1:${MOCK_PORT}/v1`;
+  assert.equal((await req("PUT", "/api/settings/ai", { body: { provider: "custom", baseURL: base }, ...authed(B2) })).status, 403, "only the owner may point the server at an address");
+  assert.ok(!(await req("GET", "/api/ai/providers", { cookie: B2.cookie })).json.providers.some(p => p.id === "custom"));
+  const S = A; // the owner
+  assert.equal((await req("PUT", "/api/settings/ai", { body: { provider: "custom", baseURL: "file:///etc/passwd" }, ...authed(S) })).status, 400, "only http(s) addresses");
+  assert.equal((await req("PUT", "/api/settings/ai", { body: { provider: "custom", baseURL: base, key: "revoked-key-123" }, ...authed(S) })).json.code, "bad_key");
+  const r = await req("PUT", "/api/settings/ai", { body: { provider: "custom", baseURL: base }, ...authed(S) });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json.models, ["local-large-70b", "local-medium", "local-mini"], "chat models only, no embeddings");
+  const custom = r.json.ai.providers.find(p => p.id === "custom");
+  assert.equal(custom.ready, true);
+  assert.deepEqual(custom.tiers, { smart: "local-large-70b", balanced: "local-medium", fast: "local-mini" });
+  assert.equal(r.json.ai.provider, "anthropic", "Claude was connected already, so it stays the default");
+  // Models lists both providers' models, and a feature can use either
+  const m = await req("GET", "/api/models", { cookie: S.cookie });
+  assert.deepEqual(m.json.groups.map(g => g.provider), ["anthropic", "custom"]);
+  assert.deepEqual(m.json.groups[1].models.map(x => x.id), ["local-large-70b", "local-medium", "local-mini"]);
+  const chat = m.json.tasks.find(t => t.task === "chat");
+  assert.deepEqual(chat.current, { provider: "anthropic", model: "claude-opus-5-5", effort: "high" });
+  let x = await req("POST", "/api/claude", { body: { prompt: "hi", task: "chat" }, ...authed(S) });
+  assert.match(x.text, /"model":"claude-opus-5-5"/, "the default provider answers");
+  assert.equal((await req("PUT", "/api/models", { body: { tasks: { chat: { provider: "custom", model: "local-medium", effort: "high" } } }, ...authed(S) })).status, 200);
+  x = await req("POST", "/api/claude", { body: { prompt: "hi", task: "chat" }, ...authed(S) });
+  assert.match(x.text, /Hello from local-medium/, "chat now goes to the other provider");
+  x = await req("POST", "/api/claude", { body: { prompt: "hi", task: "explainMark" }, ...authed(S) });
+  assert.match(x.text, /"model":"claude-sonnet-5-5"/, "other features stay on the default");
+  // a model choice for a provider that isn't connected is ignored
+  assert.equal((await req("PUT", "/api/models", { body: { tasks: { chat: { provider: "openai", model: "gpt-x" } } }, ...authed(S) })).status, 200);
+  assert.equal((await req("GET", "/api/models", { cookie: S.cookie })).json.tasks.find(t => t.task === "chat").current.provider, "anthropic");
+  // make the custom server the default: JSON mode on its Fast model
+  assert.equal((await req("PUT", "/api/settings/ai/default", { body: { provider: "custom" }, ...authed(S) })).json.ai.provider, "custom");
+  assert.equal((await req("PUT", "/api/settings/ai/default", { body: { provider: "openai" }, ...authed(S) })).status, 400, "not connected");
+  x = await req("POST", "/api/claude", { body: { prompt: "details", task: "courseDetails", json: true }, ...authed(S) });
+  const done = JSON.parse(x.text.split("\n\n").find(l => l.includes('"done"')).slice(6));
+  assert.deepEqual(done.json, { ok: true, from: "openai" }); assert.equal(done.model, "local-mini");
+  // a model the server doesn't have: a clear error, not a crash
+  assert.equal((await req("PUT", "/api/settings/ai/tiers", { body: { provider: "custom", smart: "missing-model", balanced: "local-medium", fast: "local-mini" }, ...authed(S) })).status, 200);
+  x = await req("POST", "/api/claude", { body: { prompt: "hi", task: "chat" }, ...authed(S) });
+  assert.match(x.text, /"type":"error"/); assert.match(x.text, /bad_request/);
+  // saving Models keeps the provider settings
+  assert.equal((await req("PUT", "/api/models", { body: { tasks: {}, monthlyCapUSD: 5 }, ...authed(S) })).status, 200);
+  const me = await req("GET", "/api/me", { cookie: S.cookie });
+  assert.equal(me.json.ai.provider, "custom"); assert.equal(me.json.ai.tiers.balanced, "local-medium");
+  const usage = await req("GET", "/api/usage", { cookie: S.cookie });
+  assert.ok(usage.json.rows.some(u => u.model === "local-medium" && u.input === 50));
+  // a key saved for one server is never sent to another address
+  assert.equal((await req("PUT", "/api/settings/ai", { body: { provider: "custom", baseURL: base, key: "local-key-1234" }, ...authed(S) })).json.ai.source, "settings");
+  const moved = await req("PUT", "/api/settings/ai", { body: { provider: "custom", baseURL: `http://localhost:${MOCK_PORT}/v1` }, ...authed(S) });
+  assert.equal(moved.status, 200); assert.equal(moved.json.ai.source, null, "old key dropped for the new address");
+  // disconnecting the default falls back to another connected provider
+  const off = await req("DELETE", "/api/settings/ai/custom", authed(S));
+  assert.equal(off.json.ai.provider, "anthropic"); assert.ok(!off.json.ai.providers.some(p => p.id === "custom"));
+});
+
+test("AI proxy (Anthropic): streams from the server's model choice, rejects bad input", async () => {
+  const r = await req("POST", "/api/claude", { body: { prompt: "Explain this slide", task: "chat" }, ...authed(A) });
+  assert.equal(r.status, 200);
+  assert.match(r.headers["content-type"], /event-stream/);
+  const done = r.text.split("\n").filter(l => l.startsWith("data: ")).map(l => JSON.parse(l.slice(6))).find(e => e.type === "done");
+  assert.ok(done, "a done event"); assert.ok(done.text.length > 0);
+  assert.ok(!r.text.includes("sk-ant"), "the key never reaches the browser");
+  const forged = await req("POST", "/api/claude", { body: { prompt: "hi", task: "chat", model: "some-unlisted-model" }, ...authed(A) });
+  assert.ok(!forged.text.includes("some-unlisted-model"), "the browser can't pick an arbitrary model");
+  assert.equal((await req("POST", "/api/claude", { body: { task: "chat" }, ...authed(A) })).status, 400);
+  assert.equal((await req("POST", "/api/claude", { body: { prompt: "x", images: [{ media_type: "text/html", data: "AAAA" }] }, ...authed(A) })).status, 400);
+  assert.equal((await req("POST", "/api/claude", { body: { prompt: "x" } , cookie: A.cookie })).status, 403, "needs CSRF");
+  // a reply that should be JSON but isn't valid gets one repair pass
+  const broken = await req("POST", "/api/claude", { body: { prompt: "BROKENJSON please", task: "courseDetails", json: true }, ...authed(A) });
+  const fixed = broken.text.split("\n").filter(l => l.startsWith("data: ")).map(l => JSON.parse(l.slice(6))).find(e => e.type === "done");
+  assert.deepEqual(fixed.json, { word: "fixed" });
+});
+
+test("logout ends the session", async () => {
+  const s = await login("bob@example.com");
+  assert.equal((await req("POST", "/api/auth/logout", authed(s))).status, 200);
+  assert.equal((await req("GET", "/api/me", { cookie: s.cookie })).status, 401);
+});
+
+test("the client build applies every patch cleanly", () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "sm-build-"));
+  try {
+    execFileSync(process.execPath, ["scripts/build-client.mjs"], { cwd: root, env: { ...process.env, BUILD_OUT: out } });
+    const html = fs.readFileSync(path.join(out, "app.html"), "utf8");
+    assert.ok(!/<script>(?!\s*<\/script>)/.test(html), "no inline scripts (CSP)");
+    assert.ok(!html.includes('data-lv="shelf"'), "the Shelf is left out");
+    assert.match(html, /<title>Study Manager<\/title>/);
+  } finally { fs.rmSync(out, { recursive: true, force: true }); }
+});

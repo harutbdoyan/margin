@@ -1,0 +1,360 @@
+// Account menu (who is signed in, AI provider and key, password, sign out), Models (which model
+// each feature uses), Usage (what the AI cost this month), the "Connect an AI" window and a Stop
+// button for running requests.
+(() => {
+  "use strict";
+  const A = window.lsAccount;
+  const el = (tag, attrs, ...kids) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v == null || v === false) continue;
+      if (k === "class") n.className = v; else if (k.startsWith("on")) n[k] = v; else n.setAttribute(k, v === true ? "" : v);
+    }
+    for (const c of kids) if (c != null) n.append(c);
+    return n;
+  };
+  const usd = x => "$" + (x < 0.01 && x > 0 ? x.toFixed(4) : x.toFixed(2));
+  let providersP = null;
+  const providers = () => (providersP = providersP || A.api("GET", "/api/ai/providers").then(r => r.json()).catch(e => { providersP = null; throw e; }));
+
+  function aiText(ai) {
+    if (!ai || !ai.ready) return "Not connected yet. Everything works without AI; AI tools ask for a key when you use them.";
+    const others = (ai.providers || []).filter(p => p.ready && !p.isDefault).length;
+    return `AI tools use ${ai.label} by default` + (others ? `. Under Models you can pick models from your other connected provider${others > 1 ? "s" : ""} for any feature.` : ".");
+  }
+  const sourceText = p => p.source === "env" ? "key from the server's .env file" : p.source === "settings" ? "key saved here" : p.id === "custom" ? "no key" : "no key";
+
+  // ---------- "Connect an AI" window ----------
+  // Resolves true once AI is ready to use, false if you close it. Several callers share one window.
+  // opts: { fromAccount, provider (open on this provider) }
+  let pending = null;
+  function requestKey(reason, opts) {
+    if (pending) return pending;
+    pending = new Promise(resolve => A.me().then(me => connectDialog(me, reason, ok => { pending = null; resolve(ok); }, opts || {})).catch(() => { pending = null; resolve(false); }));
+    return pending;
+  }
+  A.requestKey = requestKey;
+
+  async function connectDialog(me, reason, finish, opts) {
+    let info;
+    try { info = await providers(); } catch (e) { finish(false); return; }
+    const mine = id => ((me.ai && me.ai.providers) || []).find(p => p.id === id);
+    const start = opts.provider || (me.ai && me.ai.ready ? (info.providers.find(p => !mine(p.id)) || {}).id : null) || (me.ai && me.ai.provider) || "anthropic";
+    const msg = el("p", { class: "status", role: "status", "aria-live": "polite" }, reason || "");
+    if (reason) msg.className = "status err";
+
+    const provSel = el("select", { class: "btn ai-prov", "aria-label": "AI provider" }, ...info.providers.map(p => el("option", { value: p.id, selected: p.id === start }, p.label + (mine(p.id) && mine(p.id).ready ? " (connected)" : ""))));
+    const link = el("a", { target: "_blank", rel: "noopener noreferrer" });
+    const keyStep = el("li", {}, el("span", { class: "ai-keyline" }));
+    const baseIn = el("input", { class: "field", type: "url", placeholder: "http://localhost:11434/v1", autocomplete: "off", spellcheck: "false", "aria-label": "Server address", value: (mine("custom") && mine("custom").baseURL) || "" });
+    const baseRow = el("li", { hidden: true }, "Server address (OpenAI-compatible, e.g. Ollama, LM Studio):", el("div", { class: "ks-row" }, baseIn));
+    const keyIn = el("input", { class: "field", type: "password", autocomplete: "off", spellcheck: "false", "aria-label": "API key" });
+    const showB = el("button", { class: "btn outline", type: "button", "aria-pressed": "false" }, "Show");
+    showB.onclick = () => { const s = keyIn.type === "password"; keyIn.type = s ? "text" : "password"; showB.textContent = s ? "Hide" : "Show"; showB.setAttribute("aria-pressed", String(s)); keyIn.focus(); };
+    const keyRow = el("li", {}, el("span", { class: "ai-pastelabel" }, "Paste it here:"), el("div", { class: "ks-row" }, keyIn, showB));
+    const defBox = el("input", { type: "checkbox" });
+    const defRow = el("label", { class: "toggle ai-default" }, defBox, " Use it by default for all AI tools");
+
+    // step 2 (providers other than Anthropic): which model each kind of task uses when this provider is the default
+    const tierBox = el("div", { class: "ai-tiers", hidden: true });
+    const tierSel = {};
+    for (const t of info.tiers) {
+      tierSel[t.id] = el("select", { class: "btn", "aria-label": t.label + " model" });
+      tierBox.append(el("label", { class: "fl" }, el("span", {}, t.label + (t.id === "smart" ? ": chat, quizzes, study materials, longer explanations, reading your timetable and program" : t.id === "balanced" ? ": short explanations, notes, definitions, timetable updates, page reading, topics" : ": reading file and course details, size checks")), tierSel[t.id]));
+    }
+
+    const go = el("button", { class: "btn solid", type: "submit" }, "Check and save");
+    const skip = el("button", { class: "linkbtn", type: "button" }, opts.fromAccount ? "Cancel" : "Not now");
+    let stage = "key", connectedNow = false;
+
+    function paint() {
+      const p = info.providers.find(x => x.id === provSel.value), m = mine(p.id);
+      const line = keyStep.querySelector(".ai-keyline");
+      if (p.keyUrl) { link.href = p.keyUrl; link.textContent = new URL(p.keyUrl).host; line.replaceChildren("Create an API key at ", link, ", then copy it."); }
+      else line.replaceChildren("If your server needs an API key, have it ready. Local servers usually don't.");
+      baseRow.hidden = !p.needsBase;
+      keyIn.placeholder = p.keyHint || "";
+      keyRow.querySelector(".ai-pastelabel").textContent =
+        p.keyOptional ? "API key (optional):" :
+        m && m.source === "settings" ? "Paste a new key, or leave it empty to keep the saved one:" :
+        m && m.source === "env" ? "Paste a key, or leave it empty to use the key from the server's .env file:" :
+        "Paste it here:";
+      // nothing usable yet: it becomes the default anyway; already the default: stays so
+      const none = !(me.ai && me.ai.ready), isDef = !!(m && m.isDefault);
+      defBox.checked = none || isDef; defBox.disabled = none || isDef;
+      defRow.hidden = false;
+    }
+    provSel.onchange = () => { stage = "key"; tierBox.hidden = true; go.textContent = "Check and save"; msg.textContent = ""; paint(); };
+
+    const close = ok => { ov.remove(); document.removeEventListener("keydown", esc); finish(ok); };
+    const esc = e => { if (e.key === "Escape") close(connectedNow || !!(me.ai && me.ai.ready)); };
+    skip.onclick = () => close(connectedNow || !!(me.ai && me.ai.ready));
+
+    const form = el("form", { class: "ks-form", onsubmit: async e => {
+      e.preventDefault();
+      go.disabled = true; msg.className = "status";
+      try {
+        if (stage === "key") {
+          msg.textContent = "Checking with the provider…";
+          const r = await (await A.api("PUT", "/api/settings/ai", { provider: provSel.value, key: keyIn.value.trim(), baseURL: baseIn.value.trim(), makeDefault: defBox.checked })).json();
+          me.ai = r.ai; keyIn.value = "";
+          if (provSel.value === "anthropic") { connectedNow = true; msg.className = "status ok"; msg.textContent = "Connected. AI tools are ready."; setTimeout(() => close(true), 900); return; }
+          // other providers: confirm which model each kind of task uses
+          const tiers = (mine(provSel.value) || {}).tiers || {};
+          for (const t of info.tiers) {
+            const want = tiers[t.id], ids = r.models.includes(want) || !want ? r.models : [want].concat(r.models);
+            tierSel[t.id].replaceChildren(...ids.map(id => el("option", { value: id, selected: id === want }, id)));
+          }
+          tierBox.hidden = false; stage = "tiers"; go.textContent = "Use these models";
+          msg.className = "status ok"; msg.textContent = "Key works. Check which model each kind of task uses (you can also pick models per feature under Models):";
+        } else {
+          const body = Object.fromEntries(info.tiers.map(t => [t.id, tierSel[t.id].value]));
+          const r = await (await A.api("PUT", "/api/settings/ai/tiers", { provider: provSel.value, ...body })).json();
+          me.ai = r.ai; connectedNow = true; msg.className = "status ok"; msg.textContent = "Connected. AI tools are ready.";
+          setTimeout(() => close(true), 900); return;
+        }
+      } catch (x) { msg.className = "status err"; msg.textContent = x.message || "That didn't work. Try again."; }
+      go.disabled = false;
+    } },
+      el("h2", {}, "Connect an AI"),
+      el("p", { class: "sub" }, "AI tools (chat, explanations, quizzes, study materials) use your own API key. It's checked, then stored encrypted on this computer. The browser never sees it again. You can connect several providers."),
+      el("label", { class: "fl" }, el("span", {}, "Provider"), provSel),
+      el("ol", { class: "ks-steps" }, baseRow, keyStep, keyRow),
+      defRow, tierBox, msg,
+      el("div", { class: "dlg-actions" }, skip, el("div", { class: "right" }, go)),
+      opts.fromAccount ? null : el("p", { class: "status" }, "You can change this any time under Account → AI providers."));
+    const ov = el("div", { class: "overlay ks-overlay", role: "dialog", "aria-modal": "true", "aria-label": "Connect an AI" }, el("div", { class: "dialog ks-dialog" }, form));
+    document.addEventListener("keydown", esc);
+    document.body.append(ov);
+    paint();
+    setTimeout(() => (baseRow.hidden ? keyIn : baseIn).focus(), 50);
+  }
+
+  // ---------- Account tab ----------
+  function accountTab(me) {
+    const status = el("p", { class: "status" });
+    const list = el("div", { class: "ai-list" });
+    const keyMsg = el("p", { class: "status", role: "status" });
+    const add = el("button", { class: "btn solid", type: "button" });
+    const act = async (fn, okText) => {
+      try { const r = await fn(); if (r && r.ai) me.ai = r.ai; paintAI(); keyMsg.className = "status"; keyMsg.textContent = okText || ""; }
+      catch (e) { keyMsg.className = "status err"; keyMsg.textContent = e.message; }
+    };
+    function paintAI() {
+      status.textContent = aiText(me.ai);
+      const rows = ((me.ai && me.ai.providers) || []).map(p => {
+        const line = p.ready ? (p.isDefault ? "Default · " : "Connected · ") + sourceText(p) + (p.baseURL ? " · " + p.baseURL : "") : "Not finished: choose its models (Edit)";
+        const makeDef = p.ready && !p.isDefault ? el("button", { class: "btn outline sm", type: "button", onclick: () => act(async () => (await A.api("PUT", "/api/settings/ai/default", { provider: p.id })).json(), p.label + " is now the default.") }, "Make default") : null;
+        const edit = el("button", { class: "btn outline sm", type: "button", onclick: async () => { await requestKey(null, { fromAccount: true, provider: p.id }); paintAI(); } }, "Edit");
+        const rm = p.source === "env" ? null : el("button", { class: "btn outline sm danger", type: "button" }, "Remove");
+        if (rm) rm.onclick = () => {
+          if (rm.dataset.sure !== "1") { rm.dataset.sure = "1"; rm.textContent = "Click again to remove"; return; }
+          act(async () => (await A.api("DELETE", "/api/settings/ai/" + encodeURIComponent(p.id))).json(), p.label + " removed.");
+        };
+        return el("div", { class: "ai-row" }, el("div", {}, el("b", {}, p.label), el("small", {}, line)), el("div", { class: "ai-btns" }, makeDef, edit, rm));
+      });
+      list.replaceChildren(...rows);
+      list.hidden = !rows.length;
+      add.textContent = rows.some(r => r) ? "Add another provider" : "Connect an AI";
+    }
+    add.onclick = async () => { await requestKey(null, { fromAccount: true }); paintAI(); keyMsg.textContent = ""; };
+    paintAI();
+    const cur = el("input", { class: "field", type: "password", autocomplete: "current-password", "aria-label": "Current password", placeholder: "Current password" });
+    const nxt = el("input", { class: "field", type: "password", autocomplete: "new-password", "aria-label": "New password", placeholder: "New password (12+ characters)" });
+    const nxt2 = el("input", { class: "field", type: "password", autocomplete: "new-password", "aria-label": "Repeat new password", placeholder: "Repeat new password" });
+    const pwMsg = el("p", { class: "status", role: "status" });
+    const savePw = el("button", { class: "btn outline", type: "button" }, "Change password");
+    savePw.onclick = async () => {
+      if (nxt.value !== nxt2.value) { pwMsg.className = "status err"; pwMsg.textContent = "The two new passwords don't match."; nxt2.focus(); return; }
+      pwMsg.className = "status"; pwMsg.textContent = "Saving…";
+      try { await A.api("POST", "/api/settings/password", { current: cur.value, next: nxt.value }); cur.value = nxt.value = nxt2.value = ""; pwMsg.textContent = "Password changed. Other devices are signed out."; }
+      catch (e) { pwMsg.className = "status err"; pwMsg.textContent = e.message; }
+    };
+    const signOut = el("button", { class: "btn outline danger", type: "button" }, "Sign out");
+    signOut.onclick = async () => { try { await A.api("POST", "/api/auth/logout"); } finally { location.replace("/login"); } };
+    return el("div", { class: "acct-pane" },
+      el("p", { class: "sub" }, "Signed in as ", el("b", {}, me.email)),
+      el("div", { class: "fl" }, el("span", {}, "AI providers"), status, list, el("div", { class: "dlg-actions" }, el("div", { class: "right" }, add)), keyMsg),
+      el("div", { class: "fl" }, el("span", {}, "Password"), cur, nxt, nxt2, el("div", { class: "dlg-actions" }, el("div", { class: "right" }, savePw)), pwMsg),
+      el("div", { class: "dlg-actions" }, signOut));
+  }
+
+  // ---------- Models tab ----------
+  function modelsTab() {
+    const box = el("div", { class: "acct-pane" }, el("p", { class: "status" }, "Loading your providers' models…"));
+    A.api("GET", "/api/models").then(r => r.json()).then(d => {
+      // an older server (started before an update) answers in its old format
+      if (!d || !Array.isArray(d.groups) || !Array.isArray(d.tasks)) {
+        box.replaceChildren(el("p", { class: "status err" }, "The app's server is running an older version. Restart it (stop it, then run npm start again) and reload this page."));
+        return;
+      }
+      if (!d.groups.length) {
+        const c = el("button", { class: "btn solid", type: "button", onclick: async () => { if (await requestKey(null, { fromAccount: true })) box.replaceWith(modelsTab()); } }, "Connect an AI");
+        box.replaceChildren(el("p", { class: "sub" }, "Connect an AI provider first. Then each feature can use any of its models."), el("div", { class: "dlg-actions" }, el("div", { class: "right" }, c)));
+        return;
+      }
+      // one flat list of choices; options are grouped by provider
+      const choices = [];
+      const optionsFor = sel => d.groups.map(g => el("optgroup", { label: g.label }, ...g.models.map(m => {
+        const i = choices.findIndex(c => c.provider === g.provider && c.model === m.id);
+        const idx = i >= 0 ? i : choices.push({ provider: g.provider, model: m.id }) - 1;
+        return el("option", { value: String(idx), selected: sel && sel.provider === g.provider && sel.model === m.id }, m.label);
+      })));
+      const find = r => String(choices.findIndex(c => c.provider === r.provider && c.model === r.model));
+      const rows = d.tasks.map(t => {
+        const ms = el("select", { class: "btn", "aria-label": t.label + " model" }, ...optionsFor(t.current));
+        const es = el("select", { class: "btn", "aria-label": t.label + " effort" }, ...d.efforts.map(x => el("option", { value: x, selected: x === t.current.effort }, x)));
+        const pick = () => choices[+ms.value] || t.current;
+        const changed = () => {
+          const c = pick();
+          es.disabled = c.provider !== "anthropic"; es.title = es.disabled ? "Effort applies to Claude only" : "";
+          tr.classList.toggle("changed", c.provider !== t.default.provider || c.model !== t.default.model || es.value !== t.default.effort);
+        };
+        ms.onchange = es.onchange = changed;
+        const tr = el("tr", {}, el("td", {}, t.label), el("td", {}, ms), el("td", {}, es));
+        tr._get = () => [t.task, { ...pick(), effort: es.value }];
+        tr._reset = () => { const i = find(t.default); if (i !== "-1") ms.value = i; es.value = t.default.effort; changed(); };
+        changed();
+        return tr;
+      });
+      const cap = el("input", { class: "field", type: "number", min: "0", step: "1", value: d.monthlyCapUSD || "", placeholder: "No limit", "aria-label": "Monthly limit in US dollars" });
+      const msg = el("p", { class: "status", role: "status" });
+      const save = el("button", { class: "btn solid", type: "button" }, "Save");
+      const reset = el("button", { class: "btn outline", type: "button" }, "Reset to recommended");
+      reset.onclick = () => rows.forEach(r => r._reset());
+      save.onclick = async () => {
+        msg.className = "status"; msg.textContent = "Saving…";
+        try { await A.api("PUT", "/api/models", { tasks: Object.fromEntries(rows.map(r => r._get())), monthlyCapUSD: Number(cap.value) || 0 }); msg.textContent = "Saved. New requests use these models."; }
+        catch (e) { msg.className = "status err"; msg.textContent = e.message; }
+      };
+      const names = d.groups.map(g => g.label).join(", ");
+      const notes = [
+        `Models from your connected provider${d.groups.length > 1 ? "s" : ""}: ${names}. Recommended = the default provider's model for that kind of task.`,
+        d.prices.length ? "Claude prices per million tokens, input/output: " + d.prices.map(m => `${m.label} $${m.in}/$${m.out}`).join(" · ") + "." : null,
+        d.groups.some(g => g.provider !== "anthropic") ? "Costs of other providers aren't known here; Usage shows their token counts." : null
+      ].filter(Boolean);
+      box.replaceChildren(
+        el("p", { class: "sub" }, "Which model each feature uses. Highlighted rows differ from the recommended setting."),
+        el("div", { class: "acct-table" }, el("table", { class: "vtable" }, el("thead", {}, el("tr", {}, el("th", {}, "Feature"), el("th", {}, "Model"), el("th", {}, "Effort"))), el("tbody", {}, ...rows))),
+        ...notes.map(n => el("p", { class: "status" }, n)),
+        el("div", { class: "fl" }, el("span", {}, "Monthly limit for Claude (USD)"), cap, el("small", {}, "Claude requests stop once this month's Claude cost reaches the limit. Leave empty for no limit. Other providers: set a limit in their dashboard.")),
+        el("div", { class: "dlg-actions" }, reset, el("div", { class: "right" }, save)), msg);
+    }).catch(e => { box.replaceChildren(el("p", { class: "status err" }, e.message)); });
+    return box;
+  }
+
+  // ---------- Usage tab ----------
+  function usageTab() {
+    const box = el("div", { class: "acct-pane" }, el("p", { class: "status" }, "Loading…"));
+    A.api("GET", "/api/usage").then(r => r.json()).then(d => {
+      const month = new Date(d.since).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+      box.replaceChildren(...[
+        !d.rows.length ? el("p", { class: "sub" }, `${month}: no AI requests yet.`)
+          : d.rows.some(r => /^claude-/.test(r.model))
+          ? el("p", { class: "sub" }, `${month}: `, el("b", {}, usd(d.total)), " of Claude use so far.")
+          : el("p", { class: "sub" }, `${month}: costs aren't tracked for this provider. Token counts are below; see your provider's dashboard for prices.`),
+        d.rows.length
+          ? el("div", { class: "acct-table" }, el("table", { class: "vtable" },
+              el("thead", {}, el("tr", {}, el("th", {}, "Feature"), el("th", {}, "Model"), el("th", {}, "Calls"), el("th", {}, "Tokens in/out"), el("th", {}, "Cost"))),
+              el("tbody", {}, ...d.rows.map(r => el("tr", {}, el("td", {}, r.label), el("td", {}, r.model.replace("claude-", "")), el("td", {}, String(r.calls)), el("td", {}, `${r.input || 0}/${r.output || 0}`), el("td", {}, /^claude-/.test(r.model) ? usd(r.cost) : "–"))))))
+          : null,
+        d.rows.length ? el("p", { class: "status" }, "Claude costs are estimated from token counts at list prices. Other providers show tokens only.") : null].filter(Boolean));
+    }).catch(e => { box.replaceChildren(el("p", { class: "status err" }, e.message)); });
+    return box;
+  }
+
+  function openDialog(tab) {
+    A.me().then(me => {
+      const panes = { account: () => accountTab(me), models: modelsTab, usage: usageTab };
+      const holder = el("div");
+      const tabs = el("div", { class: "seg acct-tabs", role: "tablist" });
+      const show = name => {
+        tabs.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.t === name)));
+        holder.replaceChildren(panes[name]());
+      };
+      for (const [t, label] of [["account", "Account"], ["models", "Models"], ["usage", "Usage"]]) {
+        const b = el("button", { type: "button", role: "tab", "data-t": t }, label); b.onclick = () => show(t); tabs.append(b);
+      }
+      const close = el("button", { class: "btn solid", type: "button" }, "Done");
+      const form = el("form", { onsubmit: e => e.preventDefault() }, el("h2", {}, "Account"), tabs, holder, el("div", { class: "dlg-actions" }, el("div", { class: "right" }, close)));
+      const dlg = el("div", { class: "dialog acct-dialog" }, form);
+      const ov = el("div", { class: "overlay", role: "dialog", "aria-modal": "true", "aria-label": "Account" }, dlg);
+      const done = () => { ov.remove(); document.removeEventListener("keydown", esc); };
+      // Escape closes the top window only: the Connect window handles its own
+      const esc = e => { if (e.key === "Escape" && !document.querySelector(".ks-overlay")) done(); };
+      close.onclick = done; ov.onclick = e => { if (e.target === ov) done(); };
+      document.addEventListener("keydown", esc);
+      document.body.append(ov);
+      show(tab || "account");
+    });
+  }
+
+  const css = document.createElement("style");
+  css.textContent = `
+    .acct-dialog { width: min(680px, 100%); }
+    .acct-tabs { justify-self: start; }
+    .acct-pane { display: grid; gap: 14px; }
+    .acct-table { max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 0 8px; }
+    .acct-table .vtable { table-layout: auto; }
+    .acct-table td { vertical-align: middle; padding: 6px; }
+    .acct-table select.btn { height: 30px; font-size: 13px; max-width: 200px; }
+    .acct-table tr.changed td:first-child { color: var(--accent-text); font-weight: 600; }
+    .ls-stop { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 90; display: inline-flex; align-items: center; gap: 8px;
+      height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+      box-shadow: var(--shadow); font: 500 13.5px var(--font-ui); cursor: pointer; }
+    .ls-stop::before { content: ""; width: 10px; height: 10px; border-radius: 2px; background: var(--danger, #b3261e); }
+    .ls-stop:hover { border-color: var(--danger, #b3261e); }
+    .ls-stop[hidden] { display: none; }
+    .ks-overlay { z-index: 200; }
+    .ks-dialog { width: min(540px, 100%); }
+    .ks-form { display: grid; gap: 14px; }
+    .ks-steps { margin: 0; padding-left: 20px; display: grid; gap: 12px; }
+    .ks-steps li[hidden], .ai-tiers[hidden] { display: none; }
+    .ks-steps a { color: var(--accent-text); }
+    .ks-row { display: flex; gap: 8px; margin-top: 8px; }
+    .ks-row .field { flex: 1; min-width: 0; }
+    .ai-prov { justify-self: start; min-width: 240px; }
+    .ai-tiers { display: grid; gap: 10px; }
+    .ai-tiers select { width: 100%; }
+    .ai-list { display: grid; gap: 8px; }
+    .ai-list[hidden] { display: none; }
+    .ai-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+    .ai-row small { display: block; color: var(--muted); }
+    .ai-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .ai-default[hidden] { display: none; }
+    .acct-table select.btn { max-width: 240px; }
+    .ks-form .status.ok { color: var(--ok, #2e7d32); }`;
+  document.head.append(css);
+
+  // ---------- Stop button: shown while the AI is answering ----------
+  const stop = el("button", { class: "ls-stop", type: "button", hidden: true, title: "Stop the answer the AI is writing" }, "Stop");
+  stop.onclick = () => A.stopAll();
+  let showTimer = null;
+  window.addEventListener("ls-claude-active", e => {
+    clearTimeout(showTimer);
+    if (e.detail.count > 0) showTimer = setTimeout(() => { stop.hidden = A.activeCount() === 0; }, 700); // not for quick requests
+    else stop.hidden = true;
+  });
+
+  // Labels that show your university's name
+  function fillUni() {
+    const name = window.lsUniName ? lsUniName() : "University";
+    document.querySelectorAll("[data-uni]").forEach(n => { n.textContent = name; });
+    // the course list heading is set by the app (via lsUniName) whenever it redraws
+    const t = document.getElementById("shelfTitle");
+    if (t && t.dataset.uniShown && t.textContent === t.dataset.uniShown) t.textContent = name;
+    if (t) t.dataset.uniShown = name;
+  }
+  function addButtons() {
+    A.me().then(fillUni).catch(() => {});
+    document.body.append(stop);
+    document.querySelectorAll("header.bar [data-skin-btn]").forEach(skin => {
+      if (skin.parentElement.querySelector(".acct-btn")) return;
+      const b = el("button", { class: "btn icon acct-btn", type: "button", "aria-label": "Account, AI provider, models and usage", title: "Account, AI provider, models and usage", onclick: () => openDialog() });
+      b.innerHTML = '<svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg>';
+      skin.after(b);
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", addButtons); else addButtons();
+  // No window on sign-in: the app works without AI, and AI tools ask for a key when you use them.
+})();
