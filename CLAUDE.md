@@ -15,9 +15,10 @@ npm run user:add -- you@example.com   # create an account (prompts for password)
 npm run import -- you@example.com     # import data/export/ (from the old claude.ai artifact) into that account
 npm test             # node --test test/*.test.mjs (mock Anthropic API, throwaway DATA_DIR, no cost)
 node --test --test-name-pattern="<substring>" test/server.test.mjs   # single test
+npm run check:docs   # README.md, CLAUDE.md, .env.example and package.json agree with the code
 ```
 
-There is no linter or formatter configured.
+There is no linter or formatter configured. A Claude Code Stop hook (`.claude/settings.json`) runs `npm run check:docs` after every reply and sends any mismatch back to fix. When you change commands, settings (`process.env.*`), the Node version or file layout, update README.md, CLAUDE.md and .env.example in the same change.
 
 ## Architecture
 

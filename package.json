@@ -11,7 +11,8 @@
     "dev": "npm run build && node --watch --env-file-if-exists=.env server/index.js",
     "user:add": "node --env-file-if-exists=.env scripts/add-user.mjs",
     "import": "node --env-file-if-exists=.env scripts/import-data.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "check:docs": "node scripts/check-docs.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.12.0",
