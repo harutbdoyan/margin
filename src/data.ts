@@ -1,0 +1,133 @@
+// Your account's data, read from the server (the same records the study workspace in public/app.js writes).
+// Everything here only reads: changes are made in the study workspace, and arrive here through /api/events.
+
+export type Me = { userId: string; email: string; csrf: string; university: string }
+
+export type StudyRecord = {
+  id: string
+  kind: string
+  title: string
+  author?: string
+  origin?: string
+  elearningId?: string
+  courseId?: string
+  number?: number | string | null
+  pages?: number
+  progress?: Record<string, number>
+  added?: number
+  lastOpened?: number
+}
+
+export type Mark = {
+  id: string
+  bookId?: string
+  bookTitle?: string
+  page?: number
+  section?: string
+  color?: string
+  text?: string
+  note?: string
+  ai?: string
+  srs?: { due?: number }
+  added?: number
+  updated?: number
+}
+
+export type Slot = { c: string; day: number; s: number; e: number; what: string; room: string; dates?: string[] }
+export type Schedule = { courses: Record<string, { name: string; color: string }>; slots: Slot[] }
+
+async function get(url: string): Promise<Response> {
+  const r = await fetch(url, { credentials: 'same-origin' })
+  if (r.status === 401) { location.replace('/login'); throw new Error('Signed out') }
+  return r
+}
+
+export async function loadMe(): Promise<Me> {
+  const r = await get('/api/me')
+  if (!r.ok) throw new Error('Your account couldn’t be loaded. Reload the page.')
+  return r.json()
+}
+
+export async function loadCollection<T>(col: string): Promise<{ id: string; data: T }[]> {
+  const r = await get('/api/db/' + col)
+  if (!r.ok) throw new Error('Your ' + col + ' couldn’t be loaded. Reload the page.')
+  return r.json()
+}
+
+export async function signOut(me: Me | null) {
+  try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': me?.csrf || '' } }) } catch { /* signed out below anyway */ }
+  location.replace('/login')
+}
+
+// Calls back with the collection name whenever the study workspace (in any tab) saves something.
+export function watchChanges(onChange: (col: string) => void): () => void {
+  let es: EventSource | null = null, timer = 0, stopped = false
+  const listen = () => {
+    es = new EventSource('/api/events')
+    es.onmessage = e => { try { const m = JSON.parse(e.data); if (m && typeof m.col === 'string') onChange(m.col) } catch { /* not a change message */ } }
+    es.onerror = () => { es?.close(); if (!stopped) timer = window.setTimeout(listen, 5000) }
+  }
+  listen()
+  return () => { stopped = true; clearTimeout(timer); es?.close() }
+}
+
+// ---------- Helpers matching the study workspace's own rules ----------
+const COURSE_ITEM = new Set(['lecture', 'slides', 'exslides', 'exercise', 'doc'])
+export const isCourse = (r: StudyRecord) => r.kind === 'course'
+export const isCourseItem = (r: StudyRecord) => COURSE_ITEM.has(r.kind)
+export const courseOrigin = (c: StudyRecord) => c.origin || (c.elearningId ? 'uni' : 'own')
+export const isMerged = (r: StudyRecord) => r.kind === 'slides' && r.title === 'All lectures'
+
+export function courseProgress(items: StudyRecord[]): number {
+  let read = 0, total = 0
+  for (const it of items) {
+    if (!it.pages) continue
+    const seen = Math.max(0, ...Object.values(it.progress || {}).filter(n => typeof n === 'number'))
+    read += Math.min(seen, it.pages); total += it.pages
+  }
+  return total ? Math.round(read / total * 100) : 0
+}
+
+export const isLearn = (m: Mark) => (m.color === 'green' || m.color === 'yellow') && !!m.ai
+export const isDue = (m: Mark) => !m.srs || (m.srs.due || 0) <= Date.now()
+export const markKind = (m: Mark) => m.color === 'blue' ? 'Unclear' : m.color === 'pink' ? 'Exam' : 'Learn'
+export const markTone = (m: Mark) => m.color === 'blue' ? 'blue' : m.color === 'pink' ? 'peach' : 'sage'
+export const plain = (t = '') => t.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/[#>`_]+/g, ' ').replace(/\s+/g, ' ').trim()
+
+const str = (v: unknown, n: number) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, n) : '')
+const num = (v: unknown, lo: number, hi: number) => { const x = typeof v === 'string' ? parseFloat(v.replace(',', '.')) : v; return typeof x === 'number' && isFinite(x) && x >= lo && x <= hi ? x : null }
+const keyOf = (k: unknown) => String(k ?? '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 24)
+const PALETTE = ['#3474d4', '#17958f', '#c99a06', '#7a5bd1', '#cf4688', '#3f9a3a', '#d9692b', '#6b7686', '#b5523b', '#2f8fb5']
+
+// The timetable as the AI saved it (personal/schedule); same checks as public/personal.js. day: 0 = Sunday.
+export function cleanSchedule(d: unknown): Schedule {
+  const src = (d && typeof d === 'object' ? d : {}) as { courses?: Record<string, { name?: unknown; color?: unknown }>; slots?: unknown[] }
+  const out: Schedule = { courses: {}, slots: [] }
+  let i = 0
+  for (const [k0, c] of Object.entries(src.courses && typeof src.courses === 'object' ? src.courses : {}).slice(0, 40)) {
+    const k = keyOf(k0), name = str(c && c.name, 120)
+    if (!k || !name || out.courses[k]) continue
+    const color = typeof c.color === 'string' && /^#[0-9a-f]{6}$/i.test(c.color.trim()) ? c.color.trim() : PALETTE[i++ % PALETTE.length]
+    out.courses[k] = { name, color }
+  }
+  for (const raw of Array.isArray(src.slots) ? src.slots.slice(0, 120) : []) {
+    const sl = (raw || {}) as Record<string, unknown>
+    const c = keyOf(sl.c)
+    const day = num(sl.day, 0, 6), s = num(sl.s, 0, 24), e = num(sl.e, 0, 24)
+    if (!out.courses[c] || day == null || s == null || e == null || e <= s) continue
+    const dates = Array.isArray(sl.dates) ? sl.dates.filter((x): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x)) : []
+    out.slots.push({ c, day: Math.round(day), s, e, what: str(sl.what, 60) || 'Class', room: str(sl.room, 80), ...(dates.length ? { dates } : {}) })
+  }
+  return out
+}
+
+export const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+export const slotsOn = (sched: Schedule, d: Date) =>
+  sched.slots.filter(sl => sl.day === d.getDay() && (!sl.dates || sl.dates.includes(isoDate(d)))).sort((a, b) => a.s - b.s)
+export const hhmm = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`
+
+// Monday to Sunday of the week that contains `d`
+export function weekOf(d: Date): Date[] {
+  const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7))
+  return Array.from({ length: 7 }, (_, i) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i))
+}

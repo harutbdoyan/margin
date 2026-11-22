@@ -29,29 +29,29 @@
   --page-filter: none;
   color-scheme: light;
 }
-body { font-size: 12px; background: #fbfbf8; }
-.btn { border-radius: 6px; font-size: 11px; font-weight: 450; min-height: 33px; }
+body { font-size: 14px; background: #fbfbf8; }
+.btn { border-radius: 6px; font-size: 14px; font-weight: 450; min-height: 33px; }
 .btn.solid { background: #35563e; color: #fff; border: 1px solid #35563e; box-shadow: none; }
 .btn.solid:hover { background: #46684b; }
 .btn.outline { border-color: #dfe6d6; background: #fff; }
 .btn:hover { background-color: #edf3e4; }
 .btn.solid:hover { background-color: #46684b; }
 .field, .pageinput, select.btn { border-color: #d8e1cd; border-radius: 6px; background: #fff; }
-.field { min-height: 38px; font-size: 12px; }
+.field { min-height: 38px; font-size: 14px; }
 .field::placeholder { color: #a4af97; }
 .bar { padding: 15px 24px; background: #fdfefa; border-color: #e6ebdf; gap: 8px; }
 #libView > .bar .brand { display: none; }
 #libView > .bar > [data-skin-btn], #libView #cmdkBtn { display: none; }
 #libView .libnav { margin: 0; padding: 4px; background: #f0f4e9; border: 1px solid #e7ecdf; border-radius: 7px; }
-.seg button { font-size: 10px; padding: 8px 12px; border-radius: 5px; color: #879779; }
+.seg button { font-size: 12px; padding: 8px 12px; border-radius: 5px; color: #879779; }
 .seg button[aria-selected="true"], .seg button[aria-pressed="true"] { background: #dfe9d3; color: #48613a; box-shadow: none; font-weight: 500; }
 #libView #addBookBtn { margin-left: 7px; padding-inline: 13px; }
-#libView #schedNav, #libView #progNav { font-size: 10px; width: auto; gap: 6px; height: 33px; padding-inline: 10px; }
+#libView #schedNav, #libView #progNav { font-size: 12px; width: auto; gap: 6px; height: 33px; padding-inline: 10px; }
 .lib-inner { padding: 31px 30px 60px; max-width: 1300px; gap: 30px; }
 .lib-title { gap: 20px; align-items: center; }
 .lib-title h1 { font-family: var(--font-display); font-size: 38px; font-weight: 400; letter-spacing: -.7px; color: #3b5635; }
-.lib-title p { font-family: var(--font-ui); font-size: 11px; color: #9ba68c; margin-top: 7px; }
-.lib-tools .field { width: 250px; font-size: 10px; }
+.lib-title p { font-family: var(--font-ui); font-size: 14px; color: #9ba68c; margin-top: 7px; }
+.lib-tools .field { width: 250px; font-size: 12px; }
 .ccards { grid-template-columns: repeat(auto-fill,minmax(235px,1fr)); gap: 22px; }
 .ccard2 { border: 1px solid #e0e7d6; border-radius: 11px; box-shadow: none; transition: transform .2s, box-shadow .2s; overflow: hidden; background: #fff; }
 .ccard2:hover { transform: translateY(-4px); box-shadow: 0 8px 25px #33502c0c; border-color: #cad7ba; }
@@ -59,50 +59,50 @@ body { font-size: 12px; background: #fbfbf8; }
 .ccard2:nth-child(3n + 2) .cc-band { background: #f3e8dc; color: #b8987b; }
 .ccard2:nth-child(3n + 3) .cc-band { background: #e5edf0; color: #8ca4b0; }
 .cc-mono { font-family: var(--font-display); font-size: 34px; font-weight: 400; border: 1px solid currentColor; background: transparent; border-radius: 10px; color: inherit; }
-.cc-lbl, .cc-term { color: inherit; font-size: 8px; }
+.cc-lbl, .cc-term { color: inherit; font-size: 11px; }
 .cc-body { padding: 22px; }
 .cc-t { font-family: var(--font-display); font-weight: 400; font-size: 27px; color: #4c6541; line-height: 1.15; }
-.cc-who { color: #a0ac91; font-size: 10px; margin-top: 10px; }
-.cc-next { font-size: 9px; color: #92a17f; margin-top: 18px; }
+.cc-who { color: #a0ac91; font-size: 12px; margin-top: 10px; }
+.cc-next { font-size: 11px; color: #92a17f; margin-top: 18px; }
 .cc-foot { background: #fbfcf8; border-top: 1px solid #edf0e6; padding: 16px 20px; }
-.cc-chips > span { background: #f0f4e9; color: #93a17f; border: 0; font-size: 8px; }
-.cc-prog { color: #a1ae90; font-size: 8px; }
+.cc-chips > span { background: #f0f4e9; color: #93a17f; border: 0; font-size: 11px; }
+.cc-prog { color: #a1ae90; font-size: 11px; }
 .prog { background: #e9eedf; height: 3px; }.prog > i { background: #8ea674; }
 .ccard-new, .welcome { border: 1px dashed #c8d7b9; border-radius: 12px; padding: 34px; background: #f0f5e8; box-shadow: none; color: #7f996a; }
 .welcome { max-width: 700px; min-height: 270px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 15px; }
 .welcome h2 { font-family: var(--font-display); font-size: 34px; font-weight: 400; color: #5e7a4b; }
-.welcome p { font-family: var(--font-ui); font-size: 12px; line-height: 1.9; color: #9bab89; max-width: 540px; }
+.welcome p { font-family: var(--font-ui); font-size: 14px; line-height: 1.9; color: #9bab89; max-width: 540px; }
 .welcome .btn { margin-top: 7px; }
 .course { gap: 20px; }.course-head { padding-bottom: 22px; align-items: center; border-color: #e4eadb; }
 .course-head h2 { font-size: 34px; font-family: var(--font-display); color: #49633d; }
-.course-head .sub2 { font-size: 11px; color: #9aa98b; margin-top: 8px; }
+.course-head .sub2 { font-size: 14px; color: #9aa98b; margin-top: 8px; }
 .course-head .chip { background: #e9f0de; color: #7d9866; border-radius: 11px; border: 0; }
-.course-head .acts .linkbtn { color: #8c9d7b; font-size: 10px; }
-.csub { font-size: 12px; font-weight: 500; color: #738c5f; margin-top: 10px; }
+.course-head .acts .linkbtn { color: #8c9d7b; font-size: 12px; }
+.csub { font-size: 14px; font-weight: 500; color: #738c5f; margin-top: 10px; }
 .csub small { background: #ecf2e2; color: #96a883; }
 .course .cover { background: #edf2e5; color: #7b9664; box-shadow: none; }
 .bookcard { box-shadow: none; border-color: #e1e9d6; border-radius: 10px; overflow: hidden; }
 .course .cover.k-lecture .t { font-family: var(--font-display); font-size: 25px; font-weight: 400; }
-.backbtn { padding-inline: 12px; font-size: 10px; }
+.backbtn { padding-inline: 12px; font-size: 12px; }
 .dialog { border-radius: 15px; border: 1px solid #d7e2cb; box-shadow: 0 30px 90px #1a321c26; background: #fcfdf8; }
 .dialog form { gap: 19px; }
 .dialog h2 { font-family: var(--font-display); font-size: 35px; font-weight: 400; color: #49653c; letter-spacing: -.5px; }
-.dialog .sub { font-family: var(--font-ui); color: #9cab8b; font-size: 11px; line-height: 1.8; }
-.fl > span, .fl > label { font-size: 11px; color: #738c5e; font-weight: 500; }
-.fl small, .filepick .name { font-size: 10px; color: #9caa8e; line-height: 1.7; }
+.dialog .sub { font-family: var(--font-ui); color: #9cab8b; font-size: 14px; line-height: 1.8; }
+.fl > span, .fl > label { font-size: 14px; color: #738c5e; font-weight: 500; }
+.fl small, .filepick .name { font-size: 12px; color: #9caa8e; line-height: 1.7; }
 .dlg-actions { padding-top: 20px; border-top: 1px solid #e7eddd; }
-.hint { font-family: var(--font-ui); font-size: 12px; color: #97a787; line-height: 1.85; }
+.hint { font-family: var(--font-ui); font-size: 14px; color: #97a787; line-height: 1.85; }
 .lsp-card { border-color: #dbe6ce; background: #f5f8ef; padding: 27px; }
 .lsp-card h2 { font-family: var(--font-display); font-size: 30px; font-weight: 400; }
 .lsp-card textarea { min-height: 120px; }
 #readView > .bar { padding: 10px 14px; }
-#readView > .bar .brand b { font-family: var(--font-ui); font-size: 12px; font-weight: 500; }
-#readView > .bar .brand span { font-size: 9px; color: #9cab8b; margin-top: 4px; }
+#readView > .bar .brand b { font-family: var(--font-ui); font-size: 14px; font-weight: 500; }
+#readView > .bar .brand span { font-size: 11px; color: #9cab8b; margin-top: 4px; }
 .stage { background: #edf1e7; }
 .side { background: #fbfcf7; border-color: #dfe8d3; }
-.tab { font-size: 10px; color: #96a684; }
+.tab { font-size: 12px; color: #96a684; }
 .tab[aria-selected="true"] { color: #5e7e48; background: #ebf2e0; }
-.mdtext { font-family: var(--font-ui); font-size: 14px; line-height: 1.95; color: #738267; }
+.mdtext { font-family: var(--font-ui); font-size: 16px; line-height: 1.95; color: #738267; }
 .mdtext h1, .mdtext h2, .mdtext h3 { font-family: var(--font-display); font-weight: 400; color: #4d693e; letter-spacing: -.4px; }
 .mdtext h1 { font-size: 43px; }.mdtext h2 { font-size: 31px; }.mdtext h3 { font-size: 25px; }
 .mdtext blockquote { background: #f1f5ea; border-color: #b6c7a2; color: #92a47c; border-radius: 0 7px 7px 0; padding: 14px 20px; }

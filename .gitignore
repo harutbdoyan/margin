@@ -3,10 +3,14 @@ dist/
 .vite/
 *.tsbuildinfo
 *.log
-.env*
+.env
 .DS_Store
 
-# data from the previous version of the app (kept locally, never committed)
+# build output (npm run build makes these from legacy/library-studies.html)
+public/app.html
+public/app.js
+
+# runtime data: your database, files and encryption key
 data/
 
 # Notes for Claude Code (kept local)

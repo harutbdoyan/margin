@@ -179,7 +179,6 @@
     go.onclick = async () => {
       const pasted = ta.value.trim();
       if (!files.length && !pasted) { status.className = "status err"; status.textContent = "Add a file or paste the text first."; return; }
-      if (!window.claude || !window.lsAccount) { status.className = "status err"; status.textContent = "Reading your " + K.noun + " needs the AI and an account, which this version doesn't have yet."; return; }
       go.disabled = true; status.className = "status";
       try {
         const input = await readFiles(files, pasted, t => { status.textContent = t; });

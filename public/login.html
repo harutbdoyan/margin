@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Study Manager</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,650&family=Instrument+Serif:ital@0;1&display=swap">
+<link rel="stylesheet" href="/login.css">
+</head>
+<body>
+<main class="card">
+  <div class="wordmark" aria-hidden="true"><span class="brand-symbol"><i></i><i></i><i></i><i></i></span>studies<span class="dot">.</span></div>
+  <h1>Your space <em>to grow.</em></h1>
+  <p class="sub" id="sub">Sign in to open your courses.</p>
+  <div class="tabs" role="tablist" aria-label="Sign in or sign up" id="tabs" hidden>
+    <button type="button" role="tab" id="tabIn" aria-selected="true">Sign in</button>
+    <button type="button" role="tab" id="tabUp" aria-selected="false">Sign up</button>
+  </div>
+  <form id="form" novalidate>
+    <label>Email<input id="email" type="email" autocomplete="username" required autofocus></label>
+    <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+    <label id="repeatL" hidden>Repeat password<input id="repeat" type="password" autocomplete="new-password"></label>
+    <label id="uniL" hidden>University (optional)<input id="uni" type="text" maxlength="120" autocomplete="organization" placeholder="Leave empty to show just “University”"></label>
+    <p class="err" id="err" role="alert"></p>
+    <button type="submit" id="go">Sign in</button>
+  </form>
+</main>
+<script src="/login.js"></script>
+</body>
+</html>

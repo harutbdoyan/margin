@@ -1,71 +1,169 @@
 # Study Manager
 
-A study workspace for university students: courses, readings, notes, flashcards, a weekly schedule and focus sessions, in one calm place.
+A self-hosted study workspace for university students. Keep your courses, lecture slides and exercise sheets in one place, mark what you don't understand, and let an AI explain it, quiz you or turn it into study sheets. Your timetable and study program live next to them.
 
-> **This version runs in the browser only.** There is no sign-in, no AI and no syncing between devices yet. It starts with sample courses, and anything you add in the study workspace is saved in your browser's storage. The previous version, with accounts, a server and AI features, is kept on the [`old-version`](../../tree/old-version) branch.
+It runs on your own computer with your own login. Your files stay in a local folder, and AI features use your own API key from the provider you choose.
 
 ## Features
 
-- **Overview:** your courses, today's plan, a weekly goal and recent notes
-- **My courses:** university and self-paced courses with their materials
-- **Schedule:** a weekly timetable
-- **My notes** and **Flashcards** with a quick review
-- **Focus sessions:** a 25-minute timer that keeps running while you move around
-- **Search** across your courses (⌘K / Ctrl K)
-- **Study workspace:** the full reader for slides and exercise sheets, with zoom, an outline, split view, marks (**Unclear**, **Learn**, **Exam**), notes, a highlighter and a pen
+**The main interface**
+- **Overview:** where you left off, your courses, your marks and notes, this week's classes and your flashcards
+- **My courses**, **Schedule** (your real timetable), **My notes** (the notes on your marks) and **Flashcards** (your Learn marks)
+- Search across your courses and files (⌘K / Ctrl K), and a focus timer
+- **Study workspace:** the full reader and study tools below, opened right inside the main interface
+
+**Without any AI key**
+- Courses with their slides, exercise sheets and other files
+- A PDF reader with zoom, an outline, split view (two documents side by side) and full-size mode
+- Box marks on slides (**Unclear**, **Learn**, **Exam**) with notes, plus a highlighter and a pen for handwriting
+- Flashcards with spaced repetition for your Learn marks
+- Copy marks and notes as Markdown
+- A weekly timetable and a semester plan with credits
+- A command palette (⌘K / Ctrl K) and keyboard shortcuts
+
+**With an AI connected**
+- Ask the AI about the page you're on
+- Short explanations of a mark, with a **More** option for a deeper one
+- Quizzes, study materials, and a definitions sheet built from a whole slide deck
+- Reading new files and filling in their course, title and lecture details
+- Building your timetable and study program from PDFs, screenshots or photos, and updating the timetable from an announcement (a cancelled lecture, a new room)
 
 ## Quick start
 
-You need [Node.js](https://nodejs.org) 22 or newer.
+You need [Node.js](https://nodejs.org) 22.13 or newer. Nothing else: the database is built into Node.
 
 ```bash
 git clone https://github.com/harutbdoyan/studies-manager.git
 cd studies-manager
 npm install
-npm run dev
-```
-
-Then open http://localhost:5178. Set `PORT` to use another port.
-
-## Scripts
-
-| Command | What it does |
-|---|---|
-| `npm run dev` | Starts the development server with hot reload |
-| `npm run build` | Builds the app into `dist/` |
-| `npm run preview` | Serves the built app from `dist/` |
-
-## How it's built
-
-React 19, TypeScript and Tailwind CSS 4, built with Vite.
-
-| Part | Where |
-|---|---|
-| Main interface (Overview, Courses, Schedule, Notes, Flashcards, search, dialogs) | `src/App.tsx` |
-| Sample courses, notes and flashcards | `src/study-data.ts` |
-| Styles | `src/index.css` |
-| Study workspace (reader, marks, timetable and program pages), shown inside the main interface | `public/app.html`, `public/app.js` |
-| Styles that match the study workspace to the main interface | `public/redesign.css` |
-| Passes the sample courses to the study workspace | `public/preview-bridge.js` |
-
-The study workspace opens at `/app.html` with optional `section`, `course`, `document` and `action` (`add`, `schedule`) parameters, so the main interface can link straight to a course, a reading or the Add course dialog.
-
-## Your data
-
-Everything you add is stored in this browser (local storage and IndexedDB) on this computer. It isn't backed up, and clearing the site's data in your browser deletes it.
-
-## Using the previous version
-
-```bash
-git checkout old-version
-npm install
 npm start
 ```
 
-Its README explains its setup: sign-in, connecting an AI provider, and running it on a server. Your data from it lives in the `data/` folder, which is never committed.
+`npm start` builds the app, starts the server at http://localhost:5178 and opens it in your browser.
 
-## Known limitations
+If you used an earlier version, stop its server first (close the terminal it runs in, or `kill` its process): a server that's still running from before keeps answering on the same address.
 
-- No sign-in, AI or sync (see the note at the top).
-- Adding or replacing a timetable or study program in the study workspace needs the previous version's server, so it doesn't work yet.
-- The dates, hours and weekly goal on the Overview and Schedule pages are sample values.
+The first time, the page opens on **Sign up**. Enter your email, a password (at least 12 characters) and, if you like, your university's name. If you leave it empty, the app just says "University". After that, use **Sign in**.
+
+Forgot your password? Reset it from the terminal:
+
+```bash
+npm run user:add -- you@example.com
+```
+
+## Connecting an AI
+
+You don't have to set anything up in advance. The first time you click an AI feature, a **Connect an AI** window opens:
+
+1. **Choose a provider:** Anthropic (Claude), OpenAI, Google Gemini, OpenRouter, or Other (any OpenAI-compatible server, such as Ollama or LM Studio).
+2. **Paste your API key.** The window links to the page where you create one. The key is checked with the provider before it's saved; the check is free.
+3. **Pick models** (providers other than Anthropic). The app sorts features into three tiers, **Smart**, **Balanced** and **Fast**, and suggests a model for each from your provider's list.
+
+Keys are stored encrypted on the server and never sent back to the browser.
+
+You can connect **several providers at once**. Under **Account**:
+- **AI providers:** make one the default, edit its key or models, remove it, or add another.
+- **Models:** choose the model for each feature from the models of every provider you've connected, for example quizzes on GPT and everything else on Claude.
+- **Usage:** see what each feature used this month. Costs and a monthly spending limit are available for Claude; other providers show token counts.
+
+When no AI is connected, the app still works. Things it would do on its own, like reading a new file's title, are skipped, and you fill them in yourself.
+
+## Your timetable and study program
+
+Both start empty. On the **Schedule** or **Program** page, add your timetable or study plan as PDFs, images or pasted text, and the AI turns it into a weekly schedule or a semester plan. When they change, use **Replace from files** at the bottom of the page.
+
+## Several people
+
+Every account is separate: its own courses, files, marks, timetable, program and API keys.
+
+While the app is only reachable from your own computer, anyone who opens it there can sign up. Once you make it reachable from elsewhere (see [Running on a server](#running-on-a-server)), only the first account and the emails listed in `ALLOWED_EMAILS` can sign up.
+
+## Configuration
+
+Settings go in a `.env` file in the project folder. Copy `.env.example` to start; every setting is optional.
+
+| Setting | What it does |
+|---|---|
+| `ANTHROPIC_API_KEY` | An Anthropic key for the first account, instead of connecting one in the app |
+| `ALLOWED_EMAILS` | Comma-separated emails allowed to sign up |
+| `PORT` | Port to listen on (default `5178`) |
+| `DATA_DIR` | Folder for the database, files and encryption key (default `./data`) |
+| `OPEN_BROWSER` | Set to `0` to stop `npm start` from opening the browser |
+| `HOST` | Address to listen on (default `127.0.0.1`) |
+| `ALLOWED_HOSTS` | Extra `host:port` names the app answers to, e.g. behind a reverse proxy |
+| `TRUST_PROXY` | Set to `1` behind a reverse proxy to trust its `X-Forwarded-*` headers |
+| `COOKIE_SECURE` | Set to `1` when served over HTTPS |
+| `MONTHLY_CAP_USD` | Default monthly spending limit for Claude (also settable in the app) |
+| `QUOTA_GB` | Storage limit per account (default `20`) |
+| `APP_SECRET` | 64 hex characters used to encrypt API keys; otherwise `secret.key` is generated |
+| `ALLOW_CUSTOM_AI` | Set to `1` to let every account use the Other provider even when the app is reachable from other computers (otherwise only the first account can then) |
+| `ELEARNING_ORIGINS` | Comma-separated `https://` sites, such as your university eLearning, allowed to send slides straight into the app |
+
+## Running on a server
+
+By default the app only listens on `127.0.0.1`. To use it from your phone or another computer, put it behind HTTPS, for example with a reverse proxy, and set:
+
+```bash
+HOST=0.0.0.0              # or the interface your proxy connects to
+ALLOWED_HOSTS=study.example.com
+COOKIE_SECURE=1
+TRUST_PROXY=1             # if a reverse proxy is in front
+ALLOWED_EMAILS=you@example.com,friend@example.com
+```
+
+## Your data and backups
+
+Everything is in the data folder (`./data` unless you set `DATA_DIR`):
+
+| Path | Contents |
+|---|---|
+| `library.db` | Your accounts, courses, marks, notes, timetable and program |
+| `assets/` | The files you uploaded |
+| `secret.key` | The key that encrypts stored API keys |
+
+To back up, stop the server and copy the folder. Keep `secret.key` with the database, or your saved API keys can't be decrypted. None of this is committed to git.
+
+If the project is in a folder that syncs to the cloud (such as an iCloud Desktop), point `DATA_DIR` somewhere else so your data and `secret.key` stay on your computer.
+
+## Security
+
+- Listens on `127.0.0.1` only by default, and rejects requests for unknown host names (protects against DNS rebinding).
+- Passwords are hashed with scrypt. Sessions use random tokens, stored hashed, in HttpOnly SameSite=Strict cookies.
+- Sign-in is rate-limited, and an account locks for a while after repeated wrong passwords.
+- Every request that changes data needs a CSRF token and must come from the app's own origin.
+- A strict Content-Security-Policy: no inline scripts, and scripts from CDNs are pinned with integrity hashes.
+- Uploads are limited to known file types and served in a sandbox, so a file can't run scripts.
+- Every record and file belongs to one account, and every database query is limited to it.
+- API keys are encrypted with AES-256-GCM. The browser only sends prompts; the server adds the key.
+- The Other provider makes the server connect to the address you enter. Every account can use it while the app runs only on your computer; once it's reachable from elsewhere, only the first account can, unless `ALLOW_CUSTOM_AI=1`. Cloud metadata addresses are always refused, and its key is only ever sent to the address it was saved for.
+
+## Development
+
+```bash
+npm run dev        # build, then run the server; it restarts when server code changes (run npm run build after changing src/ or legacy/)
+npm run build      # build the study workspace (public/app.html, public/app.js) and the main interface (dist/)
+npm run typecheck  # TypeScript check of the main interface
+npm test           # tests against a mock AI API: free, and no real data touched
+```
+
+The main interface is React and TypeScript, built with Vite into `dist/`. The server only serves it, and its scripts, to someone who is signed in; it reads your data through the same API as the study workspace and updates when the workspace saves something.
+
+| Part | Where |
+|---|---|
+| Main interface: Overview, My courses, Schedule, My notes, Flashcards, search | `src/App.tsx`, `src/data.ts`, `src/index.css` |
+| Study workspace colours and fonts in the new design | `public/redesign.css` |
+| Server: routes, login, database, uploads | `server/index.js`, `server/auth.js`, `server/db.js` |
+| AI proxy, providers and models per feature | `server/claude.js`, `server/providers.js`, `server/models.js` |
+| The study workspace (single page) | `legacy/library-studies.html` |
+| Build step that turns it into `public/app.html` and `public/app.js` | `scripts/build-client.mjs` |
+| Bridge between the app and the server | `public/shim.js` |
+| Timetable and study program import | `public/personal.js` |
+| Account, Models, Usage and Connect an AI windows | `public/account.js` |
+| Sign-in page | `public/login.html`, `public/login.js`, `public/login.css` |
+| Tests | `test/` |
+
+`public/app.html` and `public/app.js` are generated by the build. Don't edit them; change the source or the build step instead.
+
+To add an AI feature, add a task to `TASKS` in `server/models.js` and call it by that name from the app. The server, not the browser, decides which model runs.
+
+The app began as a single-file claude.ai artifact. `npm run import -- you@example.com` loads an export of that artifact from `data/export/` into an account.
