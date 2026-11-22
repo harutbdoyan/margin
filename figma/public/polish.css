@@ -1,0 +1,62 @@
+/* Polish pass from the independent design review: same plum identity, fixes to layout state,
+   contrast and token use. Loaded after the app's own styles. */
+
+/* Danger colour per skin (the base token is fixed in app.html; contrast skin needs a darker red) */
+:root[data-skin="contrast"] { --danger: #8a0000; }
+
+/* Reserve the margin-notes column only when there is room for it (app.js re-checks on resize) */
+.stage { container: stage / inline-size; }
+@container stage (max-width: 1100px) {
+  .reader.has-margin .pagewrap, .reader.has-margin .scrolldoc { padding-right: 0; }
+  .mcard, .mline { display: none; }
+}
+
+/* Reader toolbar on one row: lower-priority controls step back as the window narrows */
+@media (max-width: 1440px) { #dlBtn, #splitBtn, #zoomPct { display: none; } }
+@media (max-width: 1100px) { #zoomOut, #zoomIn, #focusBtn, #timerBtn { display: none; } }
+@media (max-width: 600px)  { #readView > .bar .brand { display: none; } #readView > .bar { row-gap: var(--s1); padding-block: var(--s1); } }
+
+/* Library header fits: nav buttons become icons below 1180px (their text stays as the accessible name) */
+@media (max-width: 1180px) {
+  #libView .brand span, #cmdkBtn kbd { display: none; }
+  #schedNav, #progNav, #vocabNav { font-size: 0; gap: 0; width: var(--ctl-h); padding: 0; position: relative; }
+  #vocabNav .count { font-size: var(--fs-xs); position: absolute; top: -6px; right: -6px; }
+}
+@media (max-width: 600px) {
+  #cmdkBtn .lbl2 { display: none; } #cmdkBtn { width: var(--ctl-h); padding: 0; }
+  #addBookBtn { font-size: 0; gap: 0; width: var(--ctl-h); padding: 0; }
+  #libView .seg.libnav { flex: 1; }
+}
+
+/* One "current" place: when Schedule/Program/Vocabulary is open, the course tab isn't also selected */
+.bar:has(.vocabnav[aria-pressed="true"]) .libnav button[aria-selected="true"] {
+  background: transparent; color: var(--text-3); font-weight: 500; box-shadow: none;
+}
+/* A course page shows its own heading, not the library's as well */
+.lib-inner:has(.courses > .backbtn) > .lib-title { display: none; }
+
+/* Field boundaries you can see (at least 3:1 against the surface) */
+:root { --border-field: #8f8296; }
+:root[data-skin="night"]    { --border-field: #857990; }
+:root[data-skin="paper"]    { --border-field: #94805f; }
+:root[data-skin="sage"]     { --border-field: #7f8f82; }
+:root[data-skin="midnight"] { --border-field: #6c7b9c; }
+:root[data-skin="contrast"] { --border-field: #000; }
+.field, .pageinput, select.btn, .cmdk .box .in { border-color: var(--border-field); }
+
+/* Inactive states that stay readable: tone on the left border only, no opacity on text */
+.schip .swhen { color: var(--text-2); }
+.schip.off { opacity: 1; background: var(--surface-0); border-left-color: var(--border-strong); }
+.schip.off b, .schip.off small, .schip.off .stag { color: var(--text-3); }
+.studyprog .schip.done { opacity: 1; background: color-mix(in srgb, var(--tone) 6%, var(--surface-1)); }
+.studyprog .schip.done small { color: var(--text-3); }
+.studyprog .ptally .tot { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+.studyprog .ptally .tot b { color: var(--accent-text); }
+.pbadge.bp { --bc: #a8521f; }
+
+/* Account dialog rhythm: real section labels, no empty gaps, one primary action */
+.acct-pane { gap: var(--s5); }
+.acct-pane .status:empty { display: none; }
+.acct-pane .fl > span { font: 600 var(--fs-md)/var(--lh-head) var(--font-ui); color: var(--text-1); margin-bottom: var(--s1); }
+.acct-pane .btn.solid { background: var(--surface-2); color: var(--text-1); border-color: var(--border); }
+.acct-pane > .dlg-actions:last-child { border-top: 1px solid var(--border); padding-top: var(--s4); }

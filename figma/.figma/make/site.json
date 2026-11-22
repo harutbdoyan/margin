@@ -1,0 +1,10 @@
+{
+  "description": "Explore and interact with the content provided to find relevant information and get value from it.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
