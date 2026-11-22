@@ -411,7 +411,8 @@ app.get(["/", "/index.html"], (req, res) => { if (!req.user) return res.redirect
 app.use("/assets", (req, res, next) => req.user ? next() : res.status(401).type("text").send("Sign in first."),
   express.static(path.join(DIST, "assets"), { index: false, fallthrough: false, immutable: true, maxAge: "1y" }));
 // the app itself (it carries your course list and timetable) is only served once you're signed in
-app.get(["/app.js", "/app.html"], (req, res, next) => req.user ? next() : res.status(401).type("text").send("Sign in first."));
+app.get("/app.html", (req, res, next) => req.user ? next() : res.redirect("/login"));
+app.get("/app.js", (req, res, next) => req.user ? next() : res.status(401).type("text").send("Sign in first."));
 app.use(express.static(PUBLIC, { index: false, extensions: false, setHeaders: r => r.setHeader("Cache-Control", "no-cache") }));
 app.use("/api", (req, res) => res.status(404).json({ code: "not_found" }));
 

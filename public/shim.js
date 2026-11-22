@@ -78,17 +78,31 @@
     doc: path => ({ collection: () => collection(colName(path)), set: d => docRef("misc", path).set(d), delete: () => docRef(colName(path.split("/").slice(0, -1).join("/") || "misc"), path.split("/").pop()).delete() }),
     collection: name => collection(colName(name))
   };
-  // Changes from your other tabs and devices
-  function listen() {
-    const es = new EventSource("/api/events");
-    es.onmessage = e => {
-      let m; try { m = JSON.parse(e.data); } catch (x) { return; }
-      if (!m || m.tab === TAB || !subs.has(m.col)) return;
-      load(m.col).then(() => emit(m.col)).catch(() => {});
-    };
-    es.onerror = () => { es.close(); setTimeout(listen, 5000); };
+  // Changes from your other tabs and devices. col "*": the connection was lost for a while, so reload everything.
+  function onChange(m) {
+    if (!m || m.tab === TAB) return;
+    const cols = m.col === "*" ? [...subs.keys()] : subs.has(m.col) ? [m.col] : [];
+    for (const col of cols) load(col).then(() => emit(col)).catch(() => {});
   }
-  meReady.then(listen).catch(() => {});
+  // Inside the main interface (src/), that page holds the tab's one connection and passes each message on,
+  // so a tab never uses two of the browser's few connections per site.
+  const inShell = (() => { try { return window.top !== window && window.top.location.origin === location.origin; } catch (e) { return false; } })();
+  function listen() {
+    let lost = false;
+    const open = () => {
+      const es = new EventSource("/api/events");
+      es.onopen = () => { if (lost) { lost = false; onChange({ col: "*" }); } };
+      es.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } onChange(m); };
+      es.onerror = () => { es.close(); lost = true; setTimeout(open, 5000); };
+    };
+    open();
+  }
+  if (inShell) {
+    window.addEventListener("message", e => {
+      if (e.origin !== location.origin || e.source !== window.top || !e.data || e.data.type !== "ls-change") return;
+      onChange(e.data.msg);
+    });
+  } else meReady.then(listen).catch(() => {});
 
   // ---------- assets ----------
   const assetsApi = {

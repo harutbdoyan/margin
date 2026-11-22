@@ -57,8 +57,9 @@ const authed = (s, extra = {}) => ({ cookie: s.cookie, headers: { "x-csrf-token"
 let A, B;
 before(async () => {
   PORT = await freePort(); MOCK_PORT = await freePort();
-  if (!fs.existsSync(path.join(root, "public", "app.html"))) execFileSync(process.execPath, ["scripts/build-client.mjs"], { cwd: root });
-  if (!fs.existsSync(path.join(root, "dist", "index.html"))) execFileSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--logLevel", "error"], { cwd: root });
+  // always build, so the tests never run against an old build
+  execFileSync(process.execPath, ["scripts/build-client.mjs"], { cwd: root });
+  execFileSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--logLevel", "error"], { cwd: root });
   mock = spawn(process.execPath, ["test/mock-anthropic.mjs"], { cwd: root, env: { ...process.env, MOCK_PORT: String(MOCK_PORT) } });
   addUser("alice@example.com"); addUser("bob@example.com"); addUser("locked@example.com");
   server = spawn(process.execPath, ["--no-warnings", "server/index.js"], { cwd: root, env: env() });
@@ -72,7 +73,8 @@ test("signed out: pages redirect, the app and APIs refuse", async () => {
   assert.equal(r.status, 302); assert.equal(r.headers.location, "/login");
   assert.equal((await req("GET", "/login")).status, 200);
   assert.equal((await req("GET", "/app.js")).status, 401);
-  assert.equal((await req("GET", "/app.html")).status, 401);
+  const frame = await req("GET", "/app.html"); // the study workspace page: to sign-in, also inside the main interface's frame
+  assert.equal(frame.status, 302); assert.equal(frame.headers.location, "/login");
   assert.equal((await req("GET", "/assets/index.js")).status, 401);
   assert.equal((await req("GET", "/api/db/library")).status, 401);
   assert.equal((await req("GET", "/api/me")).status, 401);

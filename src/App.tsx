@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CourseArt, Icon } from './icons'
 import type { IconName } from './icons'
 import {
-  cleanSchedule, courseOrigin, courseProgress, hhmm, isCourse, isCourseItem, isDue, isLearn, isMerged, loadCollection,
-  loadMe, markKind, markTone, plain, signOut, slotsOn, watchChanges, weekOf,
+  STATUS_LABEL, changesOf, cleanSchedule, courseOrigin, courseProgress, hhmm, isCourse, isCourseItem, isDue, isLearn, isLearnMark,
+  isMerged, loadCollection, loadMe, markKind, markTone, occurrencesOn, plain, signOut, takesPlace, watchChanges, weekOf,
 } from './data'
-import type { Mark, Me, Schedule, Slot, StudyRecord } from './data'
+import type { Change, Mark, Me, Occurrence, Schedule, StudyRecord } from './data'
 
 type Page = 'Overview' | 'My courses' | 'Schedule' | 'My notes' | 'Flashcards' | 'Study workspace'
 type Workspace = { course?: string; document?: string; action?: 'add' | 'schedule' | 'program' | 'account' }
@@ -15,6 +15,7 @@ const NAV: { page: Page; icon: IconName }[] = [
   { page: 'Schedule', icon: 'calendar' }, { page: 'My notes', icon: 'note' }, { page: 'Flashcards', icon: 'cards' },
 ]
 const TONES = ['blue', 'peach', 'sage', 'lavender']
+const COLLECTIONS = ['library', 'marks', 'personal', 'schedule']
 const DAY_SHORT = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 const DAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const HEADINGS: Record<Exclude<Page, 'Study workspace'>, [string, string, string]> = {
@@ -32,6 +33,7 @@ function App() {
   const [library, setLibrary] = useState<StudyRecord[]>([])
   const [marks, setMarks] = useState<Mark[]>([])
   const [schedule, setSchedule] = useState<Schedule>({ courses: {}, slots: [] })
+  const [changes, setChanges] = useState<Change[]>([])
   const [loadError, setLoadError] = useState('')
   const [loaded, setLoaded] = useState(false)
 
@@ -59,8 +61,10 @@ function App() {
   const dialogRef = useRef<HTMLDialogElement>(null)
 
   // ---------- Loading, and staying in step with the study workspace ----------
-  const reload = useCallback(async (col: string) => {
-    if (col === 'library') setLibrary((await loadCollection<StudyRecord>('library')).map(r => ({ ...r.data, id: r.id })))
+  const reload = useCallback(async (col: string): Promise<void> => {
+    if (col === '*') { await Promise.all(COLLECTIONS.map(c => reload(c))); return }
+    if (col === 'schedule') setChanges(changesOf((await loadCollection<{ changes?: unknown }>('schedule')).map(r => r.data)))
+    else if (col === 'library') setLibrary((await loadCollection<StudyRecord>('library')).map(r => ({ ...r.data, id: r.id })))
     else if (col === 'marks') setMarks((await loadCollection<Mark>('marks')).map(r => ({ ...r.data, id: r.id })))
     else if (col === 'personal') {
       const rows = await loadCollection<unknown>('personal')
@@ -69,10 +73,10 @@ function App() {
   }, [])
   useEffect(() => {
     let alive = true
-    Promise.all([loadMe(), reload('library'), reload('marks'), reload('personal')])
+    Promise.all([loadMe(), ...COLLECTIONS.map(c => reload(c))])
       .then(([m]) => { if (alive) { setMe(m); setLoaded(true) } })
       .catch(e => { if (alive) setLoadError(e instanceof Error ? e.message : 'Something went wrong. Reload the page.') })
-    const stop = watchChanges(col => { if (['library', 'marks', 'personal'].includes(col)) reload(col).catch(() => {}) })
+    const stop = watchChanges(col => { if (col === '*' || COLLECTIONS.includes(col)) reload(col).catch(() => {}) })
     const tick = window.setInterval(() => setToday(new Date()), 60_000)
     return () => { alive = false; stop(); clearInterval(tick) }
   }, [reload])
@@ -86,18 +90,18 @@ function App() {
   const notes = useMemo(() => marks.filter(m => m.note && m.note.trim()).sort((a, b) => (b.updated || b.added || 0) - (a.updated || a.added || 0)), [marks])
   const learnCards = useMemo(() => marks.filter(isLearn), [marks])
   const dueCards = useMemo(() => learnCards.filter(isDue), [learnCards])
-  const markCounts = useMemo(() => ({ Unclear: marks.filter(m => m.color === 'blue').length, Learn: marks.filter(m => m.color === 'green' || m.color === 'yellow').length, Exam: marks.filter(m => m.color === 'pink').length }), [marks])
+  const markCounts = useMemo(() => ({ Unclear: marks.filter(m => m.color === 'blue').length, Learn: marks.filter(isLearnMark).length, Exam: marks.filter(m => m.color === 'pink').length }), [marks])
   const week = useMemo(() => weekOf(today), [today])
   const hasTimetable = schedule.slots.length > 0
   const nowHour = today.getHours() + today.getMinutes() / 60
   const upcoming = useMemo(() => {
-    const out: { slot: Slot; date: Date }[] = []
-    for (let i = 0; i < 7 && out.length < 3; i++) {
+    const out: (Occurrence & { date: Date })[] = []
+    for (let i = 0; i < 14 && out.length < 3; i++) {
       const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i)
-      for (const slot of slotsOn(schedule, d)) if (i > 0 || slot.e > nowHour) out.push({ slot, date: d })
+      for (const o of occurrencesOn(schedule, changes, d)) if (takesPlace(o) && (i > 0 || o.slot.e > nowHour)) out.push({ ...o, date: d })
     }
     return out.slice(0, 3)
-  }, [schedule, today, nowHour])
+  }, [schedule, changes, today, nowHour])
 
   // ---------- Keyboard, dialogs and the focus timer ----------
   useEffect(() => {
@@ -165,33 +169,11 @@ function App() {
   const dateLabel = today.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
   const university = me?.university || 'University'
 
-  function CourseCard({ course, index }: { course: StudyRecord; index: number }) {
-    const own = courseOrigin(course) === 'own'
-    const list = itemsOf(course.id)
-    const progress = courseProgress(list)
-    return <button className="course-card" onClick={() => openWorkspace({ course: course.id })}>
-      <CourseArt tone={TONES[index % TONES.length]} label={String(index + 1).padStart(2, '0')} />
-      <div className="course-card-body">
-        <div className="course-eyebrow"><span>{own ? 'MY COURSE' : university.toUpperCase()}</span><Icon name="arrow" size={17} /></div>
-        <h3>{course.title}</h3><p>{course.author || (own ? 'Your own course' : ' ')}</p>
-        <div className="course-progress"><span>{progress ? `${progress}% read` : 'Not started yet'}</span><span><Icon name="folder" size={13} />{list.length} {list.length === 1 ? 'file' : 'files'}</span></div>
-        <div className="progress-track"><span style={{ width: `${progress}%` }} /></div>
-      </div>
-    </button>
-  }
-
-  function NoteRow({ m }: { m: Mark }) {
-    return <button className="recent-note" onClick={() => openNote(m)}>
-      <span className={`note-icon ${markTone(m)}`}><Icon name="note" size={19} /></span>
-      <span><strong>{plain(m.note).slice(0, 90)}</strong><small>{m.bookTitle || courseName(m.bookId) || 'A document'}<span>·</span>page {m.page ?? '?'}</small></span>
-      <Icon name="chevron" size={16} />
-    </button>
-  }
-
   if (loadError) return <div className="load-state"><strong>Something went wrong.</strong><p>{loadError}</p><button className="primary-button" onClick={() => location.reload()}>Reload</button></div>
   if (!loaded) return <div className="load-state" aria-busy="true"><span className="brand-symbol"><i /><i /><i /><i /></span><p>Loading your workspace…</p></div>
 
-  const selectedSlots = slotsOn(schedule, selectedDay)
+  const selectedSlots = occurrencesOn(schedule, changes, selectedDay)
+  const cardProps = { itemsOf, university, onOpen: (id: string) => openWorkspace({ course: id }) }
   const heading = page === 'Study workspace' ? null : HEADINGS[page]
 
   return <div className="app-shell">
@@ -212,7 +194,7 @@ function App() {
       <div className="sidebar-bottom">
         <div className="focus-prompt"><span className="focus-symbol"><Icon name="leaf" size={23} /></span><strong>Find your flow.</strong><p>A little focus goes a long way.</p><button onClick={() => setModal('focus')}>{running ? 'Back to your session' : 'Start a focus session'}<Icon name="arrow" size={15} /></button></div>
         <button className="nav-item help-button" onClick={() => setModal('help')}><Icon name="help" /><span>A little help?</span></button>
-        <button className="profile-button" onClick={() => setProfile(v => v === 'side' ? null : 'side')} aria-expanded={profile === 'side'} aria-haspopup="menu"><span className="user-avatar">{initials(me?.email || '')}</span><span><strong>{me?.email}</strong><small>Account and AI</small></span><Icon name="chevron" size={15} /></button>
+        <button className="profile-button" onClick={() => setProfile(v => v === 'side' ? null : 'side')} aria-expanded={profile === 'side'} aria-haspopup="menu"><span className="user-avatar">{initials(me?.email || '')}</span><span><strong title={me?.email}>{me?.email}</strong><small>Account and AI</small></span><Icon name="chevron" size={15} /></button>
       </div>
     </aside>
     {profile && <div className={`profile-popover ${profile === 'top' ? 'from-top' : ''}`} role="menu">
@@ -232,7 +214,7 @@ function App() {
             <button className="icon-button notification-button" aria-label="Coming up" aria-expanded={upcomingOpen} onClick={() => { setProfile(null); setUpcomingOpen(v => !v) }}><Icon name="bell" />{upcoming.some(u => sameDay(u.date, today)) && <i />}</button>
             {upcomingOpen && <div className="notification-popover">
               <div className="popover-heading">Coming up {dueCards.length > 0 && <span>{dueCards.length} cards due</span>}</div>
-              {upcoming.map(({ slot, date }) => <p key={date.toDateString() + slot.c + slot.s}><span className="reminder-dot" style={{ background: schedule.courses[slot.c]?.color }} /><span><strong>{schedule.courses[slot.c]?.name}</strong><small>{sameDay(date, today) ? 'Today' : DAY_LONG[date.getDay()]} · {hhmm(slot.s)}–{hhmm(slot.e)} · {slot.what}{slot.room ? ` · ${slot.room}` : ''}</small></span></p>)}
+              {upcoming.map(({ slot, date, status }, i) => <p key={i}><span className="reminder-dot" style={{ background: schedule.courses[slot.c]?.color }} /><span><strong>{schedule.courses[slot.c]?.name}</strong><small>{sameDay(date, today) ? 'Today' : DAY_LONG[date.getDay()]} · {hhmm(slot.s)}–{hhmm(slot.e)} · {slot.what}{slot.room ? ` · ${slot.room}` : ''}{status && status !== 'changed' ? ` · ${STATUS_LABEL[status]}` : ''}</small></span></p>)}
               {!upcoming.length && <p><span className="reminder-dot peach" /><span><strong>{hasTimetable ? 'No classes in the next days' : 'No timetable yet'}</strong><small>{hasTimetable ? 'Enjoy the breathing room.' : 'Add your timetable and your next classes show up here.'}</small></span></p>}
               {dueCards.length > 0 ? <button onClick={() => { setUpcomingOpen(false); openReview(dueCards) }}>Review your flashcards <Icon name="arrow" size={16} /></button>
                 : <button onClick={() => navigate('Schedule')}>Open your schedule <Icon name="arrow" size={16} /></button>}
@@ -264,19 +246,19 @@ function App() {
                 <div className="stat"><span className="stat-icon lavender"><Icon name="note" size={21} /></span><div><strong>{notes.length}<small>{notes.length === 1 ? 'note' : 'notes'}</small></strong><p>On your marks</p></div></div>
               </div>
               <section className="course-section"><div className="section-heading"><h2>Your courses</h2>{courses.length > 0 && <button className="text-link" onClick={() => navigate('My courses')}>All courses<Icon name="arrow" size={16} /></button>}</div>
-                <div className="course-grid">{courses.slice(0, 3).map((course, index) => <CourseCard key={course.id} course={course} index={index} />)}{!courses.length && <button className="empty-add" onClick={() => openWorkspace({ action: 'add' })}><Icon name="plus" /> Add your first course</button>}</div>
+                <div className="course-grid">{courses.slice(0, 3).map((course, index) => <CourseCard key={course.id} course={course} index={index} {...cardProps} />)}{!courses.length && <button className="empty-add" onClick={() => openWorkspace({ action: 'add' })}><Icon name="plus" /> Add your first course</button>}</div>
               </section>
               <section className="notes-section"><div className="section-heading"><h2>Recent notes</h2>{notes.length > 0 && <button className="text-link" onClick={() => navigate('My notes')}>All notes<Icon name="arrow" size={16} /></button>}</div>
-                <div className="recent-notes">{notes.slice(0, 3).map(m => <NoteRow key={m.id} m={m} />)}{!notes.length && <p className="muted">Mark a part of a slide in the study workspace and add a note to it: it shows up here.</p>}</div>
+                <div className="recent-notes">{notes.slice(0, 3).map(m => <NoteRow key={m.id} m={m} courseName={courseName} onOpen={openNote} />)}{!notes.length && <p className="muted">Mark a part of a slide in the study workspace and add a note to it: it shows up here.</p>}</div>
               </section>
             </div>
             <aside className="overview-rail">
               <section className="today-card"><div className="section-heading"><h2>Your week</h2><span className="today-dot" /></div>
                 <div className="week-strip">{week.map(d => <button key={d.toDateString()} className={sameDay(selectedDay, d) ? 'selected' : ''} onClick={() => setSelectedDay(d)} aria-label={`Show ${DAY_LONG[d.getDay()]}`} aria-pressed={sameDay(selectedDay, d)}><span>{DAY_SHORT[d.getDay()]}</span><strong>{d.getDate()}</strong>{sameDay(d, today) && <i />}</button>)}</div>
-                <div className="day-caption">{sameDay(selectedDay, today) ? 'TODAY' : DAY_LONG[selectedDay.getDay()].toUpperCase()}<span>{selectedSlots.length ? `${selectedSlots.length} ${selectedSlots.length === 1 ? 'class' : 'classes'}` : 'No classes'}</span></div>
+                <div className="day-caption">{sameDay(selectedDay, today) ? 'TODAY' : DAY_LONG[selectedDay.getDay()].toUpperCase()}<span>{(n => n ? `${n} ${n === 1 ? 'class' : 'classes'}` : 'No classes')(selectedSlots.filter(takesPlace).length)}</span></div>
                 <div className="agenda">{!hasTimetable ? <div className="weekend-message"><Icon name="calendar" size={29} /><p>No timetable yet.<br />Add it once and your week appears here.</p><button className="text-link" onClick={() => openWorkspace({ action: 'schedule' })}>Add your timetable<Icon name="arrow" size={14} /></button></div>
                   : !selectedSlots.length ? <div className="weekend-message"><Icon name="leaf" size={29} /><p>Nothing scheduled.<br />Make a little time for yourself.</p></div>
-                  : selectedSlots.map(slot => <button className="agenda-event" key={slot.c + slot.s} style={{ ['--tone' as string]: schedule.courses[slot.c]?.color }} onClick={() => openWorkspace({ action: 'schedule' })}><span className="event-time">{hhmm(slot.s)}<span className="event-line" /></span><span className="event-content"><small>{slot.what} · {hhmm(slot.s)} – {hhmm(slot.e)}</small><strong>{schedule.courses[slot.c]?.name}</strong><span>{slot.room}</span></span></button>)}</div>
+                  : selectedSlots.map(({ slot, status }, i) => <button className={`agenda-event ${takesPlace({ slot, status, note: '' }) ? '' : 'is-off'}`} key={i} style={{ ['--tone' as string]: schedule.courses[slot.c]?.color }} onClick={() => openWorkspace({ action: 'schedule' })}><span className="event-time">{hhmm(slot.s)}<span className="event-line" /></span><span className="event-content"><small>{slot.what} · {hhmm(slot.s)} – {hhmm(slot.e)}{status && status !== 'changed' ? ` · ${STATUS_LABEL[status]}` : ''}</small><strong>{schedule.courses[slot.c]?.name}</strong><span>{slot.room}</span></span></button>)}</div>
                 <button className="rail-link" onClick={() => navigate('Schedule')}>View full schedule<Icon name="arrow" size={16} /></button>
               </section>
               <section className="weekly-goal"><div className="goal-top"><span><Icon name="cards" size={19} />Your flashcards</span><Icon name="spark" size={18} /></div>
@@ -292,12 +274,12 @@ function App() {
 
         {page === 'My courses' && <>
           <div className="content-toolbar"><div className="filter-tabs">{['All courses', university, 'My courses'].map(tab => <button className={filter === tab ? 'active' : ''} key={tab} onClick={() => setFilter(tab)}>{tab}{tab === 'All courses' && <span>{courses.length}</span>}</button>)}</div><button className="primary-button" onClick={() => openWorkspace({ action: 'add' })}><Icon name="plus" size={17} />Add a course</button></div>
-          <div className="courses-page-grid">{courses.filter(c => filter === 'All courses' || (filter === 'My courses' ? courseOrigin(c) === 'own' : courseOrigin(c) !== 'own')).map((course, index) => <CourseCard key={course.id} course={course} index={index} />)}
+          <div className="courses-page-grid">{courses.filter(c => filter === 'All courses' || (filter === 'My courses' ? courseOrigin(c) === 'own' : courseOrigin(c) !== 'own')).map((course, index) => <CourseCard key={course.id} course={course} index={index} {...cardProps} />)}
             <button className="new-course-card" onClick={() => openWorkspace({ action: 'add' })}><span><Icon name="plus" size={28} /></span><h3>What’s next for you?</h3><p>Add a course with its slides,<br />exercise sheets and notes.</p><strong>Add a course<Icon name="arrow" size={16} /></strong></button>
           </div>
         </>}
 
-        {page === 'Schedule' && <ScheduleBoard schedule={schedule} week={week} today={today} selectedDay={selectedDay} onSelectDay={setSelectedDay} onOpen={() => openWorkspace({ action: 'schedule' })} />}
+        {page === 'Schedule' && <ScheduleBoard schedule={schedule} changes={changes} week={week} today={today} selectedDay={selectedDay} onSelectDay={setSelectedDay} onOpen={() => openWorkspace({ action: 'schedule' })} />}
 
         {page === 'My notes' && <>
           <div className="content-toolbar"><span className="muted">{notes.length ? `${notes.length} ${notes.length === 1 ? 'note' : 'notes'} on your marks` : 'No notes yet'}</span><button className="primary-button" onClick={() => openWorkspace()}><Icon name="folder" size={17} />Open the study workspace</button></div>
@@ -353,11 +335,36 @@ function App() {
 
 const HOUR_PX = 76
 
-function ScheduleBoard({ schedule, week, today, selectedDay, onSelectDay, onOpen }: { schedule: Schedule; week: Date[]; today: Date; selectedDay: Date; onSelectDay: (d: Date) => void; onOpen: () => void }) {
+function CourseCard({ course, index, itemsOf, university, onOpen }: { course: StudyRecord; index: number; itemsOf: (id: string) => StudyRecord[]; university: string; onOpen: (id: string) => void }) {
+  const own = courseOrigin(course) === 'own'
+  const list = itemsOf(course.id)
+  const progress = courseProgress(list)
+  return <button className="course-card" onClick={() => onOpen(course.id)}>
+    <CourseArt tone={TONES[index % TONES.length]} label={String(index + 1).padStart(2, '0')} />
+    <div className="course-card-body">
+      <div className="course-eyebrow"><span>{own ? 'MY COURSE' : university.toUpperCase()}</span><Icon name="arrow" size={17} /></div>
+      <h3 title={course.title}>{course.title}</h3><p>{course.author || (own ? 'Your own course' : '\u00a0')}</p>
+      <div className="course-progress"><span>{progress ? `${progress}% read` : 'Not started yet'}</span><span><Icon name="folder" size={13} />{list.length} {list.length === 1 ? 'file' : 'files'}</span></div>
+      <div className="progress-track"><span style={{ width: `${progress}%` }} /></div>
+    </div>
+  </button>
+}
+
+function NoteRow({ m, courseName, onOpen }: { m: Mark; courseName: (id?: string) => string; onOpen: (m: Mark) => void }) {
+  return <button className="recent-note" onClick={() => onOpen(m)}>
+    <span className={`note-icon ${markTone(m)}`}><Icon name="note" size={19} /></span>
+    <span><strong>{plain(m.note).slice(0, 90)}</strong><small>{m.bookTitle || courseName(m.bookId) || 'A document'}<span>·</span>page {m.page ?? '?'}</small></span>
+    <Icon name="chevron" size={16} />
+  </button>
+}
+
+function ScheduleBoard({ schedule, changes, week, today, selectedDay, onSelectDay, onOpen }: { schedule: Schedule; changes: Change[]; week: Date[]; today: Date; selectedDay: Date; onSelectDay: (d: Date) => void; onOpen: () => void }) {
   if (!schedule.slots.length) return <section className="flashcards-page"><div className="flashcard-illustration"><span /><Icon name="calendar" size={67} /></div><span className="pill-tag">A LITTLE STRUCTURE</span><h2>No timetable yet.</h2><p>Upload your timetable once, as a PDF, a screenshot or text.<br />The AI reads it and builds your week.</p><button className="primary-button" onClick={onOpen}>Add your timetable<Icon name="arrow" size={18} /></button></section>
-  const days = week.filter(d => d.getDay() >= 1 && d.getDay() <= 5 || slotsOn(schedule, d).length > 0)
-  const start = Math.max(0, Math.floor(Math.min(...schedule.slots.map(s => s.s), 9)))
-  const end = Math.min(24, Math.ceil(Math.max(...schedule.slots.map(s => s.e), start + 6)))
+  const byDay = new Map(week.map(d => [d.toDateString(), occurrencesOn(schedule, changes, d)]))
+  const days = week.filter(d => d.getDay() >= 1 && d.getDay() <= 5 || byDay.get(d.toDateString())!.length > 0)
+  const all = [...byDay.values()].flat().map(o => o.slot).concat(schedule.slots)
+  const start = Math.max(0, Math.floor(Math.min(...all.map(s => s.s), 9)))
+  const end = Math.min(24, Math.ceil(Math.max(...all.map(s => s.e), start + 6)))
   const hours = Array.from({ length: end - start }, (_, i) => start + i)
   const range = `${week[0].toLocaleDateString(undefined, { month: 'long', day: 'numeric' })} – ${week[6].toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`
   return <>
@@ -367,8 +374,8 @@ function ScheduleBoard({ schedule, week, today, selectedDay, onSelectDay, onOpen
       {days.map(d => <div className={`schedule-day ${selectedDay.toDateString() === d.toDateString() ? 'selected-day' : ''} ${today.toDateString() === d.toDateString() ? 'is-today' : ''}`} key={d.toDateString()}>
         <button className="schedule-day-header" onClick={() => onSelectDay(d)} aria-pressed={selectedDay.toDateString() === d.toDateString()}><small>{DAY_LONG[d.getDay()]}</small><strong>{d.getDate()}</strong></button>
         <div className="schedule-hours" style={{ height: hours.length * HOUR_PX }}>{hours.map(h => <span key={h} />)}
-          {slotsOn(schedule, d).map(slot => <button key={slot.c + slot.s} className="schedule-block" onClick={onOpen} style={{ top: (slot.s - start) * HOUR_PX + 4, height: Math.max(36, (slot.e - slot.s) * HOUR_PX - 8), color: schedule.courses[slot.c]?.color }}>
-            <span>{hhmm(slot.s)} – {hhmm(slot.e)}</span><strong>{schedule.courses[slot.c]?.name}</strong><small>{[slot.what, slot.room].filter(Boolean).join(' · ')}</small>
+          {byDay.get(d.toDateString())!.map(({ slot, status }, i) => <button key={i} className={`schedule-block ${takesPlace({ slot, status, note: '' }) ? '' : 'is-off'}`} onClick={onOpen} style={{ top: (slot.s - start) * HOUR_PX + 4, height: Math.max(36, (slot.e - slot.s) * HOUR_PX - 8), color: schedule.courses[slot.c]?.color }}>
+            <span>{hhmm(slot.s)} – {hhmm(slot.e)}{status && status !== 'changed' ? ` · ${STATUS_LABEL[status]}` : ''}</span><strong>{schedule.courses[slot.c]?.name}</strong><small>{[slot.what, slot.room].filter(Boolean).join(' · ')}</small>
           </button>)}
         </div>
       </div>)}

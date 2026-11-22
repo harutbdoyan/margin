@@ -16,6 +16,7 @@ export type StudyRecord = {
   progress?: Record<string, number>
   added?: number
   lastOpened?: number
+  merged?: { sources?: unknown[] }
 }
 
 export type Mark = {
@@ -59,13 +60,31 @@ export async function signOut(me: Me | null) {
   location.replace('/login')
 }
 
-// Calls back with the collection name whenever the study workspace (in any tab) saves something.
+// Calls back with the collection name whenever the study workspace (in any tab) saves something, and with "*"
+// after a lost connection comes back (anything may have changed meanwhile). This page holds the tab's only
+// connection: it passes every message on to the study workspace frame (public/shim.js listens for it), so a tab
+// never uses two of the browser's few connections per site.
+export const RELAY = 'ls-change'
+const relay = (msg: unknown) => {
+  for (const f of document.querySelectorAll('iframe')) { try { f.contentWindow?.postMessage({ type: RELAY, msg }, location.origin) } catch { /* frame not ready */ } }
+}
 export function watchChanges(onChange: (col: string) => void): () => void {
-  let es: EventSource | null = null, timer = 0, stopped = false
+  let es: EventSource | null = null, timer = 0, stopped = false, lost = false
   const listen = () => {
     es = new EventSource('/api/events')
-    es.onmessage = e => { try { const m = JSON.parse(e.data); if (m && typeof m.col === 'string') onChange(m.col) } catch { /* not a change message */ } }
-    es.onerror = () => { es?.close(); if (!stopped) timer = window.setTimeout(listen, 5000) }
+    es.onopen = () => { if (lost) { lost = false; onChange('*'); relay({ col: '*' }) } }
+    es.onmessage = e => {
+      let m: { col?: unknown } | null = null
+      try { m = JSON.parse(e.data) } catch { return }
+      if (m && typeof m.col === 'string') { onChange(m.col); relay(m) }
+    }
+    es.onerror = () => {
+      es?.close(); lost = true
+      if (stopped) return
+      // signed out meanwhile (the session ended): go to the sign-in page instead of retrying forever
+      fetch('/api/me', { credentials: 'same-origin' }).then(r => { if (r.status === 401) location.replace('/login') }).catch(() => {})
+      timer = window.setTimeout(listen, 5000)
+    }
   }
   listen()
   return () => { stopped = true; clearTimeout(timer); es?.close() }
@@ -76,7 +95,8 @@ const COURSE_ITEM = new Set(['lecture', 'slides', 'exslides', 'exercise', 'doc']
 export const isCourse = (r: StudyRecord) => r.kind === 'course'
 export const isCourseItem = (r: StudyRecord) => COURSE_ITEM.has(r.kind)
 export const courseOrigin = (c: StudyRecord) => c.origin || (c.elearningId ? 'uni' : 'own')
-export const isMerged = (r: StudyRecord) => r.kind === 'slides' && r.title === 'All lectures'
+// "All lectures": one deck the workspace builds from a course's slides (same test as the workspace)
+export const isMerged = (r: StudyRecord) => !!r.merged && Array.isArray(r.merged.sources)
 
 export function courseProgress(items: StudyRecord[]): number {
   let read = 0, total = 0
@@ -88,7 +108,10 @@ export function courseProgress(items: StudyRecord[]): number {
   return total ? Math.round(read / total * 100) : 0
 }
 
-export const isLearn = (m: Mark) => (m.color === 'green' || m.color === 'yellow') && !!m.ai
+// A mark without a colour is a Learn mark, as in the workspace
+const colorOf = (m: Mark) => m.color || 'yellow'
+export const isLearnMark = (m: Mark) => colorOf(m) === 'green' || colorOf(m) === 'yellow'
+export const isLearn = (m: Mark) => isLearnMark(m) && !!m.ai
 export const isDue = (m: Mark) => !m.srs || (m.srs.due || 0) <= Date.now()
 export const markKind = (m: Mark) => m.color === 'blue' ? 'Unclear' : m.color === 'pink' ? 'Exam' : 'Learn'
 export const markTone = (m: Mark) => m.color === 'blue' ? 'blue' : m.color === 'pink' ? 'peach' : 'sage'
@@ -122,9 +145,52 @@ export function cleanSchedule(d: unknown): Schedule {
 }
 
 export const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-export const slotsOn = (sched: Schedule, d: Date) =>
-  sched.slots.filter(sl => sl.day === d.getDay() && (!sl.dates || sl.dates.includes(isoDate(d)))).sort((a, b) => a.s - b.s)
-export const hhmm = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`
+export const hhmm = (h: number) => { const m = Math.round(h * 60); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` }
+
+// ---------- Announcements (collection "schedule"): cancelled, moved, new room, extra sessions, exams ----------
+// Same rules as occurrencesOn() in the workspace (legacy/library-studies.html).
+export type Change = {
+  type?: string; course?: string; day?: number | string | null; start?: number | string | null; end?: number | string | null
+  date?: string; from?: string; to?: string; newDate?: string; newDay?: number | string | null; newStart?: number | string | null; newEnd?: number | string | null
+  room?: string; what?: string; note?: string
+}
+export type Occurrence = { slot: Slot; status: '' | 'changed' | 'room' | 'cancelled' | 'moved' | 'extra' | 'exam' | 'movedin'; note: string }
+export const changesOf = (announcements: { changes?: unknown }[]): Change[] =>
+  announcements.flatMap(a => Array.isArray(a.changes) ? a.changes.filter((c): c is Change => !!c && typeof c === 'object') : [])
+export const takesPlace = (o: Occurrence) => o.status !== 'cancelled' && o.status !== 'moved'
+export const STATUS_LABEL: Record<string, string> = { cancelled: 'Cancelled', room: 'Room changed', changed: 'Changed', extra: 'Extra session', exam: 'Exam', movedin: 'Moved here', moved: 'Moved' }
+
+export function occurrencesOn(sched: Schedule, ch: Change[], d: Date): Occurrence[] {
+  const iso = isoDate(d), out: Occurrence[] = []
+  const inRange = (c: Change) => (!c.from || iso >= c.from) && (!c.to || iso <= c.to)
+  for (const sl0 of sched.slots) {
+    const sl = { ...sl0 }; let status: Occurrence['status'] = '', note = ''
+    for (const c of ch.filter(c => c.type === 'slot' && c.course === sl0.c && (c.day == null || +c.day === sl0.day) && (c.start == null || +c.start === sl0.s) && inRange(c))) {
+      if (c.newDay != null) sl.day = +c.newDay
+      if (c.newStart != null) sl.s = +c.newStart
+      if (c.newEnd != null) sl.e = +c.newEnd
+      if (c.room) sl.room = c.room
+      status = 'changed'; note = c.note || ''
+    }
+    if (d.getDay() !== sl.day || (sl0.dates && !sl0.dates.includes(iso))) continue
+    const hit = (c: Change) => c.course === sl0.c && (c.start == null || +c.start === sl0.s)
+    const room = ch.filter(c => c.type === 'room' && hit(c) && (c.date ? c.date === iso : inRange(c))).pop()
+    if (room) { sl.room = room.room || sl.room; status = status || 'room'; note = room.note || note }
+    const cancel = ch.find(c => c.type === 'cancel' && hit(c) && c.date === iso)
+    const moved = ch.find(c => c.type === 'move' && hit(c) && c.date === iso)
+    out.push({ slot: sl, status: cancel ? 'cancelled' : moved ? 'moved' : status, note: (cancel || moved)?.note || note })
+  }
+  for (const c of ch.filter(c => (c.type === 'extra' || c.type === 'exam') && c.date === iso && c.course && sched.courses[c.course])) {
+    const s = +(c.start ?? 8) || 8
+    out.push({ slot: { c: c.course!, day: d.getDay(), s, e: +(c.end ?? 0) || s + 2, what: c.what || (c.type === 'exam' ? 'Exam' : 'Extra session'), room: c.room || '' }, status: c.type as 'extra' | 'exam', note: c.note || '' })
+  }
+  for (const c of ch.filter(c => c.type === 'move' && (c.newDate || c.date) === iso && c.course && sched.courses[c.course])) {
+    const base = sched.slots.find(x => x.c === c.course && (c.start == null || x.s === +c.start))
+    const s = c.newStart != null ? +c.newStart : base?.s ?? 8
+    out.push({ slot: { c: c.course!, day: d.getDay(), s, e: c.newEnd != null ? +c.newEnd : base?.e ?? s + 2, what: base?.what || 'Session', room: c.room || base?.room || '' }, status: 'movedin', note: c.note || '' })
+  }
+  return out.sort((a, b) => a.slot.s - b.slot.s)
+}
 
 // Monday to Sunday of the week that contains `d`
 export function weekOf(d: Date): Date[] {
