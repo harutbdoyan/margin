@@ -169,7 +169,7 @@ patchJs("course details: flag",
 // ---------- The new design: the main interface (src/) shows this page as its study workspace ----------
 patch("new design fonts",
   `<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,400&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">`,
-  `<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">`);
+  `<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..700&display=swap" rel="stylesheet">`);
 patch("new design styles",
   `<link rel="stylesheet" href="/polish.css">`,
   `<link rel="stylesheet" href="/polish.css">\n<link rel="stylesheet" href="/redesign.css">`);

@@ -4,6 +4,29 @@ A self-hosted study workspace for university students. Keep your courses, lectur
 
 It runs on your own computer with your own login. Your files stay in a local folder, and AI features use your own API key from the provider you choose.
 
+![Overview: where you left off, your courses, marks and notes, and this week's classes](docs/screenshots/overview.png)
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/courses.png" alt="My courses"><br><sub><b>My courses</b>: every course with its reading progress</sub></td>
+    <td width="50%"><img src="docs/screenshots/schedule.png" alt="Schedule"><br><sub><b>Schedule</b>: your real timetable, including room changes</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/notes.png" alt="My notes"><br><sub><b>My notes</b>: the notes on your Learn, Unclear and Exam marks</sub></td>
+    <td><img src="docs/screenshots/flashcards.png" alt="Flashcards"><br><sub><b>Flashcards</b>: Learn marks become spaced-repetition cards</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/course.png" alt="Study workspace course page"><br><sub><b>Study workspace</b>: a course with its lecture notes and next class</sub></td>
+    <td><img src="docs/screenshots/login.png" alt="Sign in"><br><sub><b>Sign in</b>: your own account on your own server</sub></td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/screenshots/mobile.png" alt="Overview on a phone" width="300"><br><sub>Works on phones too</sub></p>
+
+<sub>Screenshots use demo data.</sub>
+
 ## Features
 
 **The main interface**

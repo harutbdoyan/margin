@@ -38,11 +38,10 @@ These now run on every push to `main` and every pull request (`.github/workflows
 5. **Stale notes.** `CLAUDE.md` is gitignored and still describes the client as framework-free; it no longer mentions `src/`, Vite or React.
 
 ## Design
-The legacy CSS has a sound token system (type, space, radius, motion, six skins, focus-visible, reduced motion). The redesign layer (`public/redesign.css`, loaded last) mostly bypasses it with hard-coded values:
-- It overrides every skin with one light palette and hides the skin button, so dark mode and high contrast are gone.
-- Contrast regressed: field borders 1.35:1, focus ring 2.93:1, reader subtitle 2.41:1. `--text-3` equals `--text-2`.
-- Buttons are 33px even on touch screens, and the visible search button is hidden.
-- Reading text uses loose line heights (1.85–1.95) instead of `--lh-read`.
-- Some copy still mentions books and vocabulary.
+Fixed since the first evaluation:
+- **Headings:** Source Serif 4 semibold replaces the condensed, single-weight Instrument Serif in the main interface, the sign-in page and the study workspace. AI notes are back in a serif reading face at a 1.65 line height.
+- **Tokens:** `public/redesign.css` now uses only design tokens (no hard-coded colours in components).
+- **Contrast:** field borders 3.4:1, focus ring 5.6:1, secondary text at least 4.7:1. The reader subtitle, the lecture labels and the low-contrast captions are fixed.
+- **Touch and keyboard:** 40px controls on touch screens, the search button is visible again, and the chat box has a focus ring.
 
-Fix order: scope the palette to a skin and add a dark variant, fix contrast, move `redesign.css` and `login.css` onto tokens, restore touch targets, then do a copy pass. Figma would help only for a one-off capture of key screens, colour variables (light/dark/contrast), and exploring the reader toolbar and mobile layouts. The fixes themselves are code work.
+Still open: there is one light theme. Dark mode and high contrast need a dark palette for the main interface (`src/index.css` still has many hard-coded colours) before the theme picker can come back.

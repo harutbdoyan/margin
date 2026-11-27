@@ -1,5 +1,5 @@
-/* Sign-in page, in the same look as the main interface (src/index.css): DM Sans for text, Instrument Serif for headings */
-:root { --bg: #f4f5ef; --card: #fdfdfa; --ink: #263d32; --muted: #6f7a68; --line: #e3e7db; --field-line: #c9d3be; --accent: #2f503c; --accent-hover: #41654a; --on: #fff; --soft: #eaf0e3; --danger: #a45749; color-scheme: light; }
+/* Sign-in page, in the same look as the main interface (src/index.css): DM Sans for text, Source Serif 4 for headings */
+:root { --bg: #f4f5ef; --card: #fdfdfa; --ink: #263d32; --muted: #6f7a68; --line: #e3e7db; --field-line: #8d9a80; --accent: #2f503c; --accent-hover: #41654a; --on: #fff; --soft: #eaf0e3; --danger: #a45749; color-scheme: light; }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 16px; background: var(--bg); color: var(--ink); font: 15px/1.55 "DM Sans", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 .card { width: min(420px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 36px 32px 28px; box-shadow: 0 20px 70px #25482b14; }
@@ -8,13 +8,13 @@ body { margin: 0; min-height: 100dvh; display: grid; place-items: center; paddin
 .brand-symbol { width: 23px; height: 26px; display: grid; grid-template-columns: 1fr 1fr; gap: 3px; transform: rotate(-9deg); }
 .brand-symbol i { background: #375b43; border-radius: 6px 1px 6px 1px; }
 .brand-symbol i:nth-child(2), .brand-symbol i:nth-child(3) { background: #a2b78c; }
-h1 { margin: 0; font: 400 40px/1.1 "Instrument Serif", Georgia, serif; letter-spacing: -.6px; color: #304a37; }
+h1 { margin: 0; font: 600 34px/1.15 "Source Serif 4", Georgia, serif; letter-spacing: -.02em; text-wrap: balance; color: #304a37; }
 h1 em { color: #7b8f61; }
 .sub { margin: 8px 0 24px; color: var(--muted); }
 form { display: grid; gap: 16px; }
 label { display: grid; gap: 7px; font-size: 14px; font-weight: 500; color: #4f5d47; }
 input { height: 44px; border: 1px solid var(--field-line); border-radius: 8px; padding: 0 13px; background: #fff; color: var(--ink); font: inherit; font-weight: 400; }
-input::placeholder { color: #98a28c; }
+input::placeholder { color: #6f7a68; }
 input:focus-visible, button:focus-visible { outline: 2px solid #477854; outline-offset: 2px; }
 button[type=submit] { height: 46px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on); font: 600 15px "DM Sans", sans-serif; cursor: pointer; transition: background .15s; }
 button[type=submit]:hover { background: var(--accent-hover); }
@@ -25,4 +25,4 @@ button[disabled] { opacity: .6; cursor: default; }
 .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 0 0 20px; border: 1px solid var(--line); border-radius: 10px; background: #f0f4e9; }
 .tabs button { height: 38px; border: 0; border-radius: 7px; background: transparent; color: #6f7f62; font: 500 14px "DM Sans", sans-serif; cursor: pointer; }
 .tabs button[aria-selected="true"] { background: #dfe9d3; color: #2f4a2c; font-weight: 600; }
-@media (max-width: 420px) { .card { padding: 28px 22px 22px; } h1 { font-size: 34px; } }
+@media (max-width: 420px) { .card { padding: 28px 22px 22px; } h1 { font-size: 29px; } }
