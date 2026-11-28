@@ -148,6 +148,7 @@ app.post("/api/auth/signup", loginLimiter, json(), async (req, res) => {
 
 app.post("/api/auth/logout", (req, res) => {
   destroySession(req.sessionToken);
+  if (req.user) closeStreams(req.user.userId, req.sessionToken);
   res.clearCookie(COOKIE, { path: "/" });
   res.json({ ok: true });
 });
@@ -162,6 +163,7 @@ app.post("/api/settings/password", needUser, loginLimiter, json(), async (req, r
   if (!(await checkLogin(row.email, req.body?.current))) return res.status(403).json({ code: "bad_login", message: "Your current password is wrong." });
   try {
     await setPassword(req.user.userId, req.body?.next);
+    closeStreams(req.user.userId); // every session just ended
     const s = createSession(req.user.userId);
     res.cookie(COOKIE, s.token, cookieOptions(req));
     res.json({ ok: true });
@@ -310,15 +312,23 @@ const claudeLimiter = rateLimit({ windowMs: 60e3, limit: 60, keyGenerator: req =
 app.post("/api/claude", needUser, claudeLimiter, json("60mb"), claudeRoute);
 
 // ---------- Live updates (other tabs and devices see your changes) ----------
-const listeners = new Map(); // userId -> Set(res)
+const listeners = new Map(); // userId -> Set(res); each res remembers the session it was opened with
+const MAX_STREAMS = Number(process.env.MAX_STREAMS || 20); // per account: plenty of tabs and devices
 app.get("/api/events", needUser, (req, res) => {
+  const set = listeners.get(req.user.userId) || new Set();
+  if (set.size >= MAX_STREAMS) return res.status(429).json({ code: "too_many_streams", message: "Too many open tabs for this account. Close a few and reload." });
   res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", "X-Accel-Buffering": "no" });
   res.write(": hi\n\n");
-  const set = listeners.get(req.user.userId) || new Set();
+  res.sessionToken = req.sessionToken;
   listeners.set(req.user.userId, set); set.add(res);
-  const ping = setInterval(() => res.write(": ping\n\n"), 25e3);
-  res.on("close", () => { clearInterval(ping); set.delete(res); });
+  // a stream only lives as long as its session: checked on every ping, and closed at once on sign-out
+  const ping = setInterval(() => readSession(res.sessionToken) ? res.write(": ping\n\n") : res.end(), 25e3);
+  res.on("close", () => { clearInterval(ping); set.delete(res); if (!set.size) listeners.delete(req.user.userId); });
 });
+// close a user's live-update streams: those of one session, or all of them
+function closeStreams(userId, token) {
+  for (const r of listeners.get(userId) || []) if (!token || r.sessionToken === token) r.end();
+}
 function broadcast(userId, msg, except) {
   for (const r of listeners.get(userId) || []) if (r !== except) r.write("data: " + JSON.stringify(msg) + "\n\n");
 }
@@ -366,7 +376,25 @@ app.get("/api/db/:col/:id", needUser, (req, res) => {
 });
 
 // ---------- Files (PDFs, images, notes) ----------
-app.post("/api/assets", needUser, express.raw({ type: () => true, limit: "200mb" }), (req, res) => {
+// Uploads are read into memory, so before reading one: refuse it if its declared size won't fit the quota, and
+// let each account send only a couple at a time (several 200 MB uploads at once could exhaust the server's memory).
+const MAX_UPLOAD = 200 * 1024 * 1024, PARALLEL_UPLOADS = 2;
+const uploading = new Map(); // userId -> uploads in progress
+function uploadGate(req, res, next) {
+  const userId = req.user.userId, declared = Number(req.headers["content-length"]);
+  if (!Number.isFinite(declared)) return res.status(411).json({ code: "length_required", message: "Upload the file again." });
+  if (declared > MAX_UPLOAD) return res.status(413).json({ code: "too_large", message: "That file is over 200 MB." });
+  const used = db.prepare("SELECT COALESCE(SUM(size), 0) AS s FROM assets WHERE user_id = ?").get(userId).s;
+  if (used + declared > QUOTA_BYTES) return res.status(413).json({ code: "quota_exceeded" });
+  const n = uploading.get(userId) || 0;
+  if (n >= PARALLEL_UPLOADS) return res.status(429).json({ code: "busy", message: "Another upload is still running. Try again in a moment." });
+  uploading.set(userId, n + 1);
+  let done = false;
+  const release = () => { if (done) return; done = true; const m = (uploading.get(userId) || 1) - 1; m ? uploading.set(userId, m) : uploading.delete(userId); };
+  res.on("finish", release); res.on("close", release);
+  next();
+}
+app.post("/api/assets", needUser, uploadGate, express.raw({ type: () => true, limit: MAX_UPLOAD }), (req, res) => {
   const type = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
   if (!ASSET_TYPES.has(type)) return res.status(415).json({ code: "bad_type", message: "Only PDFs, images, Markdown and JSON can be stored." });
   const buf = req.body;

@@ -165,9 +165,11 @@ If the project is in a folder that syncs to the cloud (such as an iCloud Desktop
 - Every request that changes data needs a CSRF token and must come from the app's own origin.
 - A strict Content-Security-Policy: no inline scripts, and scripts from CDNs are pinned with integrity hashes.
 - Uploads are limited to known file types and served in a sandbox, so a file can't run scripts.
+- An upload that won't fit the storage limit is refused before it's read, and each account can send two at a time, so uploads can't exhaust the server's memory.
+- Live updates between tabs stop when the session ends (sign-out or a password change), and each account can keep 20 open.
 - Every record and file belongs to one account, and every database query is limited to it.
 - API keys are encrypted with AES-256-GCM. The browser only sends prompts; the server adds the key.
-- The Other provider makes the server connect to the address you enter. Every account can use it while the app runs only on your computer; once it's reachable from elsewhere, only the first account can, unless `ALLOW_CUSTOM_AI=1`. Cloud metadata addresses (169.254.x.x, fe80::, Alibaba's 100.100.100.200, metadata.google.internal, in any spelling, including IPv4-mapped IPv6) are refused when the address is saved and again before every request, after looking up what the hostname resolves to. A DNS server that changes its answer between that check and the request could still get through. Its key is only ever sent to the address it was saved for.
+- The Other provider makes the server connect to the address you enter. Every account can use it while the app runs only on your computer; once it's reachable from elsewhere, only the first account can, unless `ALLOW_CUSTOM_AI=1`. Cloud metadata addresses (169.254.x.x, fe80::, Alibaba's 100.100.100.200, metadata.google.internal, in any spelling, including IPv4-mapped IPv6) are refused when the address is saved, and checked again on the address each connection actually uses, so a DNS server can't answer the check with one address and the connection with another. Redirects are refused. Its key is only ever sent to the address it was saved for.
 
 ## Development
 

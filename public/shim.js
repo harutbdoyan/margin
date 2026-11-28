@@ -112,11 +112,17 @@
   } else meReady.then(listen).catch(() => {});
 
   // ---------- assets ----------
+  // the server takes two uploads at a time per account, so queue the rest here
+  let uploadsRunning = 0; const uploadQueue = [];
+  const nextUpload = () => { if (uploadsRunning < 2 && uploadQueue.length) { uploadsRunning++; uploadQueue.shift()(); } };
   const assetsApi = {
     async upload(blob, opts) {
       const type = (opts && opts.type) || blob.type || "application/octet-stream";
-      const r = await api("POST", "/api/assets", blob instanceof Blob ? blob : new Blob([blob]), { "Content-Type": type });
-      return r.json();
+      await new Promise(go => { uploadQueue.push(go); nextUpload(); });
+      try {
+        const r = await api("POST", "/api/assets", blob instanceof Blob ? blob : new Blob([blob]), { "Content-Type": type });
+        return r.json();
+      } finally { uploadsRunning--; nextUpload(); }
     },
     async delete(id) { await api("DELETE", "/api/assets/" + encodeURIComponent(id)); }
   };

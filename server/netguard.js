@@ -2,7 +2,9 @@
 // machine's credentials to anything that asks. Local and private addresses stay allowed (Ollama, LM Studio).
 // Checked on the address as typed (cleanBaseURL) and again on what the hostname resolves to, before every request.
 import dns from "node:dns/promises";
+import { lookup as dnsLookup } from "node:dns";
 import net from "node:net";
+import { Agent, fetch as undiciFetch } from "undici";
 
 const BLOCKED_NAMES = new Set(["metadata", "metadata.google.internal", "metadata.goog", "instance-data", "instance-data.ec2.internal"]);
 
@@ -40,9 +42,8 @@ export function blockedHost(hostname) {
   return net.isIP(h) ? blockedIp(h) : false;
 }
 
-// Before a request: refuse if the name, or any address it resolves to, is blocked.
-// (The request then resolves the name again; a DNS server that changes its answer in between could still
-// get through. Pinning the checked address would close that, at the cost of breaking TLS name checks.)
+// Before a request: refuse if the name, or any address it resolves to, is blocked. This gives a clear error
+// early; safeFetch below repeats the check on the address the connection actually uses.
 export async function assertSafeUrl(u) {
   const { hostname } = new URL(u);
   const host = hostname.replace(/^\[|\]$/g, "");
@@ -52,4 +53,25 @@ export async function assertSafeUrl(u) {
   try { addrs = await dns.lookup(host.replace(/\.+$/, ""), { all: true, verbatim: true }); }
   catch { return; } // can't resolve: the request itself will fail with a normal error
   if (addrs.some(a => blockedIp(a.address))) throw Object.assign(new Error("That server address isn't allowed."), { code: "blocked_address" });
+}
+
+// The lookup every outgoing connection to an AI server uses: the addresses are checked at the moment of
+// connecting, so a DNS server can't answer the check with a safe address and the connection with a blocked one.
+// Only the address is pinned; TLS still checks the certificate against the hostname.
+export function safeLookup(hostname, options, cb) {
+  if (typeof options === "function") { cb = options; options = {}; }
+  dnsLookup(hostname, { ...options, all: true }, (err, addrs) => {
+    if (err) return cb(err);
+    if (!addrs.length || addrs.some(a => blockedIp(a.address))) return cb(Object.assign(new Error("That server address isn't allowed."), { code: "blocked_address" }));
+    if (options.all) cb(null, addrs); else cb(null, addrs[0].address, addrs[0].family);
+  });
+}
+
+const agent = new Agent({ connect: { lookup: safeLookup } });
+
+// fetch for user-supplied AI server addresses: name and resolved address checked, redirects refused.
+export async function safeFetch(url, init = {}) {
+  await assertSafeUrl(url);
+  try { return await undiciFetch(url, { ...init, redirect: "error", dispatcher: agent }); }
+  catch (e) { throw e?.cause?.code === "blocked_address" ? e.cause : e; }
 }

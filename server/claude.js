@@ -1,7 +1,7 @@
 // AI proxy. The browser never sees an API key: it posts a prompt and a task name, the server
 // picks the model for that task (server/models.js, mapped to the user's provider in
 // server/providers.js), adds the key, streams the text back and logs the usage.
-import { assertSafeUrl } from "./netguard.js";
+import { safeFetch } from "./netguard.js";
 import { cardFor } from "./prompts.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { db, getPrefs, monthSpend } from "./db.js";
@@ -97,8 +97,7 @@ async function runOpenAI({ key, base, provider, model, task, msgs, json, signal,
       : m.text });
   }
   // ask for token counts at the end of the stream; a server that rejects the option gets one retry without it
-  await assertSafeUrl(base);
-  const send = withUsage => fetch(base + "/chat/completions", {
+  const send = withUsage => safeFetch(base + "/chat/completions", {
     method: "POST", signal, redirect: "error",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream", ...(key ? { Authorization: "Bearer " + key } : {}) },
     body: JSON.stringify({ model, messages, stream: true, ...(withUsage ? { stream_options: { include_usage: true } } : {}) })

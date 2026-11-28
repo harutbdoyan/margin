@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "description": "Study Manager, self-hosted: your courses, slides and study tools with AI, behind your own login.",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "build": "node scripts/build-client.mjs && vite build",
     "start": "npm run build && node --env-file-if-exists=.env server/index.js --open",
@@ -20,7 +22,8 @@
     "@anthropic-ai/sdk": "^1.12.0",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
-    "helmet": "^8.3.0"
+    "helmet": "^8.3.0",
+    "undici": "^7.30.2"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",

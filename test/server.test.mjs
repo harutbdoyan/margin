@@ -388,3 +388,56 @@ test("the monthly Claude limit stops requests once it's reached, and 0 means no 
     assert.equal((await ask()).status, 200, "0 removes the limit");
   } finally { s.stop(); }
 });
+
+// Opens a live-update stream; resolves once the server answers, with a promise for when it closes.
+function openStream(cookie) {
+  return new Promise((res, rej) => {
+    const r = http.request({ host: "127.0.0.1", port: PORT, path: "/api/events", headers: { host: `127.0.0.1:${PORT}`, cookie } }, resp => {
+      const closed = new Promise(done => { resp.on("end", done); resp.on("close", done); resp.resume(); });
+      res({ status: resp.statusCode, closed, stop: () => r.destroy() });
+    });
+    r.on("error", rej); r.end();
+  });
+}
+const settle = (p, ms = 3000) => Promise.race([p.then(() => true), new Promise(r => setTimeout(() => r(false), ms))]);
+
+test("live updates: a stream closes when its session signs out, and an account can't open endless streams", async () => {
+  const s = await login("bob@example.com"), other = await login("bob@example.com");
+  const mine = await openStream(s.cookie), theirs = await openStream(other.cookie);
+  assert.equal(mine.status, 200);
+  assert.equal((await req("POST", "/api/auth/logout", authed(s))).status, 200);
+  assert.equal(await settle(mine.closed), true, "the signed-out session's stream is closed");
+  assert.equal(await settle(theirs.closed, 500), false, "another session's stream stays open");
+  const more = [];
+  try {
+    for (let i = 1; i < 20; i++) more.push(await openStream(other.cookie)); // 20 with theirs
+    assert.ok(more.every(m => m.status === 200));
+    const extra = await openStream(other.cookie);
+    assert.equal(extra.status, 429); extra.stop();
+  } finally { theirs.stop(); more.forEach(m => m.stop()); }
+});
+
+// Starts an upload that declares `length` bytes but only sends a few, so it stays in progress.
+function startUpload(s, length) {
+  return new Promise((res, rej) => {
+    const r = http.request({ host: "127.0.0.1", port: PORT, method: "POST", path: "/api/assets", headers: {
+      host: `127.0.0.1:${PORT}`, cookie: s.cookie, "x-csrf-token": s.csrf, origin: `http://127.0.0.1:${PORT}`, "content-type": "image/png", "content-length": length } }, resp => {
+      const chunks = []; resp.on("data", c => chunks.push(c)); resp.on("end", () => res({ status: resp.statusCode, text: Buffer.concat(chunks).toString() }));
+    });
+    r.on("error", () => {}); r.write(Buffer.alloc(16));
+    setTimeout(() => res({ status: "pending", stop: () => r.destroy() }), 300);
+  });
+}
+
+test("uploads: too large or too many at once are refused before the file is read", async () => {
+  const s = await login("alice@example.com");
+  assert.equal((await startUpload(s, 201 * 1024 * 1024)).status, 413, "over 200 MB");
+  const a = await startUpload(s, 1e6), b = await startUpload(s, 1e6);
+  assert.equal(a.status, "pending"); assert.equal(b.status, "pending");
+  try {
+    assert.equal((await startUpload(s, 1e6)).status, 429, "a third upload at the same time");
+  } finally { a.stop(); b.stop(); }
+  await new Promise(r => setTimeout(r, 200));
+  const ok = await req("POST", "/api/assets", { ...authed(s, { "content-type": "image/png" }), body: Buffer.from("png-bytes"), raw: true });
+  assert.equal(ok.status, 200, "slots are freed when uploads end");
+});

@@ -4,7 +4,7 @@
 import { getPrefs, setPrefs } from "./db.js";
 import { getUserApiKey, isOwner } from "./auth.js";
 import { MODELS, TASKS, routeFor } from "./models.js";
-import { assertSafeUrl, blockedHost } from "./netguard.js";
+import { safeFetch, blockedHost } from "./netguard.js";
 
 export const PROVIDERS = {
   anthropic:  { label: "Anthropic (Claude)", name: "Anthropic", keyUrl: "https://console.anthropic.com/settings/keys", keyHint: "sk-ant-…" },
@@ -161,12 +161,10 @@ export async function listModels({ provider, key, baseURL }) {
   }
   // OpenRouter's model list is public, so check the key itself first
   if (provider === "openrouter") {
-    await assertSafeUrl(baseURL);
-    const k = await fetch(baseURL + "/key", { headers: { Authorization: "Bearer " + key }, signal: AbortSignal.timeout(10e3), redirect: "error" });
+    const k = await safeFetch(baseURL + "/key", { headers: { Authorization: "Bearer " + key }, signal: AbortSignal.timeout(10e3), redirect: "error" });
     if (!k.ok) throw Object.assign(new Error("key check failed"), { status: k.status });
   }
-  await assertSafeUrl(baseURL);
-  const r = await fetch(baseURL + "/models", { headers: key ? { Authorization: "Bearer " + key } : {}, signal: AbortSignal.timeout(10e3), redirect: "error" });
+  const r = await safeFetch(baseURL + "/models", { headers: key ? { Authorization: "Bearer " + key } : {}, signal: AbortSignal.timeout(10e3), redirect: "error" });
   if (!r.ok) throw Object.assign(new Error("models list failed"), { status: r.status });
   const d = await r.json().catch(() => ({}));
   const list = Array.isArray(d.data) ? d.data : Array.isArray(d.models) ? d.models : [];
