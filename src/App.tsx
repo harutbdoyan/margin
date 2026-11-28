@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CourseArt, Icon } from './icons'
 import type { IconName } from './icons'
-import { currentTheme, setTheme, systemTheme, savedTheme } from './theme'
-import type { Theme } from './theme'
+import { savedChoice, setThemeChoice } from './theme'
+import type { ThemeChoice } from './theme'
 import {
   STATUS_LABEL, changesOf, cleanSchedule, courseOrigin, courseProgress, hhmm, isCourse, isCourseItem, isDue, isLearn, isLearnMark,
   isMerged, loadCollection, loadMe, markKind, markTone, occurrencesOn, plain, signOut, takesPlace, watchChanges, weekOf,
 } from './data'
 import type { Change, Mark, Me, Occurrence, Schedule, StudyRecord } from './data'
+
+const THEME_CHOICES: [ThemeChoice, string][] = [['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]
+const THEME_ICON: Record<ThemeChoice, IconName> = { light: 'sun', dark: 'moon', system: 'monitor' }
 
 type Page = 'Overview' | 'My courses' | 'Schedule' | 'My notes' | 'Flashcards' | 'Study workspace'
 type Workspace = { course?: string; document?: string; action?: 'add' | 'schedule' | 'program' | 'account' }
@@ -46,13 +49,13 @@ function App() {
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [upcomingOpen, setUpcomingOpen] = useState(false)
-  const [theme, setThemeState] = useState<Theme>(currentTheme)
+  // Light, dark or the system's setting; the CSS follows the system by itself while "system" is picked
+  const [themeChoice, setThemeChoiceState] = useState<ThemeChoice>(savedChoice)
+  const [themeOpen, setThemeOpen] = useState(false)
   useEffect(() => {
-    // follow the system while nothing is picked, and other tabs when something is
-    const mq = matchMedia('(prefers-color-scheme: dark)')
-    const sync = () => setThemeState(savedTheme() || systemTheme())
-    mq.addEventListener('change', sync); window.addEventListener('storage', sync)
-    return () => { mq.removeEventListener('change', sync); window.removeEventListener('storage', sync) }
+    const sync = () => setThemeChoiceState(savedChoice()) // another tab changed it
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
   }, [])
   // The study workspace frame says when a document is open: then the reader gets the whole window
   const [reading, setReading] = useState(false)
@@ -64,7 +67,7 @@ function App() {
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
   }, [])
-  const toggleTheme = () => { const t: Theme = theme === 'dark' ? 'light' : 'dark'; setTheme(t); setThemeState(t) }
+  const pickTheme = (c: ThemeChoice) => { setThemeChoice(c); setThemeChoiceState(c); setThemeOpen(false) }
   const [profile, setProfile] = useState<'side' | 'top' | null>(null)
   const [modal, setModal] = useState<'focus' | 'help' | 'review' | 'note' | null>(null)
   const [selectedNote, setSelectedNote] = useState<Mark | null>(null)
@@ -128,7 +131,7 @@ function App() {
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setSearchOpen(v => !v) }
-      if (event.key === 'Escape') { setSearchOpen(false); setMobileNav(false); setUpcomingOpen(false); setProfile(null) }
+      if (event.key === 'Escape') { setSearchOpen(false); setMobileNav(false); setUpcomingOpen(false); setProfile(null); setThemeOpen(false) }
     }
     window.addEventListener('keydown', shortcut)
     return () => window.removeEventListener('keydown', shortcut)
@@ -163,7 +166,7 @@ function App() {
     return () => window.clearInterval(timer)
   }, [running])
 
-  function closePopovers() { setMobileNav(false); setSearchOpen(false); setUpcomingOpen(false); setProfile(null) }
+  function closePopovers() { setMobileNav(false); setSearchOpen(false); setUpcomingOpen(false); setProfile(null); setThemeOpen(false) }
   function navigate(next: Page) { setPage(next); setQuery(''); closePopovers() }
   function openWorkspace(target: Workspace = {}) {
     setWorkspace(target)
@@ -231,9 +234,14 @@ function App() {
         <div className="topbar-actions">
           <button className="global-search" onClick={() => setSearchOpen(true)}><Icon name="search" size={17} /><span>Search your courses…</span><kbd>⌘ K</kbd></button>
           <span className="topbar-divider" />
-          <button className="icon-button theme-button" aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title={theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={toggleTheme}><Icon name={theme === 'dark' ? 'sun' : 'moon'} /></button>
           <div className="notification-wrap">
-            <button className="icon-button notification-button" aria-label="Coming up" aria-expanded={upcomingOpen} onClick={() => { setProfile(null); setUpcomingOpen(v => !v) }}><Icon name="bell" />{upcoming.some(u => sameDay(u.date, today)) && <i />}</button>
+            <button className="icon-button theme-button" aria-label="Appearance" title="Appearance" aria-haspopup="menu" aria-expanded={themeOpen} onClick={() => { setProfile(null); setUpcomingOpen(false); setThemeOpen(v => !v) }}><Icon name={THEME_ICON[themeChoice]} /></button>
+            {themeOpen && <div className="theme-popover" role="menu" aria-label="Appearance">
+              {THEME_CHOICES.map(([c, label]) => <button key={c} role="menuitemradio" aria-checked={themeChoice === c} className={themeChoice === c ? 'is-current' : ''} onClick={() => pickTheme(c)}><Icon name={THEME_ICON[c]} size={17} />{label}{themeChoice === c && <Icon name="check" size={16} className="theme-check" />}</button>)}
+            </div>}
+          </div>
+          <div className="notification-wrap">
+            <button className="icon-button notification-button" aria-label="Coming up" aria-expanded={upcomingOpen} onClick={() => { setProfile(null); setThemeOpen(false); setUpcomingOpen(v => !v) }}><Icon name="bell" />{upcoming.some(u => sameDay(u.date, today)) && <i />}</button>
             {upcomingOpen && <div className="notification-popover">
               <div className="popover-heading">Coming up {dueCards.length > 0 && <span>{dueCards.length} cards due</span>}</div>
               {upcoming.map(({ slot, date, status }, i) => <p key={i}><span className="reminder-dot" style={{ background: schedule.courses[slot.c]?.color }} /><span><strong>{schedule.courses[slot.c]?.name}</strong><small>{sameDay(date, today) ? 'Today' : DAY_LONG[date.getDay()]} · {hhmm(slot.s)}–{hhmm(slot.e)} · {slot.what}{slot.room ? ` · ${slot.room}` : ''}{status && status !== 'changed' ? ` · ${STATUS_LABEL[status]}` : ''}</small></span></p>)}

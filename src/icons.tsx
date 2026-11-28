@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-export type IconName = 'grid' | 'book' | 'calendar' | 'note' | 'cards' | 'folder' | 'search' | 'bell' | 'chevron' | 'arrow' | 'plus' | 'clock' | 'check' | 'sun' | 'moon' | 'close' | 'play' | 'pause' | 'spark' | 'help' | 'settings' | 'logout' | 'target' | 'trend' | 'menu' | 'external' | 'leaf'
+export type IconName = 'grid' | 'book' | 'calendar' | 'note' | 'cards' | 'folder' | 'search' | 'bell' | 'chevron' | 'arrow' | 'plus' | 'clock' | 'check' | 'sun' | 'moon' | 'monitor' | 'close' | 'play' | 'pause' | 'spark' | 'help' | 'settings' | 'logout' | 'target' | 'trend' | 'menu' | 'external' | 'leaf'
 
 export function Icon({ name, size = 20, ...props }: { name: IconName; size?: number; className?: string }) {
   const paths: Record<IconName, ReactNode> = {
@@ -29,6 +29,7 @@ export function Icon({ name, size = 20, ...props }: { name: IconName; size?: num
     menu: <path d="M4 6h16M4 12h16M4 18h16" />,
     external: <><path d="M14 3h7v7m0-7L10 14m0-11H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5" /></>,
     sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
+    monitor: <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8m-4-4v4" /></>,
     moon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />,
     leaf: <><path d="M20 3C9 2 3 7 5 14s15 8 15-11ZM5 21 16 9" /></>,
   }

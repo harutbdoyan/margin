@@ -337,3 +337,10 @@
 .app-shell.is-reading .sidebar, .app-shell.is-reading .topbar, .app-shell.is-reading .workspace-notice, .app-shell.is-reading .nav-backdrop { display: none; }
 .app-shell.is-reading .main-shell { margin-left: 0; }
 .app-shell.is-reading .legacy-workspace { height: 100dvh; }
+
+/* Appearance menu: Light / Dark / System */
+.theme-popover { position: absolute; z-index: 50; right: -6px; top: 41px; width: 180px; padding: 6px; border-radius: 12px; background: var(--c-fff); border: 1px solid var(--line); box-shadow: 0 14px 50px var(--c-24402b19); display: grid; gap: 2px; }
+.theme-popover button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 8px; font-size: 14px; color: var(--c-546149); text-align: left; }
+.theme-popover button:hover { background: var(--c-f0f4e9); }
+.theme-popover button.is-current { color: var(--c-294b3b); font-weight: 600; }
+.theme-popover .theme-check { margin-left: auto; }
