@@ -1,5 +1,5 @@
 // The MCP endpoint (/mcp): personal access tokens, every tool through the official MCP client, account isolation,
-// revoking, and file text kept inside its <material> wrapper. Real server, throwaway data folder.
+// revoking, file text kept inside its <material> wrapper, and the "Read and add" tools with their change log and undo. Real server, throwaway data folder.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
@@ -63,7 +63,7 @@ const textOf = r => r.content.map(c => c.text).join("\n");
 let A, B, tokenA, tokenB;
 before(async () => {
   PORT = await freePort(); BASE = `http://127.0.0.1:${PORT}`;
-  const env = { ...process.env, DATA_DIR: DATA, PORT: String(PORT), HOST: "127.0.0.1", ANTHROPIC_API_KEY: "", ALLOWED_EMAILS: "", APP_SECRET: "", LOGIN_RATE_LIMIT: "100" };
+  const env = { ...process.env, DATA_DIR: DATA, PORT: String(PORT), HOST: "127.0.0.1", ANTHROPIC_API_KEY: "", ALLOWED_EMAILS: "", APP_SECRET: "", LOGIN_RATE_LIMIT: "100", MCP_WRITE_LIMIT: "6" };
   for (const e of ["alice@example.com", "bob@example.com"]) execFileSync(process.execPath, ["--no-warnings", "scripts/add-user.mjs", e], { cwd: root, env: { ...env, NEW_PASSWORD: PW } });
   if (!fs.existsSync(path.join(root, "public/app.html"))) execFileSync(process.execPath, ["scripts/build-client.mjs"], { cwd: root });
   if (!fs.existsSync(path.join(root, "dist/index.html"))) execFileSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--logLevel", "error"], { cwd: root });
@@ -139,6 +139,73 @@ test("mcp tools: courses, search, pages, timetable, marks and flashcards", async
     const cards = textOf(await c.callTool({ name: "due_flashcards", arguments: {} }));
     assert.match(cards, /"due":1/); assert.match(cards, /turns A into an upper triangular matrix/);
     assert.ok(!cards.includes("**Gaussian elimination**"), "the card's back drops the repeated heading");
+  } finally { await c.close(); }
+});
+
+const doc = async (col, id) => (await call("GET", `/api/db/${col}/${id}`, { cookie: A.cookie })).json;
+let writer;
+test("mcp access levels: read-only tokens get no tools that change things; switching needs no new token", async () => {
+  const t = (await call("POST", "/api/settings/tokens", as(A, { body: { name: "Claude Desktop" } }))).json;
+  assert.equal(t.scope, "read", "read only unless asked");
+  writer = t.token;
+  let c = await connect(writer);
+  assert.equal((await c.listTools()).tools.length, 6); await c.close();
+  assert.equal((await call("PATCH", "/api/settings/tokens/" + t.id, as(B, { body: { scope: "write" } }))).status, 400, "Bob can't change Alice's token");
+  assert.equal((await call("PATCH", "/api/settings/tokens/" + t.id, as(A, { body: { scope: "admin" } }))).status, 400);
+  assert.equal((await call("PATCH", "/api/settings/tokens/" + t.id, as(A, { body: { scope: "write" } }))).status, 200);
+  c = await connect(writer);
+  try {
+    const tools = (await c.listTools()).tools;
+    assert.deepEqual(tools.filter(x => !x.annotations.readOnlyHint).map(x => x.name).sort(), ["add_flashcard", "add_note", "record_review", "undo_change"]);
+    assert.ok(tools.every(x => x.annotations.destructiveHint === false));
+  } finally { await c.close(); }
+  const listed = (await call("GET", "/api/settings/tokens", { cookie: A.cookie })).json.tokens.find(x => x.id === t.id);
+  assert.equal(listed.scope, "write");
+});
+
+test("mcp changes: review, note and flashcard are saved, logged and can be undone", async () => {
+  const c = await connect(writer);
+  try {
+    const review = JSON.parse(textOf(await c.callTool({ name: "record_review", arguments: { card_id: "m2", grade: "good" } })));
+    assert.equal(review.nextReviewIn, "1 day"); assert.equal(review.reviews, 1);
+    const m2 = await doc("marks", "m2");
+    assert.equal(m2.srs.reps, 1); assert.ok(m2.srs.due > Date.now() + 23 * 36e5, "scheduled like the workspace does");
+    assert.match(textOf(await c.callTool({ name: "due_flashcards", arguments: {} })), /"due":0/);
+    assert.equal((await c.callTool({ name: "record_review", arguments: { card_id: "m1", grade: "good" } })).isError, true, "an exam mark isn't a flashcard");
+
+    const note = JSON.parse(textOf(await c.callTool({ name: "add_note", arguments: { mark_id: "m1", text: "Pivoting avoids dividing by tiny numbers." } })));
+    assert.equal((await doc("marks", "m1")).note, "exam!\n\nPivoting avoids dividing by tiny numbers.", "the student's note is kept");
+
+    const placed = JSON.parse(textOf(await c.callTool({ name: "add_flashcard", arguments: { item_id: "s4", page: 2, front: "Why pivot?", back: "To keep the elimination stable.", quote: "largest magnitude" } })));
+    assert.equal(placed.placed, "on the quoted text");
+    const card = await doc("marks", placed.cardId);
+    assert.equal(card.color, "green"); assert.equal(card.docKey, "f1"); assert.equal(card.source, "Claude Desktop");
+    assert.ok(card.x > 0.05 && card.y > 0 && card.y < 0.2 && card.w < 0.9, "the box sits on the quoted words near the top of page 2");
+    const corner = JSON.parse(textOf(await c.callTool({ name: "add_flashcard", arguments: { item_id: "s4", page: 1, front: "Ax = b", back: "A linear system." } })));
+    assert.equal(corner.placed, "in the top-left corner of the page");
+    assert.equal((await c.callTool({ name: "add_flashcard", arguments: { item_id: "s4", page: 9, front: "x?", back: "y" } })).isError, true);
+
+    // the app undoes its own mistake
+    assert.match(textOf(await c.callTool({ name: "undo_change", arguments: { change_id: corner.changeId } })), /New flashcard/);
+    assert.equal((await call("GET", "/api/db/marks/" + corner.cardId, { cookie: A.cookie })).status, 404);
+
+    // the student sees every change and can undo it, but not once they've changed it since
+    const log = (await call("GET", "/api/settings/ai-changes", { cookie: A.cookie })).json.changes;
+    assert.deepEqual(log.map(x => x.undone), [true, false, false, false]);
+    assert.ok(log.every(x => x.app === "Claude Desktop"));
+    assert.equal((await call("POST", `/api/settings/ai-changes/${note.changeId}/undo`, as(B))).status, 409, "Bob can't undo Alice's changes");
+    assert.equal((await call("POST", `/api/settings/ai-changes/${note.changeId}/undo`, as(A))).status, 200);
+    assert.equal((await doc("marks", "m1")).note, "exam!");
+    assert.equal((await call("POST", `/api/settings/ai-changes/${note.changeId}/undo`, as(A))).status, 409, "only once");
+    await call("PUT", "/api/db/marks/m2", as(A, { body: { ...(await doc("marks", "m2")), note: "mine" } }));
+    const late = await call("POST", `/api/settings/ai-changes/${review.changeId}/undo`, as(A));
+    assert.equal(late.status, 409); assert.match(late.json.message, /changed since/);
+
+    // and each token has an hourly limit (MCP_WRITE_LIMIT is 6 here; 4 changes so far)
+    await c.callTool({ name: "add_note", arguments: { mark_id: "m1", text: "one" } });
+    await c.callTool({ name: "add_note", arguments: { mark_id: "m1", text: "two" } });
+    const over = await c.callTool({ name: "add_note", arguments: { mark_id: "m1", text: "three" } });
+    assert.equal(over.isError, true); assert.match(textOf(over), /most allowed/);
   } finally { await c.close(); }
 });
 

@@ -6,9 +6,9 @@ A snapshot of the repository's state in late November 2026, updated after an ind
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Tests | `npm test` | 42 / 42 pass (mock AI, throwaway data folders) |
+| Tests | `npm test` | 44 / 44 pass (mock AI, throwaway data folders) |
 | Types | `npm run typecheck` | clean |
-| Build | `npm run build` | every patch applies; main interface 269 kB JS / 71 kB CSS |
+| Build | `npm run build` | every patch applies; main interface 265 kB JS / 34 kB CSS |
 | Dependencies | `npm audit --omit=dev` | 0 vulnerabilities |
 | AI quality | `npm run eval:timetable`, `npm run eval:quiz` | timetable import: 100% slot F1 on 16 cases; quiz: 97% good questions with the profession card (see README) |
 
@@ -30,7 +30,7 @@ Tests, type check and build run on every push to `main` and every pull request (
 - The browser only names a task; the server picks the model, so a page can't run a costlier model, and the monthly spend cap is enforced on the server.
 - Several AI providers behind one interface, with friendly, consistent error messages.
 - AI output quality is measured, and prompt changes are checked with repeated runs before they're trusted.
-- An MCP server lets AI apps (Claude Code, Claude Desktop, Cursor) read the study data: read-only tools, revocable hashed tokens, account isolation, and file text kept in a wrapper against prompt injection, all tested through the official MCP client.
+- An MCP server lets AI apps (Claude Code, Claude Desktop, Cursor) read and, per token, add to the study data: **Read only** by default or **Read and add** (flashcard reviews, appended notes, new flashcards, undo — never deleting or overwriting), with an undoable change log, hourly write limit (`MCP_WRITE_LIMIT`), revocable hashed tokens, account isolation, and file text kept in a wrapper against prompt injection, all tested through the official MCP client.
 
 ## Risks and recommendations
 1. **Two UI stacks.** The React shell (`src/`) and the patched legacy workspace duplicate styles and navigation. Pick one direction and move screens over one at a time.

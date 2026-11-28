@@ -275,12 +275,19 @@
   // ---------- AI apps tab: personal access tokens for the MCP endpoint ----------
   function appsTab() {
     const url = location.origin + "/mcp";
+    const SCOPES = [["read", "Read only"], ["write", "Read and add"]];
+    const scopeSelect = (value, label) => el("select", { class: "btn", "aria-label": label }, ...SCOPES.map(([v, l]) => el("option", { value: v, selected: v === value }, l)));
     const list = el("div", { class: "ai-list" });
+    const changes = el("div", { class: "ai-list" });
+    const noChanges = el("small", { class: "status" }, "Nothing yet. Changes appear here with an Undo button.");
     const msg = el("p", { class: "status", role: "status" });
     const shown = el("div", { class: "ai-note", hidden: true });
     const name = el("input", { class: "field", type: "text", maxlength: "60", "aria-label": "Token name", placeholder: "Name, e.g. Claude Code on my laptop" });
+    const scope = scopeSelect("read", "Access for the new token");
     const create = el("button", { class: "btn solid", type: "button" }, "Create token");
     const when = t => t ? new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "never";
+    const at = t => new Date(t).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    const say = (text, err) => { msg.className = "status" + (err ? " err" : ""); msg.textContent = text; };
     const copyField = (text, label) => {
       const f = el("input", { class: "field mono", type: "text", readonly: true, value: text, "aria-label": label, onfocus: e => e.target.select() });
       const b = el("button", { class: "btn outline sm", type: "button" }, "Copy");
@@ -294,18 +301,34 @@
           const rm = el("button", { class: "btn outline sm danger", type: "button" }, "Revoke");
           rm.onclick = async () => {
             if (rm.dataset.sure !== "1") { rm.dataset.sure = "1"; rm.textContent = "Click again to revoke"; return; }
-            try { await A.api("DELETE", "/api/settings/tokens/" + encodeURIComponent(t.id)); msg.className = "status"; msg.textContent = "“" + t.name + "” can't connect any more."; paint(); }
-            catch (e) { msg.className = "status err"; msg.textContent = e.message; }
+            try { await A.api("DELETE", "/api/settings/tokens/" + encodeURIComponent(t.id)); say("“" + t.name + "” can't connect any more."); paint(); }
+            catch (e) { say(e.message, true); }
           };
-          return el("div", { class: "ai-row" }, el("div", {}, el("b", {}, t.name), el("small", {}, "Created " + when(t.created) + " · last used " + when(t.lastUsed))), el("div", { class: "ai-btns" }, rm));
+          // the app keeps its token: a new access level applies from its next request
+          const acc = scopeSelect(t.scope, "Access for " + t.name);
+          acc.onchange = async () => {
+            try { await A.api("PATCH", "/api/settings/tokens/" + encodeURIComponent(t.id), { scope: acc.value }); say(acc.value === "write" ? "“" + t.name + "” can now add reviews, notes and flashcards." : "“" + t.name + "” can only read now."); }
+            catch (e) { acc.value = t.scope; say(e.message, true); }
+          };
+          return el("div", { class: "ai-row" }, el("div", {}, el("b", {}, t.name), el("small", {}, "Created " + when(t.created) + " · last used " + when(t.lastUsed))), el("div", { class: "ai-btns" }, acc, rm));
         }));
         list.hidden = !tokens.length;
-      } catch (e) { msg.className = "status err"; msg.textContent = e.message; }
+        const { changes: log } = await (await A.api("GET", "/api/settings/ai-changes")).json();
+        changes.replaceChildren(...log.slice(0, 20).map(c => {
+          const undo = el("button", { class: "btn outline sm", type: "button", disabled: c.undone }, c.undone ? "Undone" : "Undo");
+          undo.onclick = async () => {
+            try { await A.api("POST", "/api/settings/ai-changes/" + c.id + "/undo"); say("Undone: " + c.summary); paint(); }
+            catch (e) { say(e.message, true); }
+          };
+          return el("div", { class: "ai-row" + (c.undone ? " undone" : "") }, el("div", {}, el("b", {}, c.summary), el("small", {}, c.app + " · " + at(c.ts))), el("div", { class: "ai-btns" }, undo));
+        }));
+        changes.hidden = !log.length; noChanges.hidden = !!log.length;
+      } catch (e) { say(e.message, true); }
     }
     create.onclick = async () => {
-      msg.className = "status"; msg.textContent = "";
+      say("");
       try {
-        const t = await (await A.api("POST", "/api/settings/tokens", { name: name.value })).json();
+        const t = await (await A.api("POST", "/api/settings/tokens", { name: name.value, scope: scope.value })).json();
         name.value = "";
         shown.replaceChildren(
           el("b", {}, "Copy your token now. It won't be shown again."),
@@ -316,15 +339,19 @@
           copyField(JSON.stringify({ url, headers: { Authorization: "Bearer " + t.token } }), "Connection settings"));
         shown.hidden = false;
         paint();
-      } catch (e) { msg.className = "status err"; msg.textContent = e.message; }
+      } catch (e) { say(e.message, true); }
     };
     paint();
     return el("div", { class: "acct-pane" },
-      el("p", { class: "sub" }, "Let an AI app such as Claude Code, Claude Desktop or Cursor read your courses, slide text, timetable, marks and due flashcards (MCP). It can't change anything. Each app gets its own token, which you can revoke here; changing your password revokes them all."),
+      el("p", { class: "sub" }, "Let an AI app such as Claude Code, Claude Desktop or Cursor use your courses, slide text, timetable, marks and flashcards (MCP). Each app gets its own token, which you can revoke here; changing your password revokes them all."),
+      el("ul", { class: "ai-scopes" },
+        el("li", {}, el("b", {}, "Read only: "), "it can read, and can't change anything."),
+        el("li", {}, el("b", {}, "Read and add: "), "it can also record flashcard reviews, add to the notes on your marks and create flashcards. It can't delete or overwrite anything, and you can undo each change below.")),
       el("div", { class: "fl" }, el("span", {}, "Server address"), copyField(url, "Server address"),
         location.hostname === "localhost" || location.hostname === "127.0.0.1" ? el("small", { class: "status" }, "This address only works on this computer.") : null),
-      el("div", { class: "fl" }, el("span", {}, "New token"), el("div", { class: "ks-row" }, name, create), shown, msg),
-      el("div", { class: "fl" }, el("span", {}, "Connected apps"), list));
+      el("div", { class: "fl" }, el("span", {}, "New token"), el("div", { class: "ks-row" }, name, scope, create), shown, msg),
+      el("div", { class: "fl" }, el("span", {}, "Connected apps"), list),
+      el("div", { class: "fl" }, el("span", {}, "Recent changes by AI apps"), noChanges, changes));
   }
 
   // the main interface opens this window with /app.html?action=account
@@ -395,7 +422,11 @@
     .acct-table select.btn { max-width: 240px; }
     .ks-form .status.ok { color: var(--ok, #2e7d32); }
     .field.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
-    .ai-note p { margin: 10px 0 0; }`;
+    .ai-note p { margin: 10px 0 0; }
+    .ai-scopes { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: var(--fs-sm, 13px); line-height: 1.5; color: var(--text-2, inherit); }
+    .ai-row.undone b { color: var(--muted); text-decoration: line-through; font-weight: 500; }
+    .ai-btns select.btn { height: 30px; font-size: 13px; }
+    @media (max-width: 600px) { .ai-row { flex-direction: column; align-items: stretch; } .ai-btns { justify-content: flex-start; } .ks-row { flex-wrap: wrap; } }`;
   document.head.append(css);
 
   // ---------- Stop button: shown while the AI is answering ----------

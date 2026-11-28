@@ -1,4 +1,4 @@
-// Read-only views of one account's study data, for the MCP tools (server/mcp.js): courses and their files,
+// Read-only views of one account's study data, for the MCP tools (server/mcp.js; changes are in edits.js): courses and their files,
 // the text of PDF pages (extracted once with pdf.js and cached), search, the timetable with its announced
 // changes, marks and due flashcards. Every query is limited to the given user.
 import fs from "node:fs";
@@ -114,6 +114,39 @@ export async function pageTexts(userId, f) {
   }
   db.prepare("INSERT OR REPLACE INTO page_text (user_id, file_key, pages) VALUES (?, ?, ?)").run(userId, key, JSON.stringify(pages));
   return pages;
+}
+
+// Where a quote sits on a PDF page, as a box in page fractions (x, y from the top-left), like a mark drawn in the
+// reader. null if the file isn't a PDF or the words aren't on that page.
+const squash = s => fold(s).replace(/[^\p{L}\p{N}]+/gu, "");
+export async function locateQuote(userId, f, pageNo, quote) {
+  const want = squash(quote).slice(0, 200);
+  if (want.length < 4 || /markdown/.test(f.type || "") || /\.md$/i.test(f.name || "")) return null;
+  const bytes = fileBytes(userId, f);
+  if (!bytes) return null;
+  const { getDocument } = await loadPdfjs();
+  const task = getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, stopAtErrors: false, verbosity: 0 });
+  try {
+    const pdf = await task.promise;
+    if (pageNo < 1 || pageNo > pdf.numPages) return null;
+    const page = await pdf.getPage(pageNo);
+    const vp = page.getViewport({ scale: 1 });
+    const items = (await page.getTextContent()).items.filter(i => i.str);
+    let all = ""; const owner = [];
+    items.forEach((it, k) => { const t = squash(it.str); all += t; for (let i = 0; i < t.length; i++) owner.push(k); });
+    const at = all.indexOf(want);
+    if (at < 0) return null;
+    let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+    for (const k of new Set(owner.slice(at, at + want.length))) {
+      const it = items[k], [a, b, c, d, e, fy] = pdfjs.Util.transform(vp.transform, it.transform);
+      const h = Math.hypot(c, d) || Math.hypot(a, b) || 10, w = it.width * vp.scale;
+      x0 = Math.min(x0, e / vp.width); x1 = Math.max(x1, (e + w) / vp.width);
+      y0 = Math.min(y0, (fy - h) / vp.height); y1 = Math.max(y1, (fy + h * 0.25) / vp.height);
+    }
+    const r4 = n => Math.round(Math.min(1, Math.max(0, n)) * 1e4) / 1e4;
+    const box = { x: r4(x0 - 0.005), y: r4(y0 - 0.005), w: r4(x1 - x0 + 0.01), h: r4(y1 - y0 + 0.01) };
+    return box.w > 0 && box.h > 0 ? box : null;
+  } finally { await task.destroy(); }
 }
 
 // ---------- Search ----------
@@ -247,7 +280,7 @@ export function marks(userId, { kind = null, courseId = null, itemId = null, lim
   return {
     total: rows.length,
     marks: rows.slice(0, limit).map(({ m, item, course }) => ({
-      kind: kindOf(m), course, item, ...(m.page ? { page: m.page } : {}), ...(m.section ? { section: clip(m.section, 120) } : {}),
+      id: m.id, kind: kindOf(m), course, item, ...(m.page ? { page: m.page } : {}), ...(m.section ? { section: clip(m.section, 120) } : {}),
       ...(m.text ? { text: clip(m.text, 600) } : {}), ...(m.note ? { note: clip(m.note, 600) } : {}), ...(m.ai ? { explanation: clip(m.ai, 1500) } : {})
     }))
   };
@@ -259,7 +292,7 @@ export function dueFlashcards(userId, { courseId = null, limit = 20 } = {}) {
   return {
     due: rows.length,
     cards: rows.slice(0, limit).map(({ m, item, course }) => ({
-      course, item, ...(m.page ? { page: m.page } : {}), front: clip(m.text || m.section || "(a marked area of the page)", 400),
+      id: m.id, course, item, ...(m.page ? { page: m.page } : {}), front: clip(m.text || m.section || "(a marked area of the page)", 400),
       back: clip(String(m.ai).replace(/^\*\*[^*]+\*\*\s*/, ""), 1500), ...(m.srs && m.srs.reps ? { reviews: m.srs.reps } : { new: true })
     }))
   };

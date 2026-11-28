@@ -107,9 +107,9 @@ Both start empty. On the **Schedule** or **Program** page, add your timetable or
 
 ## Use your studies from Claude and other AI apps (MCP)
 
-The app is also an [MCP](https://modelcontextprotocol.io) server, so Claude Code, Claude Desktop, Cursor and other MCP apps can read your study data. Ask "what do I have on Thursday?", "find where my Numerics slides explain pivoting" or "quiz me on my due flashcards" from wherever you already use AI.
+The app is also an [MCP](https://modelcontextprotocol.io) server, so Claude Code, Claude Desktop, Cursor and other MCP apps can read your study data — and, if you allow it, record flashcard reviews, add to your notes and create flashcards. Ask "what do I have on Thursday?", "find where my Numerics slides explain pivoting" or "quiz me on my due flashcards" from wherever you already use AI.
 
-1. In the app, open **Account → AI apps**, name a token (e.g. "Claude Code on my laptop") and select **Create token**. It's shown once.
+1. In the app, open **Account → AI apps**, name a token (e.g. "Claude Code on my laptop"), choose **Read only** or **Read and add**, and select **Create token**. It's shown once. You can switch a token's access level in the same tab later without changing the token.
 2. Add the server. For Claude Code, the tab gives you the exact command:
 
    ```bash
@@ -118,20 +118,25 @@ The app is also an [MCP](https://modelcontextprotocol.io) server, so Claude Code
 
    Other apps take the address `http://localhost:5178/mcp` (or your server's address) and the header `Authorization: Bearer smt_…`.
 
-| Tool | What it returns |
-| --- | --- |
-| `list_courses` | Your courses and their files (slides, lecture notes, exercise sheets) with ids, pages and reading progress |
-| `search_materials` | The pages of your files that best match some words, with a snippet |
-| `get_pages` | The text of up to 6 pages of one file |
-| `get_timetable` | Your classes day by day, with cancellations, moves, room changes, extra sessions and exams applied |
-| `get_marks` | Passages you marked (learn, unclear, exam) with your notes and the app's explanations |
-| `due_flashcards` | Flashcards due for review |
+| Tool | Access | What it does |
+| --- | --- | --- |
+| `list_courses` | Read | Your courses and their files (slides, lecture notes, exercise sheets) with ids, pages and reading progress |
+| `search_materials` | Read | The pages of your files that best match some words, with a snippet |
+| `get_pages` | Read | The text of up to 6 pages of one file |
+| `get_timetable` | Read | Your classes day by day, with cancellations, moves, room changes, extra sessions and exams applied |
+| `get_marks` | Read | Passages you marked (learn, unclear, exam) with ids, your notes and the app's explanations |
+| `due_flashcards` | Read | Flashcards due for review, with ids |
+| `record_review` | Read and add | Grades a flashcard (`again`, `hard`, `good` or `easy`) and schedules the next review the same way the study workspace does |
+| `add_note` | Read and add | Appends text to a mark's note without replacing what you wrote |
+| `add_flashcard` | Read and add | Creates a Learn mark on a page of a course file (covering a quote from that page if given, else in the top-left corner) |
+| `undo_change` | Read and add | Undoes one change that same token made, as long as nothing has edited that card or mark since |
 
 How it's kept safe:
-- **Read-only.** No tool can change your library.
+- **Access per token.** Tokens are **Read only** by default (only the six read tools). Switching a token to **Read and add** adds the four write tools without replacing the token.
+- **Add-only, logged and undoable.** Nothing is ever deleted or overwritten. Every change is saved with before and after versions, shown under **Account → AI apps → Recent changes by AI apps** with an **Undo** button, and live-synced to open tabs. Undo refuses if you've edited that card or mark since.
 - **Separate tokens.** Each app gets its own token, stored only as a hash, which you can revoke in the same tab. Changing your password revokes all of them. Your session cookie doesn't work on `/mcp`, and requests from other websites are refused.
 - **Your account only.** Every query is limited to the token's account, like the rest of the app.
-- **Limits.** 120 requests a minute per token, and bounded answers.
+- **Limits.** 120 requests a minute (`MCP_RATE_LIMIT`) and 60 changes an hour (`MCP_WRITE_LIMIT`) per token, plus bounded answers.
 - **Prompt injection.** Text from your files comes back inside `<material>` tags that the tools describe as course content, not instructions, and the file can't close the tag itself. This makes it harder for a PDF that says "ignore your instructions" to steer the AI app; it can't rule it out.
 
 PDF text is extracted on the server with pdf.js the first time a file is searched or read, then cached. Scanned pages without a text layer come back empty.
@@ -159,6 +164,7 @@ Settings go in a `.env` file in the project folder. Copy `.env.example` to start
 | `COOKIE_SECURE` | Set to `1` when served over HTTPS |
 | `MONTHLY_CAP_USD` | Default monthly spending limit for Claude (also settable in the app) |
 | `MCP_RATE_LIMIT` | Requests per minute per MCP access token (default `120`) |
+| `MCP_WRITE_LIMIT` | Changes per hour per "Read and add" MCP access token (default `60`) |
 | `QUOTA_GB` | Storage limit per account (default `20`) |
 | `APP_SECRET` | 64 hex characters used to encrypt API keys; otherwise `secret.key` is generated |
 | `ALLOW_CUSTOM_AI` | Set to `1` to let every account use the Other provider even when the app is reachable from other computers (otherwise only the first account can then) |
@@ -273,6 +279,7 @@ The main interface is React and TypeScript, built with Vite into `dist/`. The se
 | Study workspace colours and fonts in the new design | `public/redesign.css` |
 | Server: routes, login, database, uploads | `server/index.js`, `server/auth.js`, `server/db.js` |
 | AI proxy, providers and models per feature | `server/claude.js`, `server/providers.js`, `server/models.js` |
+| MCP server: read/add tools, study views, change log and undo | `server/mcp.js`, `server/study.js`, `server/edits.js` |
 | The study workspace (single page) | `legacy/library-studies.html` |
 | Build step that turns it into `public/app.html` and `public/app.js` | `scripts/build-client.mjs` |
 | Bridge between the app and the server | `public/shim.js` |

@@ -176,25 +176,30 @@ export function isOwner(userId) {
 }
 
 // ---------- Personal access tokens (for MCP clients) ----------
-// Shown once when created, stored only as a hash, revocable. They grant read-only access through /mcp and
-// nothing else: the rest of the API only accepts a session cookie.
+// Shown once when created, stored only as a hash, revocable. They work only on /mcp: the rest of the API only
+// accepts a session cookie. Access is "read" (the read tools) or "write" (read, plus tools that add reviews,
+// notes and flashcards; every such change is logged and can be undone). It can be changed without a new token.
 export const MAX_TOKENS = 10;
-export function createToken(userId, name) {
+export const TOKEN_SCOPES = ["read", "write"];
+const cleanScope = s => TOKEN_SCOPES.includes(s) ? s : "read";
+export function createToken(userId, name, scope) {
   const clean = String(name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 60) || "MCP client";
   if (db.prepare("SELECT COUNT(*) AS n FROM tokens WHERE user_id = ?").get(userId).n >= MAX_TOKENS)
     throw Object.assign(new Error("You have " + MAX_TOKENS + " tokens already. Revoke one first."), { code: "too_many_tokens" });
   const token = "smt_" + crypto.randomBytes(32).toString("base64url");
   const id = crypto.randomBytes(8).toString("hex");
-  db.prepare("INSERT INTO tokens (token_hash, id, user_id, name, created) VALUES (?, ?, ?, ?, ?)").run(sha(token), id, userId, clean, Date.now());
-  return { id, name: clean, token };
+  db.prepare("INSERT INTO tokens (token_hash, id, user_id, name, created, scope) VALUES (?, ?, ?, ?, ?, ?)").run(sha(token), id, userId, clean, Date.now(), cleanScope(scope));
+  return { id, name: clean, scope: cleanScope(scope), token };
 }
 export const listTokens = userId =>
-  db.prepare("SELECT id, name, created, last_used AS lastUsed FROM tokens WHERE user_id = ? ORDER BY created DESC").all(userId).map(r => ({ ...r }));
+  db.prepare("SELECT id, name, scope, created, last_used AS lastUsed FROM tokens WHERE user_id = ? ORDER BY created DESC").all(userId).map(r => ({ ...r }));
 export const revokeToken = (userId, id) => db.prepare("DELETE FROM tokens WHERE user_id = ? AND id = ?").run(userId, String(id)).changes > 0;
+export const setTokenScope = (userId, id, scope) =>
+  TOKEN_SCOPES.includes(scope) && db.prepare("UPDATE tokens SET scope = ? WHERE user_id = ? AND id = ?").run(scope, userId, String(id)).changes > 0;
 export function readToken(token) {
   if (typeof token !== "string" || !token.startsWith("smt_") || token.length > 100) return null;
-  const r = db.prepare("SELECT t.token_hash, t.id, t.user_id, t.last_used, u.email FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?").get(sha(token));
+  const r = db.prepare("SELECT t.token_hash, t.id, t.name, t.scope, t.user_id, t.last_used, u.email FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?").get(sha(token));
   if (!r) return null;
   if (!r.last_used || Date.now() - r.last_used > 60e3) db.prepare("UPDATE tokens SET last_used = ? WHERE token_hash = ?").run(Date.now(), r.token_hash);
-  return { userId: r.user_id, email: r.email, tokenId: r.id };
+  return { userId: r.user_id, email: r.email, tokenId: r.id, tokenName: r.name, scope: cleanScope(r.scope) };
 }

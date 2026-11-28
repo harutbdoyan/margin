@@ -75,7 +75,26 @@ db.exec(`
     pages    TEXT NOT NULL,
     PRIMARY KEY (user_id, file_key)
   );
+  -- every change an AI app made through /mcp, with the document before and after, so it can be undone
+  CREATE TABLE IF NOT EXISTS ai_changes (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_id   TEXT NOT NULL,
+    app        TEXT NOT NULL,
+    tool       TEXT NOT NULL,
+    summary    TEXT NOT NULL,
+    collection TEXT NOT NULL,
+    doc_id     TEXT NOT NULL,
+    before     TEXT,
+    after      TEXT NOT NULL,
+    ts         INTEGER NOT NULL,
+    undone     INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS ai_changes_user ON ai_changes(user_id, ts);
 `);
+// tokens made before access levels existed stay read-only
+if (!db.prepare("PRAGMA table_info(tokens)").all().some(c => c.name === "scope"))
+  db.exec("ALTER TABLE tokens ADD COLUMN scope TEXT NOT NULL DEFAULT 'read'");
 
 export function getPrefs(userId) {
   const r = db.prepare("SELECT data FROM prefs WHERE user_id = ?").get(userId);
