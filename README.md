@@ -181,7 +181,7 @@ npm run eval:timetable   # score the AI's timetable import against known answers
 
 ### Evaluating the AI
 
-The tests check that the AI plumbing works; they can't tell whether the AI's answers are any good. For that there's an evaluation of the timetable import in `evals/timetable/`: eight timetables with known answers (an English table, a German list with c.t. times, US "MWF 9:05 AM" codes, an every-other-week lab, a timetable buried in an email, a document with no timetable at all, and two screenshots). Each one goes through the real app (the same prompt, the AI proxy, the JSON repair pass and the app's cleaning), and the result is scored:
+The tests check that the AI plumbing works; they can't tell whether the AI's answers are any good. For that there's an evaluation of the timetable import in `evals/timetable/`: sixteen timetables with known answers. Eight are standard formats (an English table, a German list, US "MWF 9:05 AM" codes, an every-other-week lab, a timetable buried in an email, a document with no timetable, two screenshots). Eight are hard cases built around a trap: German "c.t./s.t." times, several tutorial groups when the student is in one, a faculty-wide table for many programmes, a room change that already took effect, a weekend block seminar, an Armenian timetable, a PDF whose extracted text comes out in the wrong order, and a tilted, blurry phone photo. Each one goes through the real app (the same prompt, the AI proxy, the JSON repair pass and the app's cleaning), and the result is scored:
 
 - **Slot F1**: a class counts as found only if the course, weekday, start and end all match (to the minute)
 - **Rooms** and **session types**, on the classes that were found
@@ -193,15 +193,15 @@ ANTHROPIC_API_KEY=sk-ant-... npm run eval:timetable -- --model claude-haiku-5-5 
 npm run eval:timetable -- --mock                                                    # no key: checks the harness
 ```
 
-Results on 28 November 2026:
+Results on 28 November 2026 (one run each):
 
-| Model (effort) | Slot F1 | Rooms | Types | Invented courses | Cost per run | Time |
+| Model (effort) | All 16: slot F1 | Standard 8 | Hard 8 | Perfect cases | Cost per run | Time |
 |---|---|---|---|---|---|---|
-| Claude Opus 5.5 (high, the default) | 100% | 100% | 100% | 0 | $0.134 | 52 s |
-| Claude Sonnet 5.5 (medium) | 100% | 100% | 100% | 0 | $0.040 | 22 s |
-| Claude Haiku 5.5 (low) | 100% | 100% | 100% | 0 | $0.003 | 26 s |
+| Claude Sonnet 5.5 (medium) | **100%** | 100% | 100% | 16/16 | $0.083 | 42 s |
+| Claude Opus 5.5 (high, the default) | 98.5% | 100% | 96.8% | 15/16 | $0.276 | 98 s |
+| Claude Haiku 5.5 (low) | 96.9% | 100% | 93.5% | 15/16 | $0.008 | 66 s |
 
-All three models read every case correctly, so these eight cases don't yet separate them. The next step is harder cases from real files (phone photos, multi-page PDFs whose text comes out in the wrong order, timetables with exceptions) before moving this task to a cheaper model.
+Rooms, session types and invented courses were perfect for all three. Every miss was the German c.t./s.t. convention ("10–12 c.t." means 10:15–11:45, "s.t." means on the hour): Haiku ignored c.t., and Opus applied it to an s.t. class too. The first version of this evaluation had only the standard eight cases, where all three models scored 100%, so it couldn't tell them apart; the hard cases were added for that. With one run per model the differences are small, so the next steps are repeated runs and spelling out c.t./s.t. in the prompt, then re-running before moving the task to a cheaper model.
 
 A run saves a report in `evals/timetable/results/`, so you can compare models and prompt changes. `--min-f1 0.9` makes it fail below a score, for use in CI.
 

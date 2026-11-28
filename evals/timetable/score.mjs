@@ -3,7 +3,8 @@
 // Room and session type are scored separately, on the slots that were found.
 
 const MINUTE = 1 / 60 + 1e-6;
-const norm = s => String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+// letters and digits in any script (Armenian, Cyrillic, …); accents dropped, so "für" matches "fur"
+const norm = s => String(s || "").toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const tokens = s => new Set(norm(s).split(" ").filter(Boolean));
 
 // Same course if the names are equal, one contains the other, or most of their words are shared
@@ -63,8 +64,15 @@ export function scoreCase(expected, got) {
   };
 }
 
-// Totals over all cases: slot scores are pooled (micro-averaged), so bigger timetables weigh more
+// Totals over all cases, and separately over the standard and the hard cases
 export function summarize(results) {
+  const all = totals(results);
+  const std = results.filter(r => !r.hard), hard = results.filter(r => r.hard);
+  return { ...all, ...(std.length && hard.length ? { standard: totals(std), hard: totals(hard) } : {}) };
+}
+
+// Slot scores are pooled (micro-averaged), so bigger timetables weigh more
+function totals(results) {
   const sum = k => results.reduce((n, r) => n + r.score.counts[k], 0);
   const exp = sum("expected"), got = sum("got"), found = sum("found");
   const precision = got ? found / got : 1, recall = exp ? found / exp : 1;

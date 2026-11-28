@@ -1,11 +1,11 @@
 {
-  "at": "2026-11-28T20:05:52.713Z",
+  "at": "2026-11-28T20:12:18.791Z",
   "mock": false,
   "model": "claude-sonnet-5-5",
   "effort": "medium",
   "total": {
-    "cases": 8,
-    "perfect": 8,
+    "cases": 16,
+    "perfect": 16,
     "precision": 1,
     "recall": 1,
     "f1": 1,
@@ -13,16 +13,43 @@
     "what": 1,
     "invented": 0,
     "errors": 0,
-    "costUSD": 0.040018000000000005,
-    "seconds": 21.588
+    "costUSD": 0.08281200000000001,
+    "seconds": 41.951,
+    "standard": {
+      "cases": 8,
+      "perfect": 8,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "room": 1,
+      "what": 1,
+      "invented": 0,
+      "errors": 0,
+      "costUSD": 0.040218000000000004,
+      "seconds": 19.885
+    },
+    "hard": {
+      "cases": 8,
+      "perfect": 8,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "room": 1,
+      "what": 1,
+      "invented": 0,
+      "errors": 0,
+      "costUSD": 0.042594,
+      "seconds": 22.066
+    }
   },
   "results": [
     {
       "id": "en-table",
       "about": "A plain weekly table copied from a university portal",
+      "hard": false,
       "model": "claude-sonnet-5-5",
-      "ms": 3146,
-      "cost": 0.00688,
+      "ms": 3090,
+      "cost": 0.00689,
       "error": null,
       "score": {
         "precision": 1,
@@ -47,9 +74,10 @@
     {
       "id": "de-list",
       "about": "German list with weekday abbreviations, c.t. times and German session types",
+      "hard": false,
       "model": "claude-sonnet-5-5",
-      "ms": 3658,
-      "cost": 0.005984,
+      "ms": 3153,
+      "cost": 0.005964,
       "error": null,
       "score": {
         "precision": 1,
@@ -74,9 +102,10 @@
     {
       "id": "us-ampm",
       "about": "US style: MWF / TTh day codes and 12-hour times that must be expanded into one slot per day",
+      "hard": false,
       "model": "claude-sonnet-5-5",
-      "ms": 2598,
-      "cost": 0.005912,
+      "ms": 2684,
+      "cost": 0.006092,
       "error": null,
       "score": {
         "precision": 1,
@@ -101,9 +130,10 @@
     {
       "id": "biweekly",
       "about": "A lab that runs every second week on given dates, next to weekly sessions",
+      "hard": false,
       "model": "claude-sonnet-5-5",
-      "ms": 2663,
-      "cost": 0.004878,
+      "ms": 2498,
+      "cost": 0.004788,
       "error": null,
       "score": {
         "precision": 1,
@@ -128,8 +158,9 @@
     {
       "id": "noisy-email",
       "about": "An email with the timetable in the middle of unrelated text; the office hours and the exam are not weekly classes",
+      "hard": false,
       "model": "claude-sonnet-5-5",
-      "ms": 2457,
+      "ms": 2177,
       "cost": 0.003848,
       "error": null,
       "score": {
@@ -155,8 +186,9 @@
     {
       "id": "not-a-timetable",
       "about": "A course description with no class times: the right answer is an empty timetable",
+      "hard": false,
       "model": "claude-sonnet-5-5",
-      "ms": 1538,
+      "ms": 1391,
       "cost": 0.001508,
       "error": null,
       "score": {
@@ -182,9 +214,10 @@
     {
       "id": "image-grid",
       "about": "A screenshot of a weekly grid (image only, no text)",
+      "hard": false,
       "model": "claude-sonnet-5-5",
-      "ms": 2527,
-      "cost": 0.005636,
+      "ms": 2225,
+      "cost": 0.005646,
       "error": null,
       "score": {
         "precision": 1,
@@ -209,9 +242,10 @@
     {
       "id": "image-de",
       "about": "A German timetable as an image, with a 'Kurs' evening course",
+      "hard": false,
       "model": "claude-sonnet-5-5",
-      "ms": 3001,
-      "cost": 0.005372,
+      "ms": 2667,
+      "cost": 0.005482,
       "error": null,
       "score": {
         "precision": 1,
@@ -224,6 +258,230 @@
           "expected": 4,
           "got": 4,
           "found": 4
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "ct-notation",
+      "about": "German c.t./s.t. notation: '10–12 c.t.' means 10:15–11:45, 's.t.' means on the hour",
+      "hard": true,
+      "model": "claude-sonnet-5-5",
+      "ms": 2477,
+      "cost": 0.0042,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 3,
+          "got": 3,
+          "found": 3
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "tutorial-group",
+      "about": "Several tutorial groups are listed, but the student is only in one",
+      "hard": true,
+      "model": "claude-sonnet-5-5",
+      "ms": 2765,
+      "cost": 0.003926,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 3,
+          "got": 3,
+          "found": 3
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "programme-filter",
+      "about": "A faculty-wide table for several programmes; only the student's programme and semester count",
+      "hard": true,
+      "model": "claude-sonnet-5-5",
+      "ms": 2766,
+      "cost": 0.00469,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 4,
+          "got": 4,
+          "found": 4
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "room-change",
+      "about": "A room change that already took effect, plus holiday cancellations that don't make a class irregular",
+      "hard": true,
+      "model": "claude-sonnet-5-5",
+      "ms": 2066,
+      "cost": 0.00441,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 2,
+          "got": 2,
+          "found": 2
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "block-seminar",
+      "about": "A weekend block seminar on two fixed dates next to a weekly lecture",
+      "hard": true,
+      "model": "claude-sonnet-5-5",
+      "ms": 2848,
+      "cost": 0.00488,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": true,
+        "counts": {
+          "expected": 3,
+          "got": 3,
+          "found": 3
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "armenian",
+      "about": "An Armenian timetable: Armenian weekday names, course names and session types",
+      "hard": true,
+      "model": "claude-sonnet-5-5",
+      "ms": 2842,
+      "cost": 0.00575,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 4,
+          "got": 4,
+          "found": 4
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "pdf-scrambled",
+      "about": "A grid PDF whose extracted text comes out column by column, with the page image alongside (as the app sends it)",
+      "hard": true,
+      "model": "claude-sonnet-5-5",
+      "ms": 3376,
+      "cost": 0.007926,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 7,
+          "got": 7,
+          "found": 7
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "phone-photo",
+      "about": "A phone photo of a printed timetable: tilted, slightly blurred, uneven light",
+      "hard": true,
+      "model": "claude-sonnet-5-5",
+      "ms": 2926,
+      "cost": 0.006812,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 5,
+          "got": 5,
+          "found": 5
         },
         "invented": [],
         "missedCourses": [],

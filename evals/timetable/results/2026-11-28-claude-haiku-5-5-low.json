@@ -1,28 +1,55 @@
 {
-  "at": "2026-11-28T20:05:30.712Z",
+  "at": "2026-11-28T20:13:25.652Z",
   "mock": false,
   "model": "claude-haiku-5-5",
   "effort": "low",
   "total": {
-    "cases": 8,
-    "perfect": 8,
-    "precision": 1,
-    "recall": 1,
-    "f1": 1,
+    "cases": 16,
+    "perfect": 15,
+    "precision": 0.9692307692307692,
+    "recall": 0.9692307692307692,
+    "f1": 0.9692307692307692,
     "room": 1,
     "what": 1,
     "invented": 0,
     "errors": 0,
-    "costUSD": 0.0034963999999999993,
-    "seconds": 26.447
+    "costUSD": 0.0081046,
+    "seconds": 66.406,
+    "standard": {
+      "cases": 8,
+      "perfect": 8,
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "room": 1,
+      "what": 1,
+      "invented": 0,
+      "errors": 0,
+      "costUSD": 0.0032829,
+      "seconds": 25.818
+    },
+    "hard": {
+      "cases": 8,
+      "perfect": 7,
+      "precision": 0.9354838709677419,
+      "recall": 0.9354838709677419,
+      "f1": 0.9354838709677419,
+      "room": 1,
+      "what": 1,
+      "invented": 0,
+      "errors": 0,
+      "costUSD": 0.0048217,
+      "seconds": 40.588
+    }
   },
   "results": [
     {
       "id": "en-table",
       "about": "A plain weekly table copied from a university portal",
+      "hard": false,
       "model": "claude-haiku-5-5",
-      "ms": 3277,
-      "cost": 0.000415,
+      "ms": 3490,
+      "cost": 0.0004075,
       "error": null,
       "score": {
         "precision": 1,
@@ -47,8 +74,9 @@
     {
       "id": "de-list",
       "about": "German list with weekday abbreviations, c.t. times and German session types",
+      "hard": false,
       "model": "claude-haiku-5-5",
-      "ms": 2014,
+      "ms": 2115,
       "cost": 0.0003357,
       "error": null,
       "score": {
@@ -74,9 +102,10 @@
     {
       "id": "us-ampm",
       "about": "US style: MWF / TTh day codes and 12-hour times that must be expanded into one slot per day",
+      "hard": false,
       "model": "claude-haiku-5-5",
-      "ms": 4211,
-      "cost": 0.0006211,
+      "ms": 4748,
+      "cost": 0.0006951,
       "error": null,
       "score": {
         "precision": 1,
@@ -101,9 +130,10 @@
     {
       "id": "biweekly",
       "about": "A lab that runs every second week on given dates, next to weekly sessions",
+      "hard": false,
       "model": "claude-haiku-5-5",
-      "ms": 5188,
-      "cost": 0.0006569,
+      "ms": 1936,
+      "cost": 0.0002914,
       "error": null,
       "score": {
         "precision": 1,
@@ -128,9 +158,10 @@
     {
       "id": "noisy-email",
       "about": "An email with the timetable in the middle of unrelated text; the office hours and the exam are not weekly classes",
+      "hard": false,
       "model": "claude-haiku-5-5",
-      "ms": 3249,
-      "cost": 0.0004324,
+      "ms": 3291,
+      "cost": 0.0004194,
       "error": null,
       "score": {
         "precision": 1,
@@ -155,9 +186,10 @@
     {
       "id": "not-a-timetable",
       "about": "A course description with no class times: the right answer is an empty timetable",
+      "hard": false,
       "model": "claude-haiku-5-5",
-      "ms": 852,
-      "cost": 0.0001204,
+      "ms": 840,
+      "cost": 0.00010690000000000001,
       "error": null,
       "score": {
         "precision": 1,
@@ -182,9 +214,10 @@
     {
       "id": "image-grid",
       "about": "A screenshot of a weekly grid (image only, no text)",
+      "hard": false,
       "model": "claude-haiku-5-5",
-      "ms": 2138,
-      "cost": 0.0003333,
+      "ms": 2437,
+      "cost": 0.00033130000000000003,
       "error": null,
       "score": {
         "precision": 1,
@@ -209,9 +242,10 @@
     {
       "id": "image-de",
       "about": "A German timetable as an image, with a 'Kurs' evening course",
+      "hard": false,
       "model": "claude-haiku-5-5",
-      "ms": 5518,
-      "cost": 0.0005816,
+      "ms": 6961,
+      "cost": 0.0006956,
       "error": null,
       "score": {
         "precision": 1,
@@ -224,6 +258,236 @@
           "expected": 4,
           "got": 4,
           "found": 4
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "ct-notation",
+      "about": "German c.t./s.t. notation: '10–12 c.t.' means 10:15–11:45, 's.t.' means on the hour",
+      "hard": true,
+      "model": "claude-haiku-5-5",
+      "ms": 4913,
+      "cost": 0.000631,
+      "error": null,
+      "score": {
+        "precision": 0.3333333333333333,
+        "recall": 0.3333333333333333,
+        "f1": 0.3333333333333333,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 3,
+          "got": 3,
+          "found": 1
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [
+          "Algorithmen II day 1 10.25-11.75",
+          "Algorithmen II day 3 14.25-15.75"
+        ],
+        "extra": [
+          "Algorithmen II day 1 10-12",
+          "Algorithmen II day 3 14-16"
+        ],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "tutorial-group",
+      "about": "Several tutorial groups are listed, but the student is only in one",
+      "hard": true,
+      "model": "claude-haiku-5-5",
+      "ms": 3202,
+      "cost": 0.0004143,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 3,
+          "got": 3,
+          "found": 3
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "programme-filter",
+      "about": "A faculty-wide table for several programmes; only the student's programme and semester count",
+      "hard": true,
+      "model": "claude-haiku-5-5",
+      "ms": 3901,
+      "cost": 0.00057,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 4,
+          "got": 4,
+          "found": 4
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "room-change",
+      "about": "A room change that already took effect, plus holiday cancellations that don't make a class irregular",
+      "hard": true,
+      "model": "claude-haiku-5-5",
+      "ms": 5755,
+      "cost": 0.0006015,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 2,
+          "got": 2,
+          "found": 2
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "block-seminar",
+      "about": "A weekend block seminar on two fixed dates next to a weekly lecture",
+      "hard": true,
+      "model": "claude-haiku-5-5",
+      "ms": 5181,
+      "cost": 0.000542,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": true,
+        "counts": {
+          "expected": 3,
+          "got": 3,
+          "found": 3
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "armenian",
+      "about": "An Armenian timetable: Armenian weekday names, course names and session types",
+      "hard": true,
+      "model": "claude-haiku-5-5",
+      "ms": 6143,
+      "cost": 0.0006215,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 4,
+          "got": 4,
+          "found": 4
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "pdf-scrambled",
+      "about": "A grid PDF whose extracted text comes out column by column, with the page image alongside (as the app sends it)",
+      "hard": true,
+      "model": "claude-haiku-5-5",
+      "ms": 6364,
+      "cost": 0.0007808,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 7,
+          "got": 7,
+          "found": 7
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "phone-photo",
+      "about": "A phone photo of a printed timetable: tilted, slightly blurred, uneven light",
+      "hard": true,
+      "model": "claude-haiku-5-5",
+      "ms": 5129,
+      "cost": 0.0006606,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 5,
+          "got": 5,
+          "found": 5
         },
         "invented": [],
         "missedCourses": [],

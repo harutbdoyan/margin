@@ -60,5 +60,11 @@ test("timetable eval: course names and rooms match loosely, but not too loosely"
 
 test("timetable eval: the harness runs end to end against a stand-in AI and scores 100%", () => {
   const out = execFileSync(process.execPath, ["evals/timetable/run.mjs", "--mock", "--min-f1", "1"], { cwd: root, encoding: "utf8", env: { ...process.env, ANTHROPIC_API_KEY: "" } });
-  assert.match(out, /8 cases, 8 perfect · slot F1 100\.0%/);
+  assert.match(out, /16 cases, 16 perfect · slot F1 100\.0%/);
+});
+
+test("timetable eval: names and rooms in other scripts are compared, not dropped", () => {
+  assert.ok(sameName("Մաթեմատիկական անալիզ", "Մաթեմատիկական անալիզ (դասախոսություն)"));
+  assert.ok(!sameName("Մաթեմատիկական անալիզ", "Անգլերեն"));
+  assert.ok(sameRoom("304", "304 լսարան"));
 });

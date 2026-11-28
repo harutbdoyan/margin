@@ -125,9 +125,9 @@ async function main() {
       } catch (e) { error = e.message; }
       const cleaned = done && done.json != null ? personal.clean("schedule", done.json) : { courses: {}, slots: [] };
       const score = scoreCase(c.expected, cleaned);
-      results.push({ id: c.id, about: c.about, model: done?.model || "", ms: Date.now() - t0, cost: done?.cost || 0, error, score });
+      results.push({ id: c.id, about: c.about, hard: !!c.hard, model: done?.model || "", ms: Date.now() - t0, cost: done?.cost || 0, error, score });
       const pct = x => x == null ? "  -  " : String(Math.round(x * 100)).padStart(3) + "%";
-      console.log(`${c.id.padEnd(16)} F1 ${pct(score.f1)}  rooms ${pct(score.room)}  types ${pct(score.what)}  ${score.counts.found}/${score.counts.expected} slots` +
+      console.log(`${(c.id + (c.hard ? " *" : "")).padEnd(18)} F1 ${pct(score.f1)}  rooms ${pct(score.room)}  types ${pct(score.what)}  ${score.counts.found}/${score.counts.expected} slots` +
         (score.counts.got > score.counts.found ? `, ${score.counts.got - score.counts.found} extra` : "") + (error ? `  ERROR: ${error}` : ""));
       for (const line of [...score.missed.map(m => "missed  " + m), ...score.extra.map(m => "extra   " + m), ...score.wrongRoom.map(m => "room    " + m),
         ...score.wrongType.map(m => "type    " + m), ...score.invented.map(m => "invented course " + m), ...(score.notWeekly === false ? ["not marked as every-other-week"] : [])]) console.log("    " + line);
@@ -138,6 +138,9 @@ async function main() {
     console.log(`\n${total.cases} cases, ${total.perfect} perfect · slot F1 ${pct(total.f1)} (precision ${pct(total.precision)}, recall ${pct(total.recall)})` +
       ` · rooms ${pct(total.room)} · types ${pct(total.what)} · invented courses ${total.invented} · errors ${total.errors}` +
       ` · $${total.costUSD.toFixed(3)} · ${total.seconds.toFixed(0)} s` + (MOCK ? " · mock" : ` · ${results.find(r => r.model)?.model || ""}`));
+
+    if (total.hard) for (const [name, t] of [["standard", total.standard], ["hard", total.hard]])
+      console.log(`  ${name.padEnd(8)} ${t.cases} cases, ${t.perfect} perfect · slot F1 ${pct(t.f1)} · rooms ${pct(t.room)} · types ${pct(t.what)}`);
 
     const report = { at: new Date().toISOString(), mock: MOCK, model: results.find(r => r.model)?.model || MODEL || "default", effort: EFFORT || "default", total, results };
     const out = OUT || (MOCK ? "" : path.join(here, "results", `${report.at.slice(0, 10)}-${report.model}${EFFORT ? "-" + EFFORT : ""}.json`));

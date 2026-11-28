@@ -33,7 +33,7 @@ These now run on every push to `main` and every pull request (`.github/workflows
 ## Risks and recommendations
 1. **Two UI stacks.** The React shell (`src/`) and the patched legacy workspace (`legacy/library-studies.html`) duplicate styles and navigation. Pick one direction and move screens over one at a time.
 2. **Patch fragility.** Every `patch()` must match exactly once. As more changes go straight into the legacy file, fold old patches into it and delete them so the build script shrinks rather than grows.
-3. **AI quality is now measured for one feature.** `npm run eval:timetable` scores the timetable import on eight cases with known answers (slot F1, rooms, session types, invented courses). The other AI features (explanations, quizzes) have no evaluation yet; they are open-ended and would need rubric or model-graded scoring.
+3. **AI quality is now measured for one feature.** `npm run eval:timetable` scores the timetable import on sixteen cases with known answers, eight of them deliberately hard (slot F1, rooms, session types, invented courses). Sonnet 5.5 scored 100%, Opus 5.5 98.5% and Haiku 5.5 96.9%; every miss was the German c.t./s.t. time convention. The other AI features (explanations, quizzes) have no evaluation yet; they are open-ended and would need rubric or model-graded scoring.
 4. **No client tests.** A small Playwright smoke test (sign up, open a course, add a mark) would catch regressions the server suite can't see.
 5. **Backups.** Add an `npm run backup` that copies `library.db` (via `VACUUM INTO`) and `assets/` with a timestamp.
 6. **Stale notes.** `CLAUDE.md` is gitignored and still describes the client as framework-free; it no longer mentions `src/`, Vite or React.
