@@ -193,7 +193,17 @@ ANTHROPIC_API_KEY=sk-ant-... npm run eval:timetable -- --model claude-haiku-5-5 
 npm run eval:timetable -- --mock                                                    # no key: checks the harness
 ```
 
-A run costs a few cents and saves a report in `evals/timetable/results/`, so you can compare models and prompt changes. `--min-f1 0.9` makes it fail below a score, for use in CI.
+Results on 28 November 2026:
+
+| Model (effort) | Slot F1 | Rooms | Types | Invented courses | Cost per run | Time |
+|---|---|---|---|---|---|---|
+| Claude Opus 5.5 (high, the default) | 100% | 100% | 100% | 0 | $0.134 | 52 s |
+| Claude Sonnet 5.5 (medium) | 100% | 100% | 100% | 0 | $0.040 | 22 s |
+| Claude Haiku 5.5 (low) | 100% | 100% | 100% | 0 | $0.003 | 26 s |
+
+All three models read every case correctly, so these eight cases don't yet separate them. The next step is harder cases from real files (phone photos, multi-page PDFs whose text comes out in the wrong order, timetables with exceptions) before moving this task to a cheaper model.
+
+A run saves a report in `evals/timetable/results/`, so you can compare models and prompt changes. `--min-f1 0.9` makes it fail below a score, for use in CI.
 
 The main interface is React and TypeScript, built with Vite into `dist/`. The server only serves it, and its scripts, to someone who is signed in; it reads your data through the same API as the study workspace and updates when the workspace saves something.
 

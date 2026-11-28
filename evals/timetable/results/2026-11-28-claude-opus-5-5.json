@@ -1,0 +1,237 @@
+{
+  "at": "2026-11-28T20:05:03.858Z",
+  "mock": false,
+  "model": "claude-opus-5-5",
+  "effort": "default",
+  "total": {
+    "cases": 8,
+    "perfect": 8,
+    "precision": 1,
+    "recall": 1,
+    "f1": 1,
+    "room": 1,
+    "what": 1,
+    "invented": 0,
+    "errors": 0,
+    "costUSD": 0.134116,
+    "seconds": 51.562
+  },
+  "results": [
+    {
+      "id": "en-table",
+      "about": "A plain weekly table copied from a university portal",
+      "model": "claude-opus-5-5",
+      "ms": 6491,
+      "cost": 0.01892,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 7,
+          "got": 7,
+          "found": 7
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "de-list",
+      "about": "German list with weekday abbreviations, c.t. times and German session types",
+      "model": "claude-opus-5-5",
+      "ms": 6752,
+      "cost": 0.020288,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 5,
+          "got": 5,
+          "found": 5
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "us-ampm",
+      "about": "US style: MWF / TTh day codes and 12-hour times that must be expanded into one slot per day",
+      "model": "claude-opus-5-5",
+      "ms": 5878,
+      "cost": 0.017924,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 6,
+          "got": 6,
+          "found": 6
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "biweekly",
+      "about": "A lab that runs every second week on given dates, next to weekly sessions",
+      "model": "claude-opus-5-5",
+      "ms": 8554,
+      "cost": 0.021616,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": true,
+        "counts": {
+          "expected": 4,
+          "got": 4,
+          "found": 4
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "noisy-email",
+      "about": "An email with the timetable in the middle of unrelated text; the office hours and the exam are not weekly classes",
+      "model": "claude-opus-5-5",
+      "ms": 8518,
+      "cost": 0.012556,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 3,
+          "got": 3,
+          "found": 3
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "not-a-timetable",
+      "about": "A course description with no class times: the right answer is an empty timetable",
+      "model": "claude-opus-5-5",
+      "ms": 1346,
+      "cost": 0.003016,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": null,
+        "what": null,
+        "notWeekly": null,
+        "counts": {
+          "expected": 0,
+          "got": 0,
+          "found": 0
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "image-grid",
+      "about": "A screenshot of a weekly grid (image only, no text)",
+      "model": "claude-opus-5-5",
+      "ms": 6154,
+      "cost": 0.018472,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 5,
+          "got": 5,
+          "found": 5
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    },
+    {
+      "id": "image-de",
+      "about": "A German timetable as an image, with a 'Kurs' evening course",
+      "model": "claude-opus-5-5",
+      "ms": 7869,
+      "cost": 0.021324,
+      "error": null,
+      "score": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "room": 1,
+        "what": 1,
+        "notWeekly": null,
+        "counts": {
+          "expected": 4,
+          "got": 4,
+          "found": 4
+        },
+        "invented": [],
+        "missedCourses": [],
+        "missed": [],
+        "extra": [],
+        "wrongRoom": [],
+        "wrongType": []
+      }
+    }
+  ]
+}

@@ -96,6 +96,10 @@ async function main() {
     if (MODEL || EFFORT) {
       const r = await fetch(base + "/api/models", { method: "PUT", headers: H, body: JSON.stringify({ tasks: { scheduleImport: { provider: "anthropic", ...(MODEL ? { model: MODEL } : { model: "claude-opus-5-5" }), ...(EFFORT ? { effort: EFFORT } : {}) } } }) });
       if (!r.ok) throw new Error("Couldn't set the model: " + await r.text());
+      // the server quietly ignores a model or effort it doesn't accept: check it took, rather than evaluate the wrong model
+      const cur = (await (await fetch(base + "/api/models", { headers: H })).json()).tasks.find(t => t.task === "scheduleImport").current;
+      if ((MODEL && cur.model !== MODEL) || (EFFORT && cur.effort !== EFFORT))
+        throw new Error(`The app didn't accept --model ${JSON.stringify(MODEL)}${EFFORT ? ` --effort ${JSON.stringify(EFFORT)}` : ""} (it would use ${cur.model}, ${cur.effort}). Use a Claude model id from server/models.js, e.g. claude-haiku-5-5, and an effort from: low, medium, high, xhigh, max.`);
     }
 
     const results = [];
