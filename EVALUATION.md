@@ -54,6 +54,7 @@ Tests, type check and build run on every push to `main` and every pull request (
 - **Contrast:** field borders 3.4:1, focus ring 5.6:1, secondary text at least 4.7:1.
 - **Touch and keyboard:** 40px controls on touch screens, a visible search button, a focus ring on the chat box.
 - **Appearance:** Light, Dark or System (the default, which follows the computer). The workspace and sign-in page follow the same choice.
-- **Reader:** an open document takes the whole window; the sidebar and top bar come back when you return to the library.
+- **Reader:** an open document takes the whole window; the sidebar comes back when you return to the library.
+- **Redesign ("Paper and moss"):** designed in Figma first (design system, screens in light and dark, mobile, handoff notes), then built: no top bar, search and the account menu in the sidebar, a Today page, one colour per course, and the study workspace on the same colour tokens. Every text colour pair measured against WCAG AA in both themes.
 
 Still open: the old high-contrast skin isn't available in the new look.

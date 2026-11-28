@@ -184,7 +184,7 @@ patchJs("links from the main interface",
         const action = route.get("action") || "";
         const reading = books.find(b => b.id === route.get("document") && isCourseItem(b));
         const course = books.find(b => b.id === (route.get("course") || (reading && reading.courseId)) && isCourse(b));
-        if (action === "account") { if (window.lsAccount && lsAccount.openDialog) lsAccount.openDialog(); }
+        if (action === "account") { if (window.lsAccount && lsAccount.openDialog) lsAccount.openDialog(route.get("tab") === "apps" ? "apps" : undefined); }
         else if (action === "schedule" || action === "program") { showView("lib"); showLibSection(action); return; }
         else if (reading) { try { await openBook(reading.id); return; } catch (e) {} }
         showView("lib");

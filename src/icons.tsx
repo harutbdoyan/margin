@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-export type IconName = 'grid' | 'book' | 'calendar' | 'note' | 'cards' | 'folder' | 'search' | 'bell' | 'chevron' | 'arrow' | 'plus' | 'clock' | 'check' | 'sun' | 'moon' | 'monitor' | 'close' | 'play' | 'pause' | 'spark' | 'help' | 'settings' | 'logout' | 'target' | 'trend' | 'menu' | 'external' | 'leaf'
+export type IconName = 'grid' | 'book' | 'calendar' | 'note' | 'cards' | 'folder' | 'search' | 'bell' | 'chevron' | 'arrow' | 'plus' | 'clock' | 'check' | 'sun' | 'moon' | 'monitor' | 'close' | 'play' | 'pause' | 'spark' | 'help' | 'settings' | 'logout' | 'target' | 'trend' | 'menu' | 'external' | 'leaf' | 'today' | 'plug' | 'selector' | 'pin'
 
 export function Icon({ name, size = 20, ...props }: { name: IconName; size?: number; className?: string }) {
   const paths: Record<IconName, ReactNode> = {
@@ -32,17 +32,10 @@ export function Icon({ name, size = 20, ...props }: { name: IconName; size?: num
     monitor: <><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8m-4-4v4" /></>,
     moon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />,
     leaf: <><path d="M20 3C9 2 3 7 5 14s15 8 15-11ZM5 21 16 9" /></>,
+    today: <path d="M4 6h16M4 12h16M4 18h10" />,
+    plug: <path d="M9 3v5m6-5v5M7 8h10v3a5 5 0 0 1-10 0Zm5 8v5" />,
+    selector: <path d="m8 9 4-4 4 4m-8 6 4 4 4-4" />,
+    pin: <><path d="M12 21s6-5.5 6-11a6 6 0 0 0-12 0c0 5.5 6 11 6 11Z" /><circle cx="12" cy="10" r="2" /></>,
   }
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>{paths[name]}</svg>
-}
-
-export function CourseArt({ tone = 'blue', label = '' }: { tone?: string; label?: string }) {
-  return <div className={`course-art ${tone}`} aria-hidden="true">
-    <span className="art-grid" />
-    {tone === 'blue' ? <div className="orbit-art"><i /><i /><i /><span /></div>
-      : tone === 'peach' ? <div className="shape-art"><i /><i /><i /></div>
-      : tone === 'sage' ? <div className="arch-art"><i /><i /><i /><i /></div>
-      : <div className="research-art"><i /><i /><i /></div>}
-    {label && <span className="art-index">{label}</span>}
-  </div>
 }

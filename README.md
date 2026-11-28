@@ -4,17 +4,17 @@ A self-hosted study workspace for university students. Keep your courses, lectur
 
 It runs on your own computer with your own login. Your files stay in a local folder, and AI features use your own API key from the provider you choose.
 
-![Overview: where you left off, your courses, marks and notes, and this week's classes](docs/screenshots/overview.png)
+![Today: your next class, where you left off, flashcards due, this week and your recent marks](docs/screenshots/overview.png)
 
 ## Screenshots
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/courses.png" alt="My courses"><br><sub><b>My courses</b>: every course with its reading progress</sub></td>
+    <td width="50%"><img src="docs/screenshots/courses.png" alt="Courses"><br><sub><b>Courses</b>: every course in its own colour, with its reading progress</sub></td>
     <td width="50%"><img src="docs/screenshots/schedule.png" alt="Schedule"><br><sub><b>Schedule</b>: your real timetable, including room changes</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/notes.png" alt="My notes"><br><sub><b>My notes</b>: the notes on your Learn, Unclear and Exam marks</sub></td>
+    <td><img src="docs/screenshots/notes.png" alt="Notes"><br><sub><b>Notes</b>: the notes on your Learn, Unclear and Exam marks</sub></td>
     <td><img src="docs/screenshots/flashcards.png" alt="Flashcards"><br><sub><b>Flashcards</b>: Learn marks become spaced-repetition cards</sub></td>
   </tr>
   <tr>
@@ -25,21 +25,22 @@ It runs on your own computer with your own login. Your files stay in a local fol
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/overview-dark.png" alt="Overview in the dark theme"></td>
+    <td width="50%"><img src="docs/screenshots/overview-dark.png" alt="Today in the dark theme"></td>
     <td width="50%"><img src="docs/screenshots/course-dark.png" alt="Study workspace in the dark theme"></td>
   </tr>
 </table>
 <p align="center"><sub><b>Dark theme</b>: follows your system, or switch it with the sun/moon button</sub></p>
 
-<p align="center"><img src="docs/screenshots/mobile.png" alt="Overview on a phone" width="300"><br><sub>Works on phones too</sub></p>
+<p align="center"><img src="docs/screenshots/mobile.png" alt="Today on a phone" width="300"><br><sub>Works on phones too</sub></p>
 
 <sub>Screenshots use demo data.</sub>
 
 ## Features
 
 **The main interface**
-- **Overview:** where you left off, your courses, your marks and notes, this week's classes and your flashcards
-- **My courses**, **Schedule** (your real timetable), **My notes** (the notes on your marks) and **Flashcards** (your Learn marks)
+- **Today:** your next class (with room changes), where you left off reading, flashcards due, this week's classes and your recent marks
+- **Courses** (each in its own colour), **Schedule** (your real timetable, with announced changes), **Notes** (the notes on your marks) and **Flashcards** (your Learn marks)
+- Your account sits at the bottom left: Account and AI, AI apps (MCP), Appearance (light, dark or system), Help and Sign out
 - Search across your courses and files (⌘K / Ctrl K), and a focus timer
 - Light and dark theme: follows your system until you pick one
 - **Study workspace:** the full reader and study tools below, opened right inside the main interface
@@ -268,7 +269,7 @@ The main interface is React and TypeScript, built with Vite into `dist/`. The se
 
 | Part | Where |
 |---|---|
-| Main interface: Overview, My courses, Schedule, My notes, Flashcards, search | `src/App.tsx`, `src/data.ts`, `src/index.css` |
+| Main interface: Today, Courses, Schedule, Notes, Flashcards, search, account menu | `src/App.tsx`, `src/data.ts`, `src/index.css` |
 | Study workspace colours and fonts in the new design | `public/redesign.css` |
 | Server: routes, login, database, uploads | `server/index.js`, `server/auth.js`, `server/db.js` |
 | AI proxy, providers and models per feature | `server/claude.js`, `server/providers.js`, `server/models.js` |

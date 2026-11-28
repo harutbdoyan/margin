@@ -1,37 +1,41 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CourseArt, Icon } from './icons'
+import { Icon } from './icons'
 import type { IconName } from './icons'
 import { savedChoice, setThemeChoice } from './theme'
 import type { ThemeChoice } from './theme'
 import {
-  STATUS_LABEL, changesOf, cleanSchedule, courseOrigin, courseProgress, hhmm, isCourse, isCourseItem, isDue, isLearn, isLearnMark,
-  isMerged, loadCollection, loadMe, markKind, markTone, occurrencesOn, plain, signOut, takesPlace, watchChanges, weekOf,
+  STATUS_LABEL, changesOf, cleanSchedule, courseOrigin, courseProgress, hhmm, isCourse, isCourseItem, isDue, isLearn,
+  isMerged, loadCollection, loadMe, markKind, occurrencesOn, plain, signOut, takesPlace, watchChanges, weekOf,
 } from './data'
 import type { Change, Mark, Me, Occurrence, Schedule, StudyRecord } from './data'
 
 const THEME_CHOICES: [ThemeChoice, string][] = [['light', 'Light'], ['dark', 'Dark'], ['system', 'System']]
 const THEME_ICON: Record<ThemeChoice, IconName> = { light: 'sun', dark: 'moon', system: 'monitor' }
 
-type Page = 'Overview' | 'My courses' | 'Schedule' | 'My notes' | 'Flashcards' | 'Study workspace'
-type Workspace = { course?: string; document?: string; action?: 'add' | 'schedule' | 'program' | 'account' }
+type Page = 'Today' | 'Courses' | 'Schedule' | 'Notes' | 'Flashcards' | 'Study workspace'
+type Workspace = { course?: string; document?: string; action?: 'add' | 'schedule' | 'program' | 'account'; tab?: 'apps' }
 
 const NAV: { page: Page; icon: IconName }[] = [
-  { page: 'Overview', icon: 'grid' }, { page: 'My courses', icon: 'book' },
-  { page: 'Schedule', icon: 'calendar' }, { page: 'My notes', icon: 'note' }, { page: 'Flashcards', icon: 'cards' },
+  { page: 'Today', icon: 'today' }, { page: 'Courses', icon: 'grid' },
+  { page: 'Schedule', icon: 'calendar' }, { page: 'Notes', icon: 'note' }, { page: 'Flashcards', icon: 'cards' },
 ]
-const TONES = ['blue', 'peach', 'sage', 'lavender']
+const TABS: { page: Page; icon: IconName; label: string }[] = [
+  { page: 'Today', icon: 'today', label: 'Today' }, { page: 'Courses', icon: 'grid', label: 'Courses' },
+  { page: 'Schedule', icon: 'calendar', label: 'Schedule' }, { page: 'Flashcards', icon: 'cards', label: 'Cards' },
+]
+// one colour per course, the same everywhere (deep enough for white text: 5:1 or more)
+const COURSE_COLORS = ['#3B6FB6', '#1A7A71', '#B8487A', '#94660E', '#6E55B8', '#4A6650', '#B4502E', '#2F7FA0']
 const COLLECTIONS = ['library', 'marks', 'personal', 'schedule']
-const DAY_SHORT = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
+const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const DAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const HEADINGS: Record<Exclude<Page, 'Study workspace'>, [string, string, string]> = {
-  'Overview': ['A LITTLE PROGRESS, EVERY DAY', 'Your space to grow.', 'Pick up where you left off.'],
-  'My courses': ['MAKE SPACE FOR WHAT MATTERS', 'Follow your curiosity.', 'Everything you’re learning, in one place.'],
-  'Schedule': ['YOUR WEEK', 'A little structure. More possibility.', 'Your classes this week, from your timetable.'],
-  'My notes': ['IDEAS WORTH KEEPING', 'Your notes.', 'The notes you wrote on your marks.'],
-  'Flashcards': ['SMALL CARDS. LASTING KNOWLEDGE.', 'Your flashcards.', 'Every Learn mark becomes a card.'],
-}
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
 const initials = (email: string) => (email.split('@')[0].split(/[._-]+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('') || '?').toUpperCase()
+// "harut.bdo116@…" → "Harut"; nothing name-like → ""
+const firstName = (email: string) => { const p = email.split('@')[0].split(/[._\-+\d]+/).find(s => /^[a-z]{2,}$/i.test(s)); return p ? p[0].toUpperCase() + p.slice(1).toLowerCase() : '' }
+const greeting = (h: number) => h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
+const kindClass = (m: Mark) => m.color === 'blue' ? 'unclear' : m.color === 'pink' ? 'exam' : 'learn'
+const pagesRead = (r: StudyRecord) => Math.max(0, ...Object.values(r.progress || {}).filter(n => typeof n === 'number'))
+const shortName = (s: string) => s.replace(/^Introduction to /i, '').replace(/^Einführung in (die |das |den )?/i, '')
 
 function App() {
   const [me, setMe] = useState<Me | null>(null)
@@ -42,7 +46,7 @@ function App() {
   const [loadError, setLoadError] = useState('')
   const [loaded, setLoaded] = useState(false)
 
-  const [page, setPage] = useState<Page>('Overview')
+  const [page, setPage] = useState<Page>('Today')
   const [workspace, setWorkspace] = useState<Workspace>({})
   const [workspaceKey, setWorkspaceKey] = useState(0)
   const [mobileNav, setMobileNav] = useState(false)
@@ -73,7 +77,6 @@ function App() {
   const [selectedNote, setSelectedNote] = useState<Mark | null>(null)
   const [filter, setFilter] = useState('All courses')
   const [today, setToday] = useState(() => new Date())
-  const [selectedDay, setSelectedDay] = useState(() => new Date())
   const [cards, setCards] = useState<Mark[]>([])
   const [cardIndex, setCardIndex] = useState(0)
   const [flipped, setFlipped] = useState(false)
@@ -114,7 +117,6 @@ function App() {
   const notes = useMemo(() => marks.filter(m => m.note && m.note.trim()).sort((a, b) => (b.updated || b.added || 0) - (a.updated || a.added || 0)), [marks])
   const learnCards = useMemo(() => marks.filter(isLearn), [marks])
   const dueCards = useMemo(() => learnCards.filter(isDue), [learnCards])
-  const markCounts = useMemo(() => ({ Unclear: marks.filter(m => m.color === 'blue').length, Learn: marks.filter(isLearnMark).length, Exam: marks.filter(m => m.color === 'pink').length }), [marks])
   const week = useMemo(() => weekOf(today), [today])
   const hasTimetable = schedule.slots.length > 0
   const nowHour = today.getHours() + today.getMinutes() / 60
@@ -194,202 +196,228 @@ function App() {
   const university = me?.university || 'University'
 
   if (loadError) return <div className="load-state"><strong>Something went wrong.</strong><p>{loadError}</p><button className="primary-button" onClick={() => location.reload()}>Reload</button></div>
-  if (!loaded) return <div className="load-state" aria-busy="true"><span className="brand-symbol"><i /><i /><i /><i /></span><p>Loading your workspace…</p></div>
+  if (!loaded) return <div className="load-state" aria-busy="true"><span className="logo">S</span><p>Loading your workspace…</p></div>
 
-  const selectedSlots = occurrencesOn(schedule, changes, selectedDay)
-  const cardProps = { itemsOf, university, onOpen: (id: string) => openWorkspace({ course: id }) }
-  const heading = page === 'Study workspace' ? null : HEADINGS[page]
+  const colorOf = (courseId?: string) => {
+    const c = courses.find(x => x.id === courseId)
+    if (!c) return COURSE_COLORS[5]
+    const fromTimetable = Object.values(schedule.courses).find(s => s.name.toLowerCase() === c.title.toLowerCase())
+    if (fromTimetable) return fromTimetable.color
+    const order = [...courses].sort((a, b) => (a.added || 0) - (b.added || 0)).findIndex(x => x.id === c.id)
+    return COURSE_COLORS[order % COURSE_COLORS.length]
+  }
+  // where a mark is from: its course (short), else the file's title
+  const markSource = (m: Mark) => { const item = library.find(r => r.id === m.bookId); return shortName((item?.courseId && courseName(item.courseId)) || m.bookTitle || item?.title || '') }
+  const name = firstName(me?.email || '')
+  const todayLeft = occurrencesOn(schedule, changes, today).filter(o => takesPlace(o) && o.slot.e > nowHour)
+  const next = upcoming[0]
+  const recentMarks = [...marks].sort((a, b) => (b.updated || b.added || 0) - (a.updated || a.added || 0)).slice(0, 4)
+  const weekdays = week.filter(d => d.getDay() >= 1 && d.getDay() <= 5)
+  const subline = [
+    !hasTimetable ? '' : todayLeft.length ? `${todayLeft.length === 1 ? 'One class' : todayLeft.length + ' classes'} left today` : 'No more classes today',
+    dueCards.length ? `${dueCards.length} ${dueCards.length === 1 ? 'flashcard' : 'flashcards'} waiting` : '',
+  ].filter(Boolean).join(' and ')
+  const STATUS_CHIP: Record<string, string> = { cancelled: 'exam', moved: 'exam', room: 'warn', changed: 'warn', extra: 'acc', exam: 'exam', movedin: 'acc' }
+
+  const accountMenu = profile && <div className={`account-menu ${profile === 'top' ? 'from-top' : ''}`} role="menu" aria-label="Your account">
+    <div className="account-menu-head"><span className="avatar">{initials(me?.email || '')}</span><span><strong title={me?.email}>{me?.email}</strong><small>Personal account</small></span></div>
+    <div className="menu-divider" />
+    <button role="menuitem" onClick={() => openWorkspace({ action: 'account' })}><Icon name="settings" size={17} />Account and AI</button>
+    <button role="menuitem" onClick={() => openWorkspace({ action: 'account', tab: 'apps' })}><Icon name="plug" size={17} />AI apps<span className="menu-hint">MCP</span></button>
+    <div className="menu-row" role="group" aria-label="Appearance"><Icon name="moon" size={17} /><span>Appearance</span>
+      <span className="segmented">{THEME_CHOICES.map(([c, label]) => <button key={c} role="menuitemradio" aria-checked={themeChoice === c} title={label} aria-label={label} onClick={() => pickTheme(c)}><Icon name={THEME_ICON[c]} size={15} /></button>)}</span></div>
+    <button role="menuitem" onClick={() => { setProfile(null); setModal('help') }}><Icon name="help" size={17} />Help</button>
+    <div className="menu-divider" />
+    <button role="menuitem" className="danger" onClick={() => signOut(me)}><Icon name="logout" size={17} />Sign out</button>
+  </div>
+
+  const bell = <div className="popover-wrap">
+    <button className="btn icon" aria-label="Coming up" aria-expanded={upcomingOpen} onClick={() => { setProfile(null); setUpcomingOpen(v => !v) }}><Icon name="bell" size={18} />{upcoming.some(u => sameDay(u.date, today)) && <i className="badge-dot" />}</button>
+    {upcomingOpen && <div className="upcoming-popover">
+      <div className="popover-title">Coming up{dueCards.length > 0 && <span className="chip acc">{dueCards.length} cards due</span>}</div>
+      {upcoming.map(({ slot, date, status }, i) => <p key={i}><span className="dot" style={{ background: schedule.courses[slot.c]?.color }} /><span><strong>{schedule.courses[slot.c]?.name}</strong><small>{sameDay(date, today) ? 'Today' : DAY_LONG[date.getDay()]} · {hhmm(slot.s)}–{hhmm(slot.e)}{slot.room ? ` · ${slot.room}` : ''}{status && status !== 'changed' ? ` · ${STATUS_LABEL[status]}` : ''}</small></span></p>)}
+      {!upcoming.length && <p><span className="dot" /><span><strong>{hasTimetable ? 'No classes in the next days' : 'No timetable yet'}</strong><small>{hasTimetable ? 'Enjoy the breathing room.' : 'Add your timetable and your next classes show up here.'}</small></span></p>}
+    </div>}
+  </div>
 
   return <div className={`app-shell${page === 'Study workspace' && reading ? ' is-reading' : ''}`}>
     {mobileNav && <button className="nav-backdrop" aria-label="Close navigation" onClick={() => setMobileNav(false)} />}
-    <aside className={`sidebar ${mobileNav ? 'mobile-open' : ''}`}>
-      <a href="/" className="wordmark" onClick={event => { event.preventDefault(); navigate('Overview') }}><span className="brand-symbol"><i /><i /><i /><i /></span>studies<span className="wordmark-dot">.</span></a>
-      <button className="workspace-switch" onClick={() => navigate('My courses')}><span className="workspace-avatar">{university[0]}</span><span><strong>{university}</strong><small>{courses.length} {courses.length === 1 ? 'course' : 'courses'}</small></span><Icon name="chevron" size={15} /></button>
-      <div className="nav-label">WORKSPACE</div>
+    <aside className={`sidebar ${mobileNav ? 'mobile-open' : ''}`} aria-label="Sidebar">
+      <a href="/" className="brand" onClick={event => { event.preventDefault(); navigate('Today') }}><span className="logo">S</span>Study Manager</a>
+      <button className="search-button" onClick={() => { setMobileNav(false); setSearchOpen(true) }}><Icon name="search" size={16} /><span>Search</span><kbd>⌘K</kbd></button>
       <nav aria-label="Main navigation">{NAV.map(item => <button key={item.page} className={`nav-item ${page === item.page ? 'active' : ''}`} aria-current={page === item.page ? 'page' : undefined} onClick={() => navigate(item.page)}>
-        <Icon name={item.icon} /><span>{item.page}</span>
-        {item.page === 'My courses' && courses.length > 0 && <span className="nav-count">{courses.length}</span>}
+        <Icon name={item.icon} size={18} /><span>{item.page}</span>
+        {item.page === 'Courses' && courses.length > 0 && <span className="nav-count">{courses.length}</span>}
         {item.page === 'Flashcards' && dueCards.length > 0 && <span className="nav-count">{dueCards.length}</span>}
-      </button>)}</nav>
-      <div className="nav-divider" />
-      <div className="nav-label">YOUR LIBRARY</div>
-      <button className={`nav-item ${page === 'Study workspace' ? 'active' : ''}`} onClick={() => openWorkspace()}><Icon name="folder" /><span>Study workspace</span></button>
-      <button className="nav-item add-course-nav" onClick={() => openWorkspace({ action: 'add' })}><Icon name="plus" /><span>Add a course</span></button>
+      </button>)}
+        <button className={`nav-item ${page === 'Study workspace' ? 'active' : ''}`} aria-current={page === 'Study workspace' ? 'page' : undefined} onClick={() => openWorkspace()}><Icon name="folder" size={18} /><span>Study workspace</span></button>
+      </nav>
+      <div className="nav-section"><span>Courses</span><button className="icon-mini" aria-label="Add a course" title="Add a course" onClick={() => openWorkspace({ action: 'add' })}><Icon name="plus" size={15} /></button></div>
+      <div className="course-list">{courses.slice(0, 8).map(c => <button key={c.id} className="course-link" onClick={() => openWorkspace({ course: c.id })}><span className="dot" style={{ background: colorOf(c.id) }} /><span>{c.title}</span></button>)}
+        {!courses.length && <button className="course-link muted" onClick={() => openWorkspace({ action: 'add' })}>Add your first course</button>}</div>
       <div className="sidebar-bottom">
-        <div className="focus-prompt"><span className="focus-symbol"><Icon name="leaf" size={23} /></span><strong>Find your flow.</strong><p>A little focus goes a long way.</p><button onClick={() => setModal('focus')}>{running ? 'Back to your session' : 'Start a focus session'}<Icon name="arrow" size={15} /></button></div>
-        <button className="nav-item help-button" onClick={() => setModal('help')}><Icon name="help" /><span>A little help?</span></button>
-        <button className="profile-button" onClick={() => setProfile(v => v === 'side' ? null : 'side')} aria-expanded={profile === 'side'} aria-haspopup="menu"><span className="user-avatar">{initials(me?.email || '')}</span><span><strong title={me?.email}>{me?.email}</strong><small>Account and AI</small></span><Icon name="chevron" size={15} /></button>
+        <button className={`account-button ${profile === 'side' ? 'open' : ''}`} onClick={() => { setUpcomingOpen(false); setProfile(v => v === 'side' ? null : 'side') }} aria-expanded={profile === 'side'} aria-haspopup="menu"><span className="avatar">{initials(me?.email || '')}</span><span className="account-text"><strong title={me?.email}>{me?.email}</strong><small>Personal account</small></span><Icon name="selector" size={16} /></button>
       </div>
     </aside>
-    {profile && <div className={`profile-popover ${profile === 'top' ? 'from-top' : ''}`} role="menu">
-        <strong>{me?.email}</strong>
-        <p>{university}</p>
-        <button role="menuitem" onClick={() => openWorkspace({ action: 'account' })}><Icon name="settings" size={17} /> Account, AI and usage</button>
-        <button role="menuitem" onClick={() => signOut(me)}><Icon name="logout" size={17} /> Sign out</button>
-      </div>}
+    {accountMenu}
 
     <div className="main-shell">
-      <header className="topbar">
-        <div className="breadcrumb"><button className="mobile-menu icon-button" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Icon name="menu" /></button><span>Workspace</span><Icon name="chevron" size={13} /><strong>{page}</strong></div>
-        <div className="topbar-actions">
-          <button className="global-search" onClick={() => setSearchOpen(true)}><Icon name="search" size={17} /><span>Search your courses…</span><kbd>⌘ K</kbd></button>
-          <span className="topbar-divider" />
-          <div className="notification-wrap">
-            <button className="icon-button theme-button" aria-label="Appearance" title="Appearance" aria-haspopup="menu" aria-expanded={themeOpen} onClick={() => { setProfile(null); setUpcomingOpen(false); setThemeOpen(v => !v) }}><Icon name={THEME_ICON[themeChoice]} /></button>
-            {themeOpen && <div className="theme-popover" role="menu" aria-label="Appearance">
-              {THEME_CHOICES.map(([c, label]) => <button key={c} role="menuitemradio" aria-checked={themeChoice === c} className={themeChoice === c ? 'is-current' : ''} onClick={() => pickTheme(c)}><Icon name={THEME_ICON[c]} size={17} />{label}{themeChoice === c && <Icon name="check" size={16} className="theme-check" />}</button>)}
-            </div>}
-          </div>
-          <div className="notification-wrap">
-            <button className="icon-button notification-button" aria-label="Coming up" aria-expanded={upcomingOpen} onClick={() => { setProfile(null); setThemeOpen(false); setUpcomingOpen(v => !v) }}><Icon name="bell" />{upcoming.some(u => sameDay(u.date, today)) && <i />}</button>
-            {upcomingOpen && <div className="notification-popover">
-              <div className="popover-heading">Coming up {dueCards.length > 0 && <span>{dueCards.length} cards due</span>}</div>
-              {upcoming.map(({ slot, date, status }, i) => <p key={i}><span className="reminder-dot" style={{ background: schedule.courses[slot.c]?.color }} /><span><strong>{schedule.courses[slot.c]?.name}</strong><small>{sameDay(date, today) ? 'Today' : DAY_LONG[date.getDay()]} · {hhmm(slot.s)}–{hhmm(slot.e)} · {slot.what}{slot.room ? ` · ${slot.room}` : ''}{status && status !== 'changed' ? ` · ${STATUS_LABEL[status]}` : ''}</small></span></p>)}
-              {!upcoming.length && <p><span className="reminder-dot peach" /><span><strong>{hasTimetable ? 'No classes in the next days' : 'No timetable yet'}</strong><small>{hasTimetable ? 'Enjoy the breathing room.' : 'Add your timetable and your next classes show up here.'}</small></span></p>}
-              {dueCards.length > 0 ? <button onClick={() => { setUpcomingOpen(false); openReview(dueCards) }}>Review your flashcards <Icon name="arrow" size={16} /></button>
-                : <button onClick={() => navigate('Schedule')}>Open your schedule <Icon name="arrow" size={16} /></button>}
-            </div>}
-          </div>
-          <button className="top-avatar" aria-label="Your account" aria-haspopup="menu" aria-expanded={profile === 'top'} onClick={() => setProfile(v => v === 'top' ? null : 'top')}>{initials(me?.email || '')}</button>
-        </div>
+      <header className="mobile-bar">
+        <button className="btn icon" aria-label="Open navigation" onClick={() => setMobileNav(true)}><Icon name="menu" size={18} /></button>
+        <strong>{page}</strong>
+        <button className="avatar" aria-label="Your account" aria-haspopup="menu" aria-expanded={profile === 'top'} onClick={() => setProfile(v => v === 'top' ? null : 'top')}>{initials(me?.email || '')}</button>
       </header>
 
       {page === 'Study workspace' ? <div className="legacy-workspace">
-        <div className="workspace-notice"><span><span className="status-dot" />Study workspace</span><small>Your slides, marks, notes and AI tools</small><button onClick={() => navigate('Overview')}>Back to overview<Icon name="arrow" size={15} /></button></div>
         <iframe key={workspaceKey} src={workspaceSrc} title="Study workspace: course materials and reader" />
       </div> :
       <main className="page-content">
-        {heading && <div className="page-heading"><div><div className="eyebrow">{heading[0]}</div><h1>{heading[1]}</h1><p>{heading[2]}</p></div><div className="heading-meta"><span className="date-label"><Icon name="calendar" size={15} />{dateLabel}</span></div></div>}
 
-        {page === 'Overview' && <>
-          <div className="overview-layout">
-            <div className="overview-main">
-              <section className="welcome-banner"><div className="welcome-copy">
-                <span className="pill-tag"><span />{lastRead ? 'WHERE YOU LEFT OFF' : 'YOUR NEXT CHAPTER'}</span>
-                {lastRead ? <h2>{lastRead.title.length > 46 ? lastRead.title.slice(0, 44) + '…' : lastRead.title}</h2> : <h2>Big ideas start with<br />a little <em>curiosity.</em></h2>}
-                <p>{lastRead ? courseName(lastRead.courseId) || 'Pick up right where you stopped.' : courses.length ? 'Open a course to start reading.' : 'Add your first course: its slides, exercise sheets and notes.'}</p>
-                <button className="primary-button" onClick={() => lastRead ? openWorkspace({ document: lastRead.id }) : courses[0] ? openWorkspace({ course: courses[0].id }) : openWorkspace({ action: 'add' })}>{lastRead ? 'Keep reading' : courses.length ? 'Open your courses' : 'Add a course'}<Icon name="arrow" size={17} /></button>
-              </div><div className="growth-art" aria-hidden="true"><span className="art-sun" /><span className="orbit orbit-one" /><span className="orbit orbit-two" /><span className="growth-stem" /><span className="growth-leaf leaf-one" /><span className="growth-leaf leaf-two" /><span className="growth-leaf leaf-three" /><span className="art-spark one"><Icon name="spark" size={24} /></span><span className="art-spark two"><Icon name="spark" size={16} /></span></div></section>
-              <div className="stats-row">
-                <div className="stat"><span className="stat-icon sage"><Icon name="book" size={21} /></span><div><strong>{courses.length}<small>{courses.length === 1 ? 'course' : 'courses'}</small></strong><p>{items.length} {items.length === 1 ? 'file' : 'files'} in total</p></div></div>
-                <div className="stat"><span className="stat-icon peach"><Icon name="target" size={21} /></span><div><strong>{marks.length}<small>marks</small></strong><p>{markCounts.Unclear} unclear · {markCounts.Exam} for the exam</p></div></div>
-                <div className="stat"><span className="stat-icon lavender"><Icon name="note" size={21} /></span><div><strong>{notes.length}<small>{notes.length === 1 ? 'note' : 'notes'}</small></strong><p>On your marks</p></div></div>
-              </div>
-              <section className="course-section"><div className="section-heading"><h2>Your courses</h2>{courses.length > 0 && <button className="text-link" onClick={() => navigate('My courses')}>All courses<Icon name="arrow" size={16} /></button>}</div>
-                <div className="course-grid">{courses.slice(0, 3).map((course, index) => <CourseCard key={course.id} course={course} index={index} {...cardProps} />)}{!courses.length && <button className="empty-add" onClick={() => openWorkspace({ action: 'add' })}><Icon name="plus" /> Add your first course</button>}</div>
-              </section>
-              <section className="notes-section"><div className="section-heading"><h2>Recent notes</h2>{notes.length > 0 && <button className="text-link" onClick={() => navigate('My notes')}>All notes<Icon name="arrow" size={16} /></button>}</div>
-                <div className="recent-notes">{notes.slice(0, 3).map(m => <NoteRow key={m.id} m={m} courseName={courseName} onOpen={openNote} />)}{!notes.length && <p className="muted">Mark a part of a slide in the study workspace and add a note to it: it shows up here.</p>}</div>
-              </section>
-            </div>
-            <aside className="overview-rail">
-              <section className="today-card"><div className="section-heading"><h2>Your week</h2><span className="today-dot" /></div>
-                <div className="week-strip">{week.map(d => <button key={d.toDateString()} className={sameDay(selectedDay, d) ? 'selected' : ''} onClick={() => setSelectedDay(d)} aria-label={`Show ${DAY_LONG[d.getDay()]}`} aria-pressed={sameDay(selectedDay, d)}><span>{DAY_SHORT[d.getDay()]}</span><strong>{d.getDate()}</strong>{sameDay(d, today) && <i />}</button>)}</div>
-                <div className="day-caption">{sameDay(selectedDay, today) ? 'TODAY' : DAY_LONG[selectedDay.getDay()].toUpperCase()}<span>{(n => n ? `${n} ${n === 1 ? 'class' : 'classes'}` : 'No classes')(selectedSlots.filter(takesPlace).length)}</span></div>
-                <div className="agenda">{!hasTimetable ? <div className="weekend-message"><Icon name="calendar" size={29} /><p>No timetable yet.<br />Add it once and your week appears here.</p><button className="text-link" onClick={() => openWorkspace({ action: 'schedule' })}>Add your timetable<Icon name="arrow" size={14} /></button></div>
-                  : !selectedSlots.length ? <div className="weekend-message"><Icon name="leaf" size={29} /><p>Nothing scheduled.<br />Make a little time for yourself.</p></div>
-                  : selectedSlots.map(({ slot, status }, i) => <button className={`agenda-event ${takesPlace({ slot, status, note: '' }) ? '' : 'is-off'}`} key={i} style={{ ['--tone' as string]: schedule.courses[slot.c]?.color }} onClick={() => openWorkspace({ action: 'schedule' })}><span className="event-time">{hhmm(slot.s)}<span className="event-line" /></span><span className="event-content"><small>{slot.what} · {hhmm(slot.s)} – {hhmm(slot.e)}{status && status !== 'changed' ? ` · ${STATUS_LABEL[status]}` : ''}</small><strong>{schedule.courses[slot.c]?.name}</strong><span>{slot.room}</span></span></button>)}</div>
-                <button className="rail-link" onClick={() => navigate('Schedule')}>View full schedule<Icon name="arrow" size={16} /></button>
-              </section>
-              <section className="weekly-goal"><div className="goal-top"><span><Icon name="cards" size={19} />Your flashcards</span><Icon name="spark" size={18} /></div>
-                <div className="goal-body"><div className="goal-ring"><svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="33" /><circle cx="40" cy="40" r="33" strokeDasharray="207.3" strokeDashoffset={learnCards.length ? 207.3 * dueCards.length / learnCards.length : 207.3} /></svg><span>{learnCards.length - dueCards.length}<small>/ {learnCards.length}</small></span></div>
-                  <div><h3>{!learnCards.length ? 'No cards yet.' : dueCards.length ? `${dueCards.length} due today.` : 'All caught up.'}</h3><p>{!learnCards.length ? 'Mark something as Learn in the reader to make a card.' : 'Cards you know well come back less often.'}</p></div></div>
-                <div className="goal-footer"><span />{learnCards.length ? `${learnCards.length - dueCards.length} of ${learnCards.length} up to date` : 'Learn marks become flashcards'}</div>
-              </section>
-              {dueCards.length > 0 && <section className="review-prompt"><span className="review-icon"><Icon name="cards" size={25} /></span><h3>A little refresher?</h3><p>{dueCards.length} {dueCards.length === 1 ? 'card is' : 'cards are'} ready for you.</p><button onClick={() => openReview(dueCards)}>Let’s review<Icon name="arrow" size={16} /></button></section>}
-            </aside>
+        {page === 'Today' && <>
+          <div className="page-head"><div><div className="eyebrow">{dateLabel}</div><h1>{greeting(today.getHours())}{name ? `, ${name}` : ''}</h1>{subline && <p className="lead">{subline}.</p>}</div>
+            <div className="head-actions"><button className="btn" onClick={() => setModal('focus')}><Icon name="clock" size={17} />{running ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : 'Focus'}</button>{bell}<button className="btn primary" onClick={() => openWorkspace({ action: 'add' })}><Icon name="plus" size={17} />Add a course</button></div></div>
+
+          <div className="today-top">
+            <section className="card next-class">
+              <div className="card-row"><span className="label">Next class</span>{next?.status && next.status !== 'changed' && <span className={`chip ${STATUS_CHIP[next.status] || 'warn'}`}>{STATUS_LABEL[next.status]}</span>}{next?.status === 'changed' && <span className="chip warn">Changed</span>}</div>
+              {next ? <>
+                <div className="next-title"><span className="bar" style={{ background: schedule.courses[next.slot.c]?.color }} /><div><h2>{schedule.courses[next.slot.c]?.name}</h2><p>{next.slot.what}</p></div></div>
+                <div className="next-meta"><span><Icon name="clock" size={16} />{sameDay(next.date, today) ? '' : DAY_LONG[next.date.getDay()] + ', '}{hhmm(next.slot.s)} – {hhmm(next.slot.e)}</span>{next.slot.room && <span><Icon name="pin" size={16} /><b>{next.slot.room}</b></span>}</div>
+                {next.note && <p className="small muted">{next.note}</p>}
+              </> : <div className="card-empty"><p>{hasTimetable ? 'No classes in the next two weeks.' : 'Add your timetable and your next class shows up here.'}</p>{!hasTimetable && <button className="btn sm" onClick={() => openWorkspace({ action: 'schedule' })}>Add your timetable</button>}</div>}
+            </section>
+
+            <section className="card continue">
+              <span className="label">Continue reading</span>
+              {lastRead ? <>
+                <div className="continue-row"><span className="thumb" aria-hidden="true"><i style={{ background: colorOf(lastRead.courseId) }} /><i /><i /><i /></span>
+                  <div><strong>{lastRead.title}</strong><p>{courseName(lastRead.courseId)}</p>{lastRead.pages ? <p className="small muted">Page {Math.max(1, pagesRead(lastRead))} of {lastRead.pages}</p> : null}</div></div>
+                {lastRead.pages ? <div className="progress"><span style={{ width: `${Math.min(100, pagesRead(lastRead) / lastRead.pages * 100)}%`, background: colorOf(lastRead.courseId) }} /></div> : null}
+                <button className="btn sm" onClick={() => openWorkspace({ document: lastRead.id })}>{lastRead.pages && pagesRead(lastRead) ? `Open at page ${pagesRead(lastRead)}` : 'Open'}<Icon name="chevron" size={15} /></button>
+              </> : <div className="card-empty"><p>{courses.length ? 'Open a lecture and it shows up here.' : 'Add your first course: its slides, exercise sheets and notes.'}</p><button className="btn sm" onClick={() => courses[0] ? openWorkspace({ course: courses[0].id }) : openWorkspace({ action: 'add' })}>{courses.length ? 'Open your courses' : 'Add a course'}</button></div>}
+            </section>
+
+            <section className="card due">
+              <span className="label">Flashcards due</span>
+              <div className="due-number">{dueCards.length}</div>
+              <p>{learnCards.length ? dueCards.length ? `About ${Math.max(1, Math.round(dueCards.length * 0.5))} min` : 'All caught up.' : 'Learn marks become flashcards.'}</p>
+              {dueCards.length > 0 ? <button className="btn primary" onClick={() => openReview(dueCards)}>Start review</button> : <button className="btn" onClick={() => navigate('Flashcards')}>Your flashcards</button>}
+            </section>
           </div>
-          <footer className="page-footer"><span><Icon name="leaf" size={14} />Learning is a journey, not a race.</span><span>Make a little progress. Make it yours.</span></footer>
-        </>}
 
-        {page === 'My courses' && <>
-          <div className="content-toolbar"><div className="filter-tabs">{['All courses', university, 'My courses'].map(tab => <button className={filter === tab ? 'active' : ''} key={tab} onClick={() => setFilter(tab)}>{tab}{tab === 'All courses' && <span>{courses.length}</span>}</button>)}</div><button className="primary-button" onClick={() => openWorkspace({ action: 'add' })}><Icon name="plus" size={17} />Add a course</button></div>
-          <div className="courses-page-grid">{courses.filter(c => filter === 'All courses' || (filter === 'My courses' ? courseOrigin(c) === 'own' : courseOrigin(c) !== 'own')).map((course, index) => <CourseCard key={course.id} course={course} index={index} {...cardProps} />)}
-            <button className="new-course-card" onClick={() => openWorkspace({ action: 'add' })}><span><Icon name="plus" size={28} /></span><h3>What’s next for you?</h3><p>Add a course with its slides,<br />exercise sheets and notes.</p><strong>Add a course<Icon name="arrow" size={16} /></strong></button>
+          <div className="today-bottom">
+            <section className="card">
+              <div className="card-row"><h3>This week</h3><button className="btn ghost sm" onClick={() => navigate('Schedule')}>Open schedule<Icon name="chevron" size={15} /></button></div>
+              {hasTimetable ? <div className="week-columns">{weekdays.map(d => <div key={d.toDateString()}>
+                <div className={`label ${sameDay(d, today) ? 'is-today' : ''}`}>{DAY_SHORT[d.getDay()]}{sameDay(d, today) ? ' · today' : ''}</div>
+                {occurrencesOn(schedule, changes, d).map(({ slot, status }, i) => <button key={i} className={`mini-class ${takesPlace({ slot, status, note: '' }) ? '' : 'is-off'}`} style={{ ['--course' as string]: schedule.courses[slot.c]?.color }} onClick={() => navigate('Schedule')}>
+                  <small>{hhmm(slot.s)}</small><strong>{shortName(schedule.courses[slot.c]?.name || '')}</strong><small>{status && status !== 'changed' ? STATUS_LABEL[status] : slot.what}</small></button>)}
+              </div>)}</div> : <div className="card-empty"><p>No timetable yet. Upload it once, as a PDF, a screenshot or text.</p><button className="btn sm" onClick={() => openWorkspace({ action: 'schedule' })}>Add your timetable</button></div>}
+            </section>
+            <section className="card">
+              <div className="card-row"><h3>Recent marks</h3>{notes.length > 0 && <button className="btn ghost sm" onClick={() => navigate('Notes')}>All notes<Icon name="chevron" size={15} /></button>}</div>
+              {recentMarks.map(m => <button key={m.id} className="mark-row" onClick={() => m.note ? openNote(m) : openWorkspace({ document: m.bookId })}>
+                <span className="mark-meta"><span className={`chip ${kindClass(m)}`}>{markKind(m)}</span><small>{markSource(m)}{m.page ? ` · p. ${m.page}` : ''}</small></span>
+                <span className="mark-text">{plain(m.note || m.text || m.ai || '').slice(0, 110) || 'A marked area of the page'}</span></button>)}
+              {!recentMarks.length && <p className="muted small">Mark part of a slide in the reader as Learn, Unclear or Exam, and it shows up here.</p>}
+            </section>
           </div>
         </>}
 
-        {page === 'Schedule' && <ScheduleBoard schedule={schedule} changes={changes} week={week} today={today} selectedDay={selectedDay} onSelectDay={setSelectedDay} onOpen={() => openWorkspace({ action: 'schedule' })} />}
-
-        {page === 'My notes' && <>
-          <div className="content-toolbar"><span className="muted">{notes.length ? `${notes.length} ${notes.length === 1 ? 'note' : 'notes'} on your marks` : 'No notes yet'}</span><button className="primary-button" onClick={() => openWorkspace()}><Icon name="folder" size={17} />Open the study workspace</button></div>
-          <div className="notes-page-grid">{notes.map(m => <button className={`big-note ${markTone(m)}`} key={m.id} onClick={() => openNote(m)}><div><Icon name="note" size={23} /><span className="eyebrow">{markKind(m).toUpperCase()}</span></div><span className="eyebrow">{m.bookTitle || courseName(m.bookId)}</span><h2>{plain(m.note).slice(0, 80)}</h2>{m.text && <p>“{plain(m.text).slice(0, 160)}”</p>}<small>Page {m.page ?? '?'}<Icon name="arrow" size={17} /></small></button>)}</div>
-          {!notes.length && <div className="soft-callout"><Icon name="spark" /><span><strong>Your next lightbulb moment is waiting.</strong> In the study workspace, draw a box around part of a slide, then write a note on it.</span><button className="text-link" onClick={() => openWorkspace()}>Open workspace<Icon name="arrow" size={16} /></button></div>}
+        {page === 'Courses' && <>
+          <div className="page-head"><div><div className="eyebrow">{university}</div><h1>Your courses</h1><p className="lead">Slides, exercise sheets and your marks, course by course.</p></div>
+            <div className="head-actions"><button className="btn primary" onClick={() => openWorkspace({ action: 'add' })}><Icon name="plus" size={17} />Add a course</button></div></div>
+          <div className="tabs" role="tablist">{['All courses', university, 'My own'].map(tab => <button role="tab" aria-selected={filter === tab} className={filter === tab ? 'active' : ''} key={tab} onClick={() => setFilter(tab)}>{tab}</button>)}</div>
+          <div className="course-grid">{courses.filter(c => filter === 'All courses' || (filter === 'My own' ? courseOrigin(c) === 'own' : courseOrigin(c) !== 'own')).map(course => <CourseCard key={course.id} course={course} color={colorOf(course.id)} items={itemsOf(course.id)} marks={marks} onOpen={id => openWorkspace({ course: id })} />)}
+            <button className="add-card" onClick={() => openWorkspace({ action: 'add' })}><span><Icon name="plus" size={20} /></span><strong>Add a course</strong><small>Drop slides or an exercise sheet, and the AI fills in the details.</small></button>
+          </div>
         </>}
 
-        {page === 'Flashcards' && <section className="flashcards-page"><div className="flashcard-illustration"><span /><Icon name="cards" size={67} /></div>
-          <span className="pill-tag">A LITTLE PRACTICE GOES A LONG WAY</span>
-          {learnCards.length ? <>
-            <h2>{dueCards.length ? <>{dueCards.length} {dueCards.length === 1 ? 'card is' : 'cards are'}<br />ready for you.</> : <>All caught up.<br />Nicely done.</>}</h2>
-            <p>{learnCards.length} {learnCards.length === 1 ? 'card' : 'cards'} from your Learn marks.<br />Quick practice here; spaced review is in the study workspace.</p>
-            <button className="primary-button" onClick={() => openReview(dueCards.length ? dueCards : learnCards)}>{dueCards.length ? 'Practise the due cards' : 'Practise all cards'}<Icon name="arrow" size={18} /></button>
-            <span className="flashcard-duration"><Icon name="clock" size={14} />{(dueCards.length || learnCards.length)} cards · about {Math.max(1, Math.round((dueCards.length || learnCards.length) * 0.5))} min</span>
-          </> : <>
-            <h2>From “I think I know”<br />to “I’ve got this.”</h2>
-            <p>Mark something as <b>Learn</b> on a slide in the study workspace.<br />The AI explains it, and it becomes a flashcard here.</p>
-            <button className="primary-button" onClick={() => openWorkspace()}>Open the study workspace<Icon name="arrow" size={18} /></button>
-          </>}
-          <button className="text-link" onClick={() => openWorkspace()}>Spaced review in the study workspace<Icon name="external" size={14} /></button>
-        </section>}
+        {page === 'Schedule' && <ScheduleBoard schedule={schedule} changes={changes} week={week} today={today} onOpen={() => openWorkspace({ action: 'schedule' })} />}
+
+        {page === 'Notes' && <>
+          <div className="page-head"><div><div className="eyebrow">{notes.length ? `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}` : 'Notes'}</div><h1>Your notes</h1><p className="lead">The notes you wrote on your marks.</p></div>
+            <div className="head-actions"><button className="btn" onClick={() => openWorkspace()}><Icon name="folder" size={17} />Open the study workspace</button></div></div>
+          <div className="notes-grid">{notes.map(m => <button className="card note-card" key={m.id} onClick={() => openNote(m)}>
+            <span className="mark-meta"><span className={`chip ${kindClass(m)}`}>{markKind(m)}</span><small>{markSource(m)}{m.page ? ` · p. ${m.page}` : ''}</small></span>
+            <h3>{plain(m.note).slice(0, 90)}</h3>{m.text && <p>“{plain(m.text).slice(0, 150)}”</p>}</button>)}</div>
+          {!notes.length && <div className="card empty-state"><Icon name="note" size={26} /><h3>Your notes will live here</h3><p>In the reader, draw a box around part of a slide, choose a mark and write a note on it.</p><button className="btn" onClick={() => openWorkspace()}>Open the study workspace</button></div>}
+        </>}
+
+        {page === 'Flashcards' && <>
+          <div className="page-head"><div><div className="eyebrow">{learnCards.length} {learnCards.length === 1 ? 'card' : 'cards'} from your Learn marks</div><h1>Flashcards</h1><p className="lead">Every Learn mark with an explanation becomes a card.</p></div></div>
+          <section className="card flash-hero">
+            {learnCards.length ? <>
+              <div className="due-number">{dueCards.length}</div>
+              <h2>{dueCards.length ? `${dueCards.length === 1 ? 'card is' : 'cards are'} due` : 'All caught up'}</h2>
+              <p>{dueCards.length ? `About ${Math.max(1, Math.round(dueCards.length * 0.5))} minutes. Cards you know well come back less often.` : 'Nothing is due right now. You can still practise them all.'}</p>
+              <div className="head-actions"><button className="btn primary" onClick={() => openReview(dueCards.length ? dueCards : learnCards)}>{dueCards.length ? 'Start review' : 'Practise all cards'}</button><button className="btn" onClick={() => openWorkspace()}>Spaced review in the workspace</button></div>
+            </> : <>
+              <Icon name="cards" size={30} /><h2>No cards yet</h2><p>Mark something as Learn on a slide. The AI explains it, and it becomes a flashcard here.</p>
+              <div className="head-actions"><button className="btn primary" onClick={() => openWorkspace()}>Open the study workspace</button></div>
+            </>}
+          </section>
+        </>}
       </main>}
+
+      {page !== 'Study workspace' && <nav className="tab-bar" aria-label="Main navigation">{TABS.map(t => <button key={t.page} className={page === t.page ? 'active' : ''} aria-current={page === t.page ? 'page' : undefined} onClick={() => navigate(t.page)}><Icon name={t.icon} size={21} />{t.label}</button>)}</nav>}
     </div>
 
     {searchOpen && <div className="search-overlay" onClick={() => setSearchOpen(false)}><section ref={searchDialogRef} className="search-dialog" role="dialog" aria-modal="true" aria-label="Search your courses" onClick={event => event.stopPropagation()}>
-      <div className="search-input-row"><Icon name="search" size={22} /><input ref={searchRef} aria-label="Search your courses and files" placeholder="Search your courses and files" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && firstResult) openWorkspace(firstResult) }} /><button className="icon-button" aria-label="Close search" onClick={() => setSearchOpen(false)}><Icon name="close" size={19} /></button></div>
-      {searchCourses.length > 0 && <span className="search-label">COURSES</span>}
-      {searchCourses.map((course, i) => <button className="search-result" key={course.id} onClick={() => openWorkspace({ course: course.id })}><span className={`note-icon ${TONES[i % TONES.length]}`}><Icon name="book" size={19} /></span><span><strong>{course.title}</strong><small>{course.author}</small></span><Icon name="arrow" size={17} /></button>)}
-      {searchItems.length > 0 && <span className="search-label">FILES</span>}
-      {searchItems.map(item => <button className="search-result" key={item.id} onClick={() => openWorkspace({ document: item.id })}><span className="note-icon sage"><Icon name="note" size={19} /></span><span><strong>{item.title}</strong><small>{courseName(item.courseId)}</small></span><Icon name="arrow" size={17} /></button>)}
+      <div className="search-input-row"><Icon name="search" size={20} /><input ref={searchRef} aria-label="Search your courses and files" placeholder="Search your courses and files" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && firstResult) openWorkspace(firstResult) }} /><button className="btn icon" aria-label="Close search" onClick={() => setSearchOpen(false)}><Icon name="close" size={18} /></button></div>
+      {searchCourses.length > 0 && <span className="search-label">Courses</span>}
+      {searchCourses.map(course => <button className="search-result" key={course.id} onClick={() => openWorkspace({ course: course.id })}><span className="dot" style={{ background: colorOf(course.id) }} /><span><strong>{course.title}</strong><small>{course.author}</small></span><Icon name="chevron" size={16} /></button>)}
+      {searchItems.length > 0 && <span className="search-label">Files</span>}
+      {searchItems.map(item => <button className="search-result" key={item.id} onClick={() => openWorkspace({ document: item.id })}><Icon name="note" size={17} /><span><strong>{item.title}</strong><small>{courseName(item.courseId)}</small></span><Icon name="chevron" size={16} /></button>)}
       {!searchCourses.length && !searchItems.length && <p className="no-results">{courses.length ? 'Nothing found. Try another word.' : 'No courses yet. Add one in the study workspace.'}</p>}
-      <div className="search-footer">Search inside your slides from the study workspace (⌘K there).<kbd>esc to close</kbd></div>
+      <div className="search-footer">Search inside your slides from the study workspace (⌘K there).<kbd>Esc to close</kbd></div>
     </section></div>}
 
-    <dialog ref={dialogRef} aria-label={modal === 'focus' ? 'Focus timer' : modal === 'review' ? 'Flashcard practice' : modal === 'note' ? 'Note' : 'Help'} className={`app-dialog ${modal === 'review' ? 'review-dialog' : ''}`} onClose={() => setModal(null)} onClick={event => { if (event.target === event.currentTarget) setModal(null) }}><button className="dialog-close icon-button" aria-label="Close" onClick={() => setModal(null)}><Icon name="close" /></button>
-      {modal === 'focus' && <div className="focus-modal"><span className="modal-icon"><Icon name="leaf" size={28} /></span><span className="eyebrow">ONE THING AT A TIME</span><h2>{seconds === 0 ? 'A little progress. Well done.' : 'A little room to focus.'}</h2><p>{seconds === 0 ? 'Take a breath. You’ve earned a little pause.' : 'Settle in. Take a breath. The rest can wait.'}</p><div className={`focus-timer ${running ? 'running' : ''}`}>{String(Math.floor(seconds / 60)).padStart(2, '0')}<span>:</span>{String(seconds % 60).padStart(2, '0')}</div><button className="primary-button" onClick={() => { if (!seconds) setSeconds(1500); setRunning(value => !value) }}><Icon name={running ? 'pause' : 'play'} size={17} />{running ? 'Pause for a moment' : seconds === 1500 ? 'Begin your focus session' : seconds === 0 ? 'Start a fresh session' : 'Keep going'}</button><button className="text-link" onClick={() => { setRunning(false); setSeconds(1500) }}>Reset session</button><small>Your timer keeps going while you study.</small></div>}
-      {modal === 'help' && <div className="help-modal"><span className="modal-icon"><Icon name="spark" size={27} /></span><span className="eyebrow">WELCOME TO STUDIES</span><h2>A thoughtful place to learn.</h2><p>A few things to help you feel at home.</p><div className="help-steps">
+    <dialog ref={dialogRef} aria-label={modal === 'focus' ? 'Focus timer' : modal === 'review' ? 'Flashcard practice' : modal === 'note' ? 'Note' : 'Help'} className={`app-dialog ${modal === 'review' ? 'review-dialog' : ''}`} onClose={() => setModal(null)} onClick={event => { if (event.target === event.currentTarget) setModal(null) }}><button className="dialog-close btn icon" aria-label="Close" onClick={() => setModal(null)}><Icon name="close" size={18} /></button>
+      {modal === 'focus' && <div className="focus-modal"><span className="eyebrow">Focus timer</span><h2>{seconds === 0 ? 'Done. Take a short break.' : 'One thing at a time.'}</h2><p className="muted">{seconds === 0 ? 'Stretch, drink some water, then start another round.' : '25 minutes on one task. The timer keeps going while you study.'}</p><div className={`focus-timer ${running ? 'running' : ''}`}>{String(Math.floor(seconds / 60)).padStart(2, '0')}<span>:</span>{String(seconds % 60).padStart(2, '0')}</div><div className="head-actions"><button className="btn primary" onClick={() => { if (!seconds) setSeconds(1500); setRunning(value => !value) }}><Icon name={running ? 'pause' : 'play'} size={17} />{running ? 'Pause' : seconds === 1500 ? 'Start' : seconds === 0 ? 'Start again' : 'Resume'}</button><button className="btn" onClick={() => { setRunning(false); setSeconds(1500) }}>Reset</button></div></div>}
+      {modal === 'help' && <div className="help-modal"><span className="eyebrow">Help</span><h2>Getting started</h2><div className="help-steps">
         <div><Icon name="book" /><span><strong>Add your courses</strong><p>In the study workspace, add a course with its slides and exercise sheets. The AI fills in the details.</p></span></div>
         <div><Icon name="target" /><span><strong>Mark what matters</strong><p>Draw a box on a slide and choose Unclear, Learn or Exam. The AI explains Unclear marks; Learn marks become flashcards.</p></span></div>
-        <div><Icon name="calendar" /><span><strong>Add your timetable</strong><p>Upload it once (a PDF, screenshot or text) and your week shows up on the Overview and Schedule pages.</p></span></div>
-        <div><Icon name="settings" /><span><strong>Connect an AI</strong><p>Under Account, AI and usage (your initials, bottom left), choose a provider and paste your key.</p></span></div>
-      </div><button className="primary-button" onClick={() => setModal(null)}>Make yourself at home<Icon name="arrow" size={17} /></button></div>}
-      {modal === 'note' && selectedNote && <article className="note-modal"><span className={`note-icon ${markTone(selectedNote)}`}><Icon name="note" size={24} /></span><span className="eyebrow">{(selectedNote.bookTitle || courseName(selectedNote.bookId)).toUpperCase()} · PAGE {selectedNote.page ?? '?'}</span><p>{plain(selectedNote.note)}</p>{selectedNote.text && <blockquote>{plain(selectedNote.text)}</blockquote>}<div className="note-modal-footer"><small>{markKind(selectedNote)} mark</small><button className="text-link" onClick={() => { setModal(null); openWorkspace({ document: selectedNote.bookId }) }}>Open the slide<Icon name="arrow" size={16} /></button></div></article>}
-      {modal === 'review' && cards.length > 0 && <div className="review-modal"><span className="eyebrow">QUICK PRACTICE</span><div className="review-meta"><span>Your Learn marks</span><strong>{Math.min(cardIndex + 1, cards.length)} / {cards.length}</strong></div><div className="progress-track"><span style={{ width: `${reviewed.length / cards.length * 100}%` }} /></div>
-        {reviewed.length >= cards.length ? <div className="review-complete"><span className="modal-icon"><Icon name="check" size={30} /></span><h2>A little wiser already.</h2><p>You went through all {cards.length} {cards.length === 1 ? 'card' : 'cards'}.<br />For spaced review, use the study workspace.</p><button className="primary-button" onClick={() => openReview(cards)}>Go around again<Icon name="arrow" size={17} /></button></div> : <>
-          <button className={`study-flashcard ${flipped ? 'is-flipped' : ''}`} onClick={() => setFlipped(v => !v)}><span className="eyebrow">{(cards[cardIndex].bookTitle || courseName(cards[cardIndex].bookId)).toUpperCase()} · PAGE {cards[cardIndex].page ?? '?'}</span><h2>{flipped ? plain(cards[cardIndex].ai).replace(/^(Definition|Theorem|Formula|Method)\.?\s*/i, '') : plain(cards[cardIndex].text) || `What did you mark on page ${cards[cardIndex].page}?`}</h2><small><Icon name="cards" size={16} />{flipped ? 'Click to see the front' : 'Think it through. Click to reveal.'}</small></button>
-          <div className="review-controls">{flipped ? <><button className="secondary-button" onClick={() => { setFlipped(false); setCardIndex(v => (v + 1) % cards.length) }}>A little more practice</button><button className="primary-button" onClick={() => { const id = cards[cardIndex].id; setReviewed(v => v.includes(id) ? v : [...v, id]); setFlipped(false); setCardIndex(v => (v + 1) % cards.length) }}>Got it<Icon name="check" size={17} /></button></> : <button className="primary-button" onClick={() => setFlipped(true)}>Reveal answer<Icon name="arrow" size={17} /></button>}</div>
+        <div><Icon name="calendar" /><span><strong>Add your timetable</strong><p>Upload it once (a PDF, screenshot or text) and your week shows up on Today and Schedule.</p></span></div>
+        <div><Icon name="settings" /><span><strong>Connect an AI</strong><p>Open your account (bottom left), choose Account and AI, pick a provider and paste your key.</p></span></div>
+      </div><button className="btn primary" onClick={() => setModal(null)}>Got it</button></div>}
+      {modal === 'note' && selectedNote && <article className="note-modal"><span className="mark-meta"><span className={`chip ${kindClass(selectedNote)}`}>{markKind(selectedNote)}</span><small>{markSource(selectedNote)} · page {selectedNote.page ?? '?'}</small></span><p className="note-text">{plain(selectedNote.note)}</p>{selectedNote.text && <blockquote>{plain(selectedNote.text)}</blockquote>}<div className="note-modal-footer"><button className="btn" onClick={() => { setModal(null); openWorkspace({ document: selectedNote.bookId }) }}>Open the slide<Icon name="chevron" size={15} /></button></div></article>}
+      {modal === 'review' && cards.length > 0 && <div className="review-modal"><div className="review-meta"><span className="label">Card {Math.min(cardIndex + 1, cards.length)} of {cards.length} · {markSource(cards[cardIndex])}</span><button className="btn ghost sm" onClick={() => setModal(null)}>End review</button></div><div className="progress"><span style={{ width: `${reviewed.length / cards.length * 100}%` }} /></div>
+        {reviewed.length >= cards.length ? <div className="review-complete"><Icon name="check" size={28} /><h2>All {cards.length} {cards.length === 1 ? 'card' : 'cards'} done</h2><p className="muted">For spaced review, use the study workspace.</p><button className="btn primary" onClick={() => openReview(cards)}>Go around again</button></div> : <>
+          <div className="flashcard"><span className={`chip ${kindClass(cards[cardIndex])}`}>Learn{cards[cardIndex].page ? ` · p. ${cards[cardIndex].page}` : ''}</span>
+            <h2>{plain(cards[cardIndex].text) || `What did you mark on page ${cards[cardIndex].page}?`}</h2>
+            {flipped && <><div className="rule" /><p>{plain(cards[cardIndex].ai).replace(/^(Definition|Theorem|Formula|Method)\.?\s*/i, '')}</p></>}</div>
+          <div className="review-controls">{flipped ? <><button className="btn" onClick={() => { setFlipped(false); setCardIndex(v => (v + 1) % cards.length) }}>Again</button><button className="btn primary" onClick={() => { const id = cards[cardIndex].id; setReviewed(v => v.includes(id) ? v : [...v, id]); setFlipped(false); setCardIndex(v => (v + 1) % cards.length) }}>Got it<Icon name="check" size={17} /></button></> : <button className="btn primary" onClick={() => setFlipped(true)}>Show the answer</button>}</div>
         </>}</div>}
     </dialog>
-    {running && modal !== 'focus' && <button className="floating-timer" onClick={() => setModal('focus')}><span className="pulsing-dot" /><Icon name="leaf" size={17} />Focus time<span>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span></button>}
+    {running && modal !== 'focus' && <button className="floating-timer" onClick={() => setModal('focus')}><Icon name="clock" size={16} />Focus<span>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</span></button>}
   </div>
 }
 
-const HOUR_PX = 76
-
-function CourseCard({ course, index, itemsOf, university, onOpen }: { course: StudyRecord; index: number; itemsOf: (id: string) => StudyRecord[]; university: string; onOpen: (id: string) => void }) {
-  const own = courseOrigin(course) === 'own'
-  const list = itemsOf(course.id)
-  const progress = courseProgress(list)
-  return <button className="course-card" onClick={() => onOpen(course.id)}>
-    <CourseArt tone={TONES[index % TONES.length]} label={String(index + 1).padStart(2, '0')} />
-    <div className="course-card-body">
-      <div className="course-eyebrow"><span>{own ? 'MY COURSE' : university.toUpperCase()}</span><Icon name="arrow" size={17} /></div>
-      <h3 title={course.title}>{course.title}</h3><p>{course.author || (own ? 'Your own course' : '\u00a0')}</p>
-      <div className="course-progress"><span>{progress ? `${progress}% read` : 'Not started yet'}</span><span><Icon name="folder" size={13} />{list.length} {list.length === 1 ? 'file' : 'files'}</span></div>
-      <div className="progress-track"><span style={{ width: `${progress}%` }} /></div>
+function CourseCard({ course, color, items, marks, onOpen }: { course: StudyRecord; color: string; items: StudyRecord[]; marks: Mark[]; onOpen: (id: string) => void }) {
+  const progress = courseProgress(items)
+  const lectures = items.filter(i => i.kind === 'slides' || i.kind === 'lecture').length
+  const sheets = items.filter(i => i.kind === 'exercise' || i.kind === 'exslides').length
+  const ids = new Set(items.map(i => i.id))
+  const markCount = marks.filter(m => m.bookId && ids.has(m.bookId)).length
+  return <button className="card course-card" onClick={() => onOpen(course.id)}>
+    <div className="course-band" style={{ background: color }}><small>{course.author || (courseOrigin(course) === 'own' ? 'Your own course' : ' ')}</small><i /><i /></div>
+    <div className="course-body">
+      <h3 title={course.title}>{course.title}</h3>
+      <p className="course-counts"><span>{lectures} {lectures === 1 ? 'lecture' : 'lectures'}</span><span>{sheets} {sheets === 1 ? 'sheet' : 'sheets'}</span><span>{markCount} {markCount === 1 ? 'mark' : 'marks'}</span></p>
+      <div className="card-row small"><span className="muted">{progress ? 'Read' : 'Not started yet'}</span>{progress > 0 && <strong>{progress}%</strong>}</div>
+      <div className="progress"><span style={{ width: `${progress}%`, background: color }} /></div>
     </div>
   </button>
 }
 
-function NoteRow({ m, courseName, onOpen }: { m: Mark; courseName: (id?: string) => string; onOpen: (m: Mark) => void }) {
-  return <button className="recent-note" onClick={() => onOpen(m)}>
-    <span className={`note-icon ${markTone(m)}`}><Icon name="note" size={19} /></span>
-    <span><strong>{plain(m.note).slice(0, 90)}</strong><small>{m.bookTitle || courseName(m.bookId) || 'A document'}<span>·</span>page {m.page ?? '?'}</small></span>
-    <Icon name="chevron" size={16} />
-  </button>
-}
+const HOUR_PX = 60
 
-function ScheduleBoard({ schedule, changes, week, today, selectedDay, onSelectDay, onOpen }: { schedule: Schedule; changes: Change[]; week: Date[]; today: Date; selectedDay: Date; onSelectDay: (d: Date) => void; onOpen: () => void }) {
-  if (!schedule.slots.length) return <section className="flashcards-page"><div className="flashcard-illustration"><span /><Icon name="calendar" size={67} /></div><span className="pill-tag">A LITTLE STRUCTURE</span><h2>No timetable yet.</h2><p>Upload your timetable once, as a PDF, a screenshot or text.<br />The AI reads it and builds your week.</p><button className="primary-button" onClick={onOpen}>Add your timetable<Icon name="arrow" size={18} /></button></section>
+function ScheduleBoard({ schedule, changes, week, today, onOpen }: { schedule: Schedule; changes: Change[]; week: Date[]; today: Date; onOpen: () => void }) {
+  if (!schedule.slots.length) return <>
+    <div className="page-head"><div><div className="eyebrow">Your week</div><h1>Schedule</h1></div></div>
+    <div className="card empty-state"><Icon name="calendar" size={26} /><h3>Import your timetable</h3><p>Upload it once, as a PDF, a screenshot or text. The AI reads it and builds your week, including cancelled classes and room changes.</p><button className="btn primary" onClick={onOpen}>Add your timetable</button></div>
+  </>
   const byDay = new Map(week.map(d => [d.toDateString(), occurrencesOn(schedule, changes, d)]))
   const days = week.filter(d => d.getDay() >= 1 && d.getDay() <= 5 || byDay.get(d.toDateString())!.length > 0)
   const all = [...byDay.values()].flat().map(o => o.slot).concat(schedule.slots)
@@ -397,18 +425,29 @@ function ScheduleBoard({ schedule, changes, week, today, selectedDay, onSelectDa
   const end = Math.min(24, Math.ceil(Math.max(...all.map(s => s.e), start + 6)))
   const hours = Array.from({ length: end - start }, (_, i) => start + i)
   const range = `${week[0].toLocaleDateString(undefined, { month: 'long', day: 'numeric' })} – ${week[6].toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}`
+  const changed = days.flatMap(d => byDay.get(d.toDateString())!.filter(o => o.status && o.status !== 'changed').map(o => ({ ...o, d })))
+  const CHIP: Record<string, string> = { cancelled: 'exam', moved: 'exam', room: 'warn', extra: 'acc', exam: 'exam', movedin: 'acc' }
   return <>
-    <div className="content-toolbar"><div><h2 className="schedule-month">This week</h2><p className="muted">{range}</p></div><button className="secondary-button" onClick={onOpen}>Manage your timetable<Icon name="external" size={15} /></button></div>
-    <div className="schedule-board" style={{ gridTemplateColumns: `55px repeat(${days.length}, minmax(0, 1fr))` }}>
-      <div className="schedule-time-column"><div className="schedule-day-header" />{hours.map(h => <span key={h}>{hhmm(h)}</span>)}</div>
-      {days.map(d => <div className={`schedule-day ${selectedDay.toDateString() === d.toDateString() ? 'selected-day' : ''} ${today.toDateString() === d.toDateString() ? 'is-today' : ''}`} key={d.toDateString()}>
-        <button className="schedule-day-header" onClick={() => onSelectDay(d)} aria-pressed={selectedDay.toDateString() === d.toDateString()}><small>{DAY_LONG[d.getDay()]}</small><strong>{d.getDate()}</strong></button>
-        <div className="schedule-hours" style={{ height: hours.length * HOUR_PX }}>{hours.map(h => <span key={h} />)}
-          {byDay.get(d.toDateString())!.map(({ slot, status }, i) => <button key={i} className={`schedule-block ${takesPlace({ slot, status, note: '' }) ? '' : 'is-off'}`} onClick={onOpen} style={{ top: (slot.s - start) * HOUR_PX + 4, height: Math.max(36, (slot.e - slot.s) * HOUR_PX - 8), color: schedule.courses[slot.c]?.color }}>
-            <span>{hhmm(slot.s)} – {hhmm(slot.e)}{status && status !== 'changed' ? ` · ${STATUS_LABEL[status]}` : ''}</span><strong>{schedule.courses[slot.c]?.name}</strong><small>{[slot.what, slot.room].filter(Boolean).join(' · ')}</small>
-          </button>)}
-        </div>
-      </div>)}
+    <div className="page-head"><div><div className="eyebrow">{range}</div><h1>Schedule</h1></div><div className="head-actions"><button className="btn" onClick={onOpen}>Replace from files</button></div></div>
+    <div className="schedule-layout">
+      <div className="card schedule-card"><div className="schedule-board" style={{ gridTemplateColumns: `48px repeat(${days.length}, minmax(0, 1fr))` }}>
+        <div className="schedule-times"><div className="schedule-day-head" />{hours.map(h => <span key={h} style={{ height: HOUR_PX }}>{hhmm(h)}</span>)}</div>
+        {days.map(d => <div className={`schedule-day ${sameDay(today, d) ? 'is-today' : ''}`} key={d.toDateString()}>
+          <div className="schedule-day-head">{DAY_SHORT[d.getDay()]} {d.getDate()}</div>
+          <div className="schedule-hours" style={{ height: hours.length * HOUR_PX }}>{hours.map(h => <span key={h} style={{ height: HOUR_PX }} />)}
+            {byDay.get(d.toDateString())!.map(({ slot, status }, i) => <button key={i} className={`schedule-block ${takesPlace({ slot, status, note: '' }) ? '' : 'is-off'}`} onClick={onOpen} style={{ top: (slot.s - start) * HOUR_PX + 2, height: Math.max(40, (slot.e - slot.s) * HOUR_PX - 4), ['--course' as string]: schedule.courses[slot.c]?.color }}>
+              <strong>{shortName(schedule.courses[slot.c]?.name || '')}</strong><small>{hhmm(slot.s)}{slot.room ? ` · ${slot.room}` : ''}</small>
+              {status && status !== 'changed' ? <small className={`status ${CHIP[status] || ''}`}>{STATUS_LABEL[status]}</small> : <small className="muted">{slot.what}</small>}
+            </button>)}
+          </div>
+        </div>)}
+      </div></div>
+      <aside className="schedule-side">
+        <section className="card"><h3>Changes this week</h3>
+          {changed.map((o, i) => <div className="change-row" key={i}><span className={`chip ${CHIP[o.status] || 'warn'}`}>{STATUS_LABEL[o.status]}</span><strong>{schedule.courses[o.slot.c]?.name}, {DAY_SHORT[o.d.getDay()]} {hhmm(o.slot.s)}</strong>{(o.note || o.slot.room) && <small>{o.note || o.slot.room}</small>}</div>)}
+          {!changed.length && <p className="muted small">No changes announced this week.</p>}
+        </section>
+      </aside>
     </div>
   </>
 }
