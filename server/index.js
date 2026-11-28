@@ -13,10 +13,12 @@ import { db, assetPath, getPrefs, setPrefs, monthStart } from "./db.js";
 import { PROVIDERS, TIERS, TIER_LABEL, ANTHROPIC_KEY_RE, KEY_RE, cleanBaseURL, customAllowed, LOCAL_ONLY, aiSettings, saveAiSettings, keyFor, aiStatus, listModels, guessTiers, providerReady, connectedProviders, resolveRoute, modelsFor, rememberModels } from "./providers.js";
 import { MODELS, EFFORTS, TASKS } from "./models.js";
 import {
+  createToken, listTokens, revokeToken,
   COOKIE, checkLogin, createSession, readSession, destroySession, cookieOptions, parseCookies, safeEqual,
   createUser, signupAllowed, hasUsers, setPassword, setUserApiKey, MIN_PASSWORD
 } from "./auth.js";
 import { monthlyCap, claudeRoute, MAX_IMAGES } from "./claude.js";
+import { mcpRouter } from "./mcp.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, "..", "public");
@@ -310,6 +312,16 @@ app.get("/api/usage", needUser, (req, res) => {
 // ---------- Claude ----------
 const claudeLimiter = rateLimit({ windowMs: 60e3, limit: 60, keyGenerator: req => req.user.userId /* runs after needUser, so there is always a user */, standardHeaders: "draft-7", legacyHeaders: false, message: { code: "rate_limited" } });
 app.post("/api/claude", needUser, claudeLimiter, json("60mb"), claudeRoute);
+
+// ---------- MCP: AI apps read your study data with a personal access token ----------
+app.use("/mcp", mcpRouter({ allowedOrigin: o => ALLOWED_HOSTS.has(o.replace(/^https?:\/\//, "").toLowerCase()) }));
+app.get("/api/settings/tokens", needUser, (req, res) => res.set("Cache-Control", "no-store").json({ tokens: listTokens(req.user.userId) }));
+app.post("/api/settings/tokens", needUser, json(), (req, res) => {
+  try { res.set("Cache-Control", "no-store").json(createToken(req.user.userId, req.body?.name)); }
+  catch (e) { res.status(400).json({ code: e.code || "bad_token", message: e.message }); }
+});
+app.delete("/api/settings/tokens/:id", needUser, (req, res) =>
+  revokeToken(req.user.userId, req.params.id) ? res.json({ ok: true }) : res.status(404).json({ code: "not_found" }));
 
 // ---------- Live updates (other tabs and devices see your changes) ----------
 const listeners = new Map(); // userId -> Set(res); each res remembers the session it was opened with

@@ -58,6 +58,23 @@ db.exec(`
     cost_usd      REAL NOT NULL
   );
   CREATE INDEX IF NOT EXISTS usage_user_ts ON usage(user_id, ts);
+  -- personal access tokens for the MCP endpoint (stored hashed, like sessions)
+  CREATE TABLE IF NOT EXISTS tokens (
+    token_hash TEXT PRIMARY KEY,
+    id         TEXT NOT NULL UNIQUE,
+    user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name       TEXT NOT NULL,
+    created    INTEGER NOT NULL,
+    last_used  INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS tokens_user ON tokens(user_id);
+  -- text of each page of a stored PDF, extracted once for search (rebuilt from the file whenever needed)
+  CREATE TABLE IF NOT EXISTS page_text (
+    user_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    file_key TEXT NOT NULL,
+    pages    TEXT NOT NULL,
+    PRIMARY KEY (user_id, file_key)
+  );
 `);
 
 export function getPrefs(userId) {

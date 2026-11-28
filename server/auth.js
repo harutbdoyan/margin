@@ -82,6 +82,7 @@ export async function setPassword(userId, password) {
   const prob = passwordProblem(password); if (prob) throw new Error(prob);
   db.prepare("UPDATE users SET pw_hash = ? WHERE id = ?").run(await hashPassword(password), userId);
   db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId); // sign out everywhere
+  db.prepare("DELETE FROM tokens WHERE user_id = ?").run(userId);   // and disconnect every MCP client
 }
 
 export async function checkLogin(email, password) {
@@ -172,4 +173,28 @@ export function getUserApiKey(userId, provider = "anthropic") {
 export function isOwner(userId) {
   const r = db.prepare("SELECT id FROM users ORDER BY created, rowid LIMIT 1").get();
   return !!r && r.id === userId;
+}
+
+// ---------- Personal access tokens (for MCP clients) ----------
+// Shown once when created, stored only as a hash, revocable. They grant read-only access through /mcp and
+// nothing else: the rest of the API only accepts a session cookie.
+export const MAX_TOKENS = 10;
+export function createToken(userId, name) {
+  const clean = String(name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 60) || "MCP client";
+  if (db.prepare("SELECT COUNT(*) AS n FROM tokens WHERE user_id = ?").get(userId).n >= MAX_TOKENS)
+    throw Object.assign(new Error("You have " + MAX_TOKENS + " tokens already. Revoke one first."), { code: "too_many_tokens" });
+  const token = "smt_" + crypto.randomBytes(32).toString("base64url");
+  const id = crypto.randomBytes(8).toString("hex");
+  db.prepare("INSERT INTO tokens (token_hash, id, user_id, name, created) VALUES (?, ?, ?, ?, ?)").run(sha(token), id, userId, clean, Date.now());
+  return { id, name: clean, token };
+}
+export const listTokens = userId =>
+  db.prepare("SELECT id, name, created, last_used AS lastUsed FROM tokens WHERE user_id = ? ORDER BY created DESC").all(userId).map(r => ({ ...r }));
+export const revokeToken = (userId, id) => db.prepare("DELETE FROM tokens WHERE user_id = ? AND id = ?").run(userId, String(id)).changes > 0;
+export function readToken(token) {
+  if (typeof token !== "string" || !token.startsWith("smt_") || token.length > 100) return null;
+  const r = db.prepare("SELECT t.token_hash, t.id, t.user_id, t.last_used, u.email FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?").get(sha(token));
+  if (!r) return null;
+  if (!r.last_used || Date.now() - r.last_used > 60e3) db.prepare("UPDATE tokens SET last_used = ? WHERE token_hash = ?").run(Date.now(), r.token_hash);
+  return { userId: r.user_id, email: r.email, tokenId: r.id };
 }

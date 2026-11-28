@@ -6,7 +6,7 @@ A snapshot of the repository's state in late November 2026, updated after an ind
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Tests | `npm test` | 38 / 38 pass (mock AI, throwaway data folders) |
+| Tests | `npm test` | 42 / 42 pass (mock AI, throwaway data folders) |
 | Types | `npm run typecheck` | clean |
 | Build | `npm run build` | every patch applies; main interface 269 kB JS / 71 kB CSS |
 | Dependencies | `npm audit --omit=dev` | 0 vulnerabilities |
@@ -19,7 +19,7 @@ Tests, type check and build run on every push to `main` and every pull request (
 | Area | Score | Notes |
 | --- | --- | --- |
 | Security | 8/10 | Host allowlist against DNS rebinding, strict CSP, origin + CSRF check on every change, scrypt passwords, hashed session tokens, lockout and rate limits, AES-256-GCM API keys, sandboxed uploads, per-account isolation, all covered by end-to-end tests. The review found three real gaps, now fixed and tested: `TRUST_PROXY=1` didn't trust the proxy (so behind one, every visitor shared a single login limit), cloud metadata addresses could be reached through IPv4-mapped IPv6 or a trailing dot, and the spend cap didn't count stopped requests. A follow-up closed the rest: the metadata check now runs on the address each connection uses, live-update streams end with their session and are capped per account, and oversized or parallel uploads are refused before they're read. |
-| Correctness / tests | 8/10 | End-to-end suite against a real server process: auth, isolation, uploads, providers, proxies, the spend cap, the build and the evaluation harness. No browser tests. |
+| Correctness / tests | 8/10 | End-to-end suite against a real server process: auth, isolation, uploads, providers, proxies, the spend cap, the MCP endpoint, the build and the evaluation harness. No browser tests. |
 | AI evaluation | 8/10 | The timetable import is measured on 16 cases with known answers, and the quiz on 10 course excerpts with a grader model's checklist, both through the real prompt and code. The quiz's profession card raised good questions from 92% to 97% and understanding questions from 65% to 88% (one run each), at more than double the cost. The tutor and explanations aren't measured yet. |
 | Architecture | 6/10 | Small, readable server. The client is an 8.9k-line legacy file changed through exact-string patches, plus a React shell in `src/`: two UI stacks and a patch layer that breaks when the source moves. |
 | Docs | 8/10 | README covers setup, AI providers, configuration, security, the evaluation and its results. |
@@ -30,14 +30,16 @@ Tests, type check and build run on every push to `main` and every pull request (
 - The browser only names a task; the server picks the model, so a page can't run a costlier model, and the monthly spend cap is enforced on the server.
 - Several AI providers behind one interface, with friendly, consistent error messages.
 - AI output quality is measured, and prompt changes are checked with repeated runs before they're trusted.
+- An MCP server lets AI apps (Claude Code, Claude Desktop, Cursor) read the study data: read-only tools, revocable hashed tokens, account isolation, and file text kept in a wrapper against prompt injection, all tested through the official MCP client.
 
 ## Risks and recommendations
 1. **Two UI stacks.** The React shell (`src/`) and the patched legacy workspace duplicate styles and navigation. Pick one direction and move screens over one at a time.
 2. **Patch fragility.** Every `patch()` must match exactly once, but the final provider-neutral rewording passes in `scripts/build-client.mjs` aren't counted. Fold old patches into the legacy file over time.
-3. **Profession cards for the other AI features.** The quiz has a server-side system prompt with its professional standards and an evaluation; the tutor and the explanations should get the same, measured the same way.
-4. **No browser tests.** A small Playwright smoke test (sign up, open a course, add a mark, switch theme) would catch what the server suite can't.
-5. **Backups.** Add an `npm run backup` that copies `library.db` (via `VACUUM INTO`) and `assets/` with a timestamp.
-6. **Smaller items still open:** uploads are still read into memory (bounded now: 200 MB, two at a time per account); the sign-in page's tabs have no arrow-key navigation; colour variables are named after their light-mode hex value.
+3. **Duplicated timetable rules.** `server/study.js` (for MCP) repeats `occurrencesOn` from `src/data.ts`. Move them into one shared module.
+4. **Profession cards for the other AI features.** The quiz has a server-side system prompt with its professional standards and an evaluation; the tutor and the explanations should get the same, measured the same way.
+5. **No browser tests.** A small Playwright smoke test (sign up, open a course, add a mark, switch theme) would catch what the server suite can't.
+6. **Backups.** Add an `npm run backup` that copies `library.db` (via `VACUUM INTO`) and `assets/` with a timestamp.
+7. **Smaller items still open:** uploads are still read into memory (bounded now: 200 MB, two at a time per account); the sign-in page's tabs have no arrow-key navigation; colour variables are named after their light-mode hex value.
 
 ## Fixed after the review
 - **Security:** `TRUST_PROXY` parsing, metadata-address checks by resolved IP, a rate limit on password changes, the asset delete query filtered by account, and stopped or parallel AI requests counted against the monthly cap (priced at the model that answered). An account's own cap of 0 now really means no limit, and Models shows the cap that applies.

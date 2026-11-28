@@ -272,18 +272,73 @@
     return box;
   }
 
+  // ---------- AI apps tab: personal access tokens for the MCP endpoint ----------
+  function appsTab() {
+    const url = location.origin + "/mcp";
+    const list = el("div", { class: "ai-list" });
+    const msg = el("p", { class: "status", role: "status" });
+    const shown = el("div", { class: "ai-note", hidden: true });
+    const name = el("input", { class: "field", type: "text", maxlength: "60", "aria-label": "Token name", placeholder: "Name, e.g. Claude Code on my laptop" });
+    const create = el("button", { class: "btn solid", type: "button" }, "Create token");
+    const when = t => t ? new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "never";
+    const copyField = (text, label) => {
+      const f = el("input", { class: "field mono", type: "text", readonly: true, value: text, "aria-label": label, onfocus: e => e.target.select() });
+      const b = el("button", { class: "btn outline sm", type: "button" }, "Copy");
+      b.onclick = async () => { f.select(); try { await navigator.clipboard.writeText(text); } catch { document.execCommand("copy"); } b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500); };
+      return el("div", { class: "ks-row" }, f, b);
+    };
+    async function paint() {
+      try {
+        const { tokens } = await (await A.api("GET", "/api/settings/tokens")).json();
+        list.replaceChildren(...tokens.map(t => {
+          const rm = el("button", { class: "btn outline sm danger", type: "button" }, "Revoke");
+          rm.onclick = async () => {
+            if (rm.dataset.sure !== "1") { rm.dataset.sure = "1"; rm.textContent = "Click again to revoke"; return; }
+            try { await A.api("DELETE", "/api/settings/tokens/" + encodeURIComponent(t.id)); msg.className = "status"; msg.textContent = "“" + t.name + "” can't connect any more."; paint(); }
+            catch (e) { msg.className = "status err"; msg.textContent = e.message; }
+          };
+          return el("div", { class: "ai-row" }, el("div", {}, el("b", {}, t.name), el("small", {}, "Created " + when(t.created) + " · last used " + when(t.lastUsed))), el("div", { class: "ai-btns" }, rm));
+        }));
+        list.hidden = !tokens.length;
+      } catch (e) { msg.className = "status err"; msg.textContent = e.message; }
+    }
+    create.onclick = async () => {
+      msg.className = "status"; msg.textContent = "";
+      try {
+        const t = await (await A.api("POST", "/api/settings/tokens", { name: name.value })).json();
+        name.value = "";
+        shown.replaceChildren(
+          el("b", {}, "Copy your token now. It won't be shown again."),
+          copyField(t.token, "Access token"),
+          el("p", {}, "Claude Code: run this in a terminal"),
+          copyField(`claude mcp add --transport http study-manager ${url} --header "Authorization: Bearer ${t.token}"`, "Claude Code command"),
+          el("p", {}, "Other apps (Cursor, Claude Desktop through a connector, …): server address and header"),
+          copyField(JSON.stringify({ url, headers: { Authorization: "Bearer " + t.token } }), "Connection settings"));
+        shown.hidden = false;
+        paint();
+      } catch (e) { msg.className = "status err"; msg.textContent = e.message; }
+    };
+    paint();
+    return el("div", { class: "acct-pane" },
+      el("p", { class: "sub" }, "Let an AI app such as Claude Code, Claude Desktop or Cursor read your courses, slide text, timetable, marks and due flashcards (MCP). It can't change anything. Each app gets its own token, which you can revoke here; changing your password revokes them all."),
+      el("div", { class: "fl" }, el("span", {}, "Server address"), copyField(url, "Server address"),
+        location.hostname === "localhost" || location.hostname === "127.0.0.1" ? el("small", { class: "status" }, "This address only works on this computer.") : null),
+      el("div", { class: "fl" }, el("span", {}, "New token"), el("div", { class: "ks-row" }, name, create), shown, msg),
+      el("div", { class: "fl" }, el("span", {}, "Connected apps"), list));
+  }
+
   // the main interface opens this window with /app.html?action=account
   A.openDialog = tab => openDialog(tab);
   function openDialog(tab) {
     A.me().then(me => {
-      const panes = { account: () => accountTab(me), models: modelsTab, usage: usageTab };
+      const panes = { account: () => accountTab(me), models: modelsTab, usage: usageTab, apps: appsTab };
       const holder = el("div");
       const tabs = el("div", { class: "seg acct-tabs", role: "tablist" });
       const show = name => {
         tabs.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.t === name)));
         holder.replaceChildren(panes[name]());
       };
-      for (const [t, label] of [["account", "Account"], ["models", "Models"], ["usage", "Usage"]]) {
+      for (const [t, label] of [["account", "Account"], ["models", "Models"], ["usage", "Usage"], ["apps", "AI apps"]]) {
         const b = el("button", { type: "button", role: "tab", "data-t": t }, label); b.onclick = () => show(t); tabs.append(b);
       }
       const close = el("button", { class: "btn solid", type: "button" }, "Done");
@@ -338,7 +393,9 @@
     .ai-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
     .ai-default[hidden] { display: none; }
     .acct-table select.btn { max-width: 240px; }
-    .ks-form .status.ok { color: var(--ok, #2e7d32); }`;
+    .ks-form .status.ok { color: var(--ok, #2e7d32); }
+    .field.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+    .ai-note p { margin: 10px 0 0; }`;
   document.head.append(css);
 
   // ---------- Stop button: shown while the AI is answering ----------

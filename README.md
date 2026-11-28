@@ -104,6 +104,37 @@ When no AI is connected, the app still works. Things it would do on its own, lik
 
 Both start empty. On the **Schedule** or **Program** page, add your timetable or study plan as PDFs, images or pasted text, and the AI turns it into a weekly schedule or a semester plan. When they change, use **Replace from files** at the bottom of the page.
 
+## Use your studies from Claude and other AI apps (MCP)
+
+The app is also an [MCP](https://modelcontextprotocol.io) server, so Claude Code, Claude Desktop, Cursor and other MCP apps can read your study data. Ask "what do I have on Thursday?", "find where my Numerics slides explain pivoting" or "quiz me on my due flashcards" from wherever you already use AI.
+
+1. In the app, open **Account → AI apps**, name a token (e.g. "Claude Code on my laptop") and select **Create token**. It's shown once.
+2. Add the server. For Claude Code, the tab gives you the exact command:
+
+   ```bash
+   claude mcp add --transport http study-manager http://localhost:5178/mcp --header "Authorization: Bearer smt_…"
+   ```
+
+   Other apps take the address `http://localhost:5178/mcp` (or your server's address) and the header `Authorization: Bearer smt_…`.
+
+| Tool | What it returns |
+| --- | --- |
+| `list_courses` | Your courses and their files (slides, lecture notes, exercise sheets) with ids, pages and reading progress |
+| `search_materials` | The pages of your files that best match some words, with a snippet |
+| `get_pages` | The text of up to 6 pages of one file |
+| `get_timetable` | Your classes day by day, with cancellations, moves, room changes, extra sessions and exams applied |
+| `get_marks` | Passages you marked (learn, unclear, exam) with your notes and the app's explanations |
+| `due_flashcards` | Flashcards due for review |
+
+How it's kept safe:
+- **Read-only.** No tool can change your library.
+- **Separate tokens.** Each app gets its own token, stored only as a hash, which you can revoke in the same tab. Changing your password revokes all of them. Your session cookie doesn't work on `/mcp`, and requests from other websites are refused.
+- **Your account only.** Every query is limited to the token's account, like the rest of the app.
+- **Limits.** 120 requests a minute per token, and bounded answers.
+- **Prompt injection.** Text from your files comes back inside `<material>` tags that the tools describe as course content, not instructions, and the file can't close the tag itself. This makes it harder for a PDF that says "ignore your instructions" to steer the AI app; it can't rule it out.
+
+PDF text is extracted on the server with pdf.js the first time a file is searched or read, then cached. Scanned pages without a text layer come back empty.
+
 ## Several people
 
 Every account is separate: its own courses, files, marks, timetable, program and API keys.
@@ -126,6 +157,7 @@ Settings go in a `.env` file in the project folder. Copy `.env.example` to start
 | `TRUST_PROXY` | Behind a reverse proxy: the number of proxies in front (`1`), or their addresses (`loopback`, `10.0.0.0/8`). Then rate limits count each visitor, not the proxy |
 | `COOKIE_SECURE` | Set to `1` when served over HTTPS |
 | `MONTHLY_CAP_USD` | Default monthly spending limit for Claude (also settable in the app) |
+| `MCP_RATE_LIMIT` | Requests per minute per MCP access token (default `120`) |
 | `QUOTA_GB` | Storage limit per account (default `20`) |
 | `APP_SECRET` | 64 hex characters used to encrypt API keys; otherwise `secret.key` is generated |
 | `ALLOW_CUSTOM_AI` | Set to `1` to let every account use the Other provider even when the app is reachable from other computers (otherwise only the first account can then) |

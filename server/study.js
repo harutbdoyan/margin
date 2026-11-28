@@ -1,0 +1,266 @@
+// Read-only views of one account's study data, for the MCP tools (server/mcp.js): courses and their files,
+// the text of PDF pages (extracted once with pdf.js and cached), search, the timetable with its announced
+// changes, marks and due flashcards. Every query is limited to the given user.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { db, assetPath } from "./db.js";
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+// ---------- Library ----------
+const COURSE_ITEM = new Set(["lecture", "slides", "exslides", "exercise", "doc"]);
+export const KIND_LABEL = { slides: "Slides", exslides: "Exercise slides", lecture: "Lecture notes", exercise: "Exercise sheet", doc: "Document" };
+const isMerged = r => !!(r && r.merged && Array.isArray(r.merged.sources)); // "All lectures": the same decks again
+
+function docs(userId, col) {
+  return db.prepare("SELECT id, data FROM docs WHERE user_id = ? AND collection = ?").all(userId, col)
+    .map(r => { try { return { ...JSON.parse(r.data), id: r.id }; } catch { return null; } }).filter(Boolean);
+}
+const library = userId => docs(userId, "library");
+
+const pagesRead = r => Math.max(0, ...Object.values(r.progress || {}).filter(n => typeof n === "number"));
+
+// The file a record is read from: its main PDF or Markdown file.
+function mainFile(r) {
+  const files = Array.isArray(r.files) ? r.files.filter(f => f && (f.assetId || (Array.isArray(f.parts) && f.parts.length))) : [];
+  const readable = f => /pdf|markdown/.test(f.type || "") || /\.(pdf|md)$/i.test(f.name || "");
+  return files.find(f => f.role === "main" && readable(f)) || files.find(readable) || null;
+}
+
+export function listCourses(userId) {
+  const all = library(userId);
+  const items = all.filter(r => COURSE_ITEM.has(r.kind) && !isMerged(r));
+  const itemView = i => ({ id: i.id, kind: KIND_LABEL[i.kind] || i.kind, title: i.title || "Untitled", ...(i.number != null && i.number !== "" ? { number: i.number } : {}),
+    ...(i.pages ? { pages: i.pages, pagesRead: Math.min(pagesRead(i), i.pages) } : {}), readable: !!mainFile(i) });
+  const byOrder = (a, b) => (Number(a.number) || 0) - (Number(b.number) || 0) || String(a.title).localeCompare(String(b.title));
+  const courseIds = new Set(all.filter(r => r.kind === "course").map(c => c.id));
+  const courses = all.filter(r => r.kind === "course").map(c => ({
+    id: c.id, title: c.title || "Untitled course", ...(c.author ? { lecturer: c.author } : {}), ...(c.year ? { year: c.year } : {}),
+    items: items.filter(i => i.courseId === c.id).sort(byOrder).map(itemView)
+  }));
+  const loose = items.filter(i => !courseIds.has(i.courseId));
+  if (loose.length) courses.push({ id: null, title: "Not in a course", items: loose.sort(byOrder).map(itemView) });
+  return courses;
+}
+
+export function findItem(userId, itemId) {
+  const all = library(userId);
+  const r = all.find(x => x.id === itemId && COURSE_ITEM.has(x.kind));
+  if (!r) return null;
+  const c = all.find(x => x.kind === "course" && x.id === r.courseId);
+  return { record: r, course: c ? c.title : "", file: mainFile(r) };
+}
+
+// ---------- File bytes ----------
+// Records copied from the original artifact can name old asset ids; the workspace maps them (ASSET_REMAP).
+let remap = null;
+function assetId(id) {
+  if (!remap) {
+    remap = {};
+    try { const m = fs.readFileSync(path.join(ROOT, "legacy/library-studies.html"), "utf8").match(/const ASSET_REMAP = (\{[^}]*\})/); if (m) remap = JSON.parse(m[1]); } catch {}
+  }
+  return remap[id] || id;
+}
+const PART_TAG = Buffer.from("%TBR-PART\n");
+function readAsset(userId, id) {
+  const real = assetId(id);
+  if (!db.prepare("SELECT 1 FROM assets WHERE id = ? AND user_id = ?").get(real, userId)) return null;
+  try { return fs.readFileSync(assetPath(userId, real)); } catch { return null; }
+}
+function fileBytes(userId, f) {
+  if (f.assetId) return readAsset(userId, f.assetId);
+  const bufs = [];
+  for (const id of f.parts) { const b = readAsset(userId, id); if (!b) return null; bufs.push(b.subarray(b.subarray(0, PART_TAG.length).equals(PART_TAG) ? PART_TAG.length : 0)); }
+  return Buffer.concat(bufs);
+}
+
+// ---------- Page text ----------
+let pdfjs = null;
+async function loadPdfjs() {
+  if (!pdfjs) {
+    pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    pdfjs.GlobalWorkerOptions.workerSrc = import.meta.resolve("pdfjs-dist/legacy/build/pdf.worker.mjs");
+  }
+  return pdfjs;
+}
+const MAX_PAGES = 3000;
+const fileKey = f => String(f.key || "") + ":" + (f.assetId || f.parts.join(","));
+
+// Text of every page of a record's main file, as an array (page 1 first). Extracted once, then cached.
+export async function pageTexts(userId, f) {
+  const key = fileKey(f);
+  const hit = db.prepare("SELECT pages FROM page_text WHERE user_id = ? AND file_key = ?").get(userId, key);
+  if (hit) return JSON.parse(hit.pages);
+  const bytes = fileBytes(userId, f);
+  if (!bytes) return null;
+  let pages;
+  if (/markdown/.test(f.type || "") || /\.md$/i.test(f.name || "")) pages = [bytes.toString("utf8")];
+  else {
+    const { getDocument } = await loadPdfjs();
+    const task = getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, stopAtErrors: false, verbosity: 0 });
+    const pdf = await task.promise;
+    try {
+      pages = [];
+      for (let n = 1; n <= Math.min(pdf.numPages, MAX_PAGES); n++) {
+        let t = "";
+        try {
+          const tc = await (await pdf.getPage(n)).getTextContent();
+          t = tc.items.map(i => (i.str || "") + (i.hasEOL ? "\n" : " ")).join("").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+        } catch {}
+        pages.push(t);
+      }
+    } finally { await task.destroy(); }
+  }
+  db.prepare("INSERT OR REPLACE INTO page_text (user_id, file_key, pages) VALUES (?, ?, ?)").run(userId, key, JSON.stringify(pages));
+  return pages;
+}
+
+// ---------- Search ----------
+const fold = s => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+const terms = q => [...new Set(fold(q).match(/[\p{L}\p{N}]{2,}/gu) || [])].slice(0, 12);
+
+export async function searchMaterials(userId, query, { courseId = null, limit = 8 } = {}) {
+  const ts = terms(query);
+  if (!ts.length) return { results: [], searched: 0 };
+  const all = library(userId);
+  const courseTitle = id => (all.find(c => c.kind === "course" && c.id === id) || {}).title || "";
+  const items = all.filter(r => COURSE_ITEM.has(r.kind) && !isMerged(r) && (!courseId || r.courseId === courseId) && mainFile(r));
+  const hits = []; let searched = 0, unreadable = 0;
+  for (const r of items) {
+    let pages = null;
+    try { pages = await pageTexts(userId, mainFile(r)); } catch { pages = null; }
+    if (!pages) { unreadable++; continue; }
+    searched++;
+    pages.forEach((text, i) => {
+      const t = fold(text);
+      let matched = 0, score = 0, first = -1;
+      for (const term of ts) {
+        let at = t.indexOf(term), n = 0;
+        if (at >= 0) { matched++; if (first < 0 || at < first) first = at; }
+        while (at >= 0 && n < 5) { n++; at = t.indexOf(term, at + term.length); }
+        score += n;
+      }
+      if (matched) hits.push({ r, page: i + 1, matched, score, text, first });
+    });
+  }
+  hits.sort((a, b) => b.matched - a.matched || b.score - a.score);
+  const results = hits.slice(0, limit).map(h => {
+    const from = Math.max(0, h.first - 120);
+    return { itemId: h.r.id, title: h.r.title || "Untitled", course: courseTitle(h.r.courseId), page: h.page, matchedTerms: h.matched + "/" + ts.length,
+      snippet: (from ? "…" : "") + h.text.slice(from, from + 360).replace(/\s+/g, " ").trim() + (h.text.length > from + 360 ? "…" : "") };
+  });
+  return { results, searched, ...(unreadable ? { unreadable } : {}) };
+}
+
+// ---------- Timetable (same rules as src/data.ts: cleanSchedule and occurrencesOn) ----------
+const str = (v, n) => (typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, n) : "");
+const num = (v, lo, hi) => { const x = typeof v === "string" ? parseFloat(v.replace(",", ".")) : v; return typeof x === "number" && isFinite(x) && x >= lo && x <= hi ? x : null; };
+const keyOf = k => String(k ?? "").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 24);
+
+function cleanSchedule(d) {
+  const src = d && typeof d === "object" ? d : {};
+  const out = { courses: {}, slots: [] };
+  for (const [k0, c] of Object.entries(src.courses && typeof src.courses === "object" ? src.courses : {}).slice(0, 40)) {
+    const k = keyOf(k0), name = str(c && c.name, 120);
+    if (k && name && !out.courses[k]) out.courses[k] = { name };
+  }
+  for (const sl of Array.isArray(src.slots) ? src.slots.slice(0, 120) : []) {
+    const s0 = sl || {}, c = keyOf(s0.c), day = num(s0.day, 0, 6), s = num(s0.s, 0, 24), e = num(s0.e, 0, 24);
+    if (!out.courses[c] || day == null || s == null || e == null || e <= s) continue;
+    const dates = Array.isArray(s0.dates) ? s0.dates.filter(x => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x)) : [];
+    const only = dates.length ? "" : str(s0.only, 60);
+    out.slots.push({ c, day: Math.round(day), s, e, what: (str(s0.what, 60) || "Class") + (only ? " · " + only : ""), room: str(s0.room, 80), ...(dates.length ? { dates } : {}) });
+  }
+  return out;
+}
+const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const hhmm = h => { const m = Math.round(h * 60); return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
+
+function occurrencesOn(sched, ch, d) {
+  const iso = isoDate(d), out = [];
+  const inRange = c => (!c.from || iso >= c.from) && (!c.to || iso <= c.to);
+  for (const sl0 of sched.slots) {
+    const sl = { ...sl0 }; let status = "", note = "";
+    for (const c of ch.filter(c => c.type === "slot" && c.course === sl0.c && (c.day == null || +c.day === sl0.day) && (c.start == null || +c.start === sl0.s) && inRange(c))) {
+      if (c.newDay != null) sl.day = +c.newDay;
+      if (c.newStart != null) sl.s = +c.newStart;
+      if (c.newEnd != null) sl.e = +c.newEnd;
+      if (c.room) sl.room = c.room;
+      status = "changed"; note = c.note || "";
+    }
+    if (d.getDay() !== sl.day || (sl0.dates && !sl0.dates.includes(iso))) continue;
+    const hit = c => c.course === sl0.c && (c.start == null || +c.start === sl0.s);
+    const room = ch.filter(c => c.type === "room" && hit(c) && (c.date ? c.date === iso : inRange(c))).pop();
+    if (room) { sl.room = room.room || sl.room; status = status || "room"; note = room.note || note; }
+    const cancel = ch.find(c => c.type === "cancel" && hit(c) && c.date === iso);
+    const moved = ch.find(c => c.type === "move" && hit(c) && c.date === iso);
+    out.push({ slot: sl, status: cancel ? "cancelled" : moved ? "moved" : status, note: (cancel || moved)?.note || note });
+  }
+  for (const c of ch.filter(c => (c.type === "extra" || c.type === "exam") && c.date === iso && c.course && sched.courses[c.course])) {
+    const s = +(c.start ?? 8) || 8;
+    out.push({ slot: { c: c.course, day: d.getDay(), s, e: +(c.end ?? 0) || s + 2, what: c.what || (c.type === "exam" ? "Exam" : "Extra session"), room: c.room || "" }, status: c.type, note: c.note || "" });
+  }
+  for (const c of ch.filter(c => c.type === "move" && (c.newDate || c.date) === iso && c.course && sched.courses[c.course])) {
+    const base = sched.slots.find(x => x.c === c.course && (c.start == null || x.s === +c.start));
+    const s = c.newStart != null ? +c.newStart : base?.s ?? 8;
+    out.push({ slot: { c: c.course, day: d.getDay(), s, e: c.newEnd != null ? +c.newEnd : base?.e ?? s + 2, what: base?.what || "Session", room: c.room || base?.room || "" }, status: "movedin", note: c.note || "" });
+  }
+  return out.sort((a, b) => a.slot.s - b.slot.s);
+}
+const STATUS = { cancelled: "cancelled", moved: "moved to another day", room: "room changed", changed: "changed", extra: "extra session", exam: "exam", movedin: "moved here" };
+const DAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+export function timetable(userId, from, days) {
+  const personal = docs(userId, "personal").find(r => r.id === "schedule");
+  const sched = cleanSchedule(personal);
+  const changes = docs(userId, "schedule").flatMap(a => Array.isArray(a.changes) ? a.changes.filter(c => c && typeof c === "object") : []);
+  if (!sched.slots.length) return { days: [], note: "No timetable saved yet. Import one in the app under Timetable." };
+  const out = [];
+  for (let i = 0; i < days; i++) {
+    const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i);
+    const classes = occurrencesOn(sched, changes, d).map(o => ({
+      course: sched.courses[o.slot.c]?.name || o.slot.c, start: hhmm(o.slot.s), end: hhmm(o.slot.e), what: o.slot.what,
+      ...(o.slot.room ? { room: o.slot.room } : {}), ...(o.status ? { status: STATUS[o.status] || o.status } : {}), ...(o.note ? { note: o.note } : {})
+    }));
+    out.push({ date: isoDate(d), day: DAY[d.getDay()], classes });
+  }
+  return { days: out };
+}
+
+// ---------- Marks and flashcards ----------
+const colorOf = m => m.color || "yellow";
+const kindOf = m => colorOf(m) === "blue" ? "unclear" : colorOf(m) === "pink" ? "exam" : "learn";
+const isDue = m => !m.srs || (m.srs.due || 0) <= Date.now();
+const clip = (s, n) => { s = String(s || "").trim(); return s.length > n ? s.slice(0, n) + "…" : s; };
+
+function markRows(userId) {
+  const all = library(userId);
+  const byId = new Map(all.map(r => [r.id, r]));
+  const courseOf = m => { const r = byId.get(m.bookId); const c = r && byId.get(r.courseId); return { item: r ? r.title : m.bookTitle || "", courseId: r ? r.courseId || null : null, course: c ? c.title : "" }; };
+  return docs(userId, "marks").map(m => ({ m, ...courseOf(m) }));
+}
+
+export function marks(userId, { kind = null, courseId = null, itemId = null, limit = 40 } = {}) {
+  const rows = markRows(userId).filter(({ m, courseId: cid }) => (!kind || kindOf(m) === kind) && (!courseId || cid === courseId) && (!itemId || m.bookId === itemId))
+    .sort((a, b) => (b.m.updated || b.m.added || 0) - (a.m.updated || a.m.added || 0));
+  return {
+    total: rows.length,
+    marks: rows.slice(0, limit).map(({ m, item, course }) => ({
+      kind: kindOf(m), course, item, ...(m.page ? { page: m.page } : {}), ...(m.section ? { section: clip(m.section, 120) } : {}),
+      ...(m.text ? { text: clip(m.text, 600) } : {}), ...(m.note ? { note: clip(m.note, 600) } : {}), ...(m.ai ? { explanation: clip(m.ai, 1500) } : {})
+    }))
+  };
+}
+
+export function dueFlashcards(userId, { courseId = null, limit = 20 } = {}) {
+  const rows = markRows(userId).filter(({ m, courseId: cid }) => kindOf(m) === "learn" && m.ai && isDue(m) && (!courseId || cid === courseId))
+    .sort((a, b) => ((a.m.srs && a.m.srs.due) || 0) - ((b.m.srs && b.m.srs.due) || 0));
+  return {
+    due: rows.length,
+    cards: rows.slice(0, limit).map(({ m, item, course }) => ({
+      course, item, ...(m.page ? { page: m.page } : {}), front: clip(m.text || m.section || "(a marked area of the page)", 400),
+      back: clip(String(m.ai).replace(/^\*\*[^*]+\*\*\s*/, ""), 1500), ...(m.srs && m.srs.reps ? { reviews: m.srs.reps } : { new: true })
+    }))
+  };
+}
