@@ -193,15 +193,15 @@ ANTHROPIC_API_KEY=sk-ant-... npm run eval:timetable -- --model claude-haiku-5-5 
 npm run eval:timetable -- --mock                                                    # no key: checks the harness
 ```
 
-Results on 28 November 2026 (one run each):
+Results on 28 November 2026. The first round showed one weak spot, the German c.t./s.t. convention ("10–12 c.t." means 10:15–11:45, "s.t." means on the hour): Haiku ignored c.t., and Opus applied it to an s.t. class too. The prompt didn't mention the convention, so one sentence explaining it was added, and every model was run twice more:
 
-| Model (effort) | All 16: slot F1 | Standard 8 | Hard 8 | Perfect cases | Cost per run | Time |
-|---|---|---|---|---|---|---|
-| Claude Sonnet 5.5 (medium) | **100%** | 100% | 100% | 16/16 | $0.083 | 42 s |
-| Claude Opus 5.5 (high, the default) | 98.5% | 100% | 96.8% | 15/16 | $0.276 | 98 s |
-| Claude Haiku 5.5 (low) | 96.9% | 100% | 93.5% | 15/16 | $0.008 | 66 s |
+| Model (effort) | Slot F1 before the fix | Slot F1 after (2 runs) | Rooms after | Cost per run |
+|---|---|---|---|---|
+| Claude Opus 5.5 (high, the default) | 98.5% | **100%, 100%** | 100%, 100% | $0.28 |
+| Claude Sonnet 5.5 (medium) | 100% | **100%, 100%** | 98.5%, 98.5% | $0.09 |
+| Claude Haiku 5.5 (low) | 96.9% | **100%, 100%** | 98.5%, 98.5% | $0.01 |
 
-Rooms, session types and invented courses were perfect for all three. Every miss was the German c.t./s.t. convention ("10–12 c.t." means 10:15–11:45, "s.t." means on the hour): Haiku ignored c.t., and Opus applied it to an s.t. class too. The first version of this evaluation had only the standard eight cases, where all three models scored 100%, so it couldn't tell them apart; the hard cases were added for that. With one run per model the differences are small, so the next steps are repeated runs and spelling out c.t./s.t. in the prompt, then re-running before moving the task to a cheaper model.
+After the fix every model reads every class time correctly. The re-runs showed the next gap: Sonnet and Haiku kept the old room in the "room change from 16 November" case in both runs, while Opus used the new one. So Opus stays the default for this task for now. The first version of this evaluation had only the eight standard cases, where all three models scored 100% and couldn't be told apart; the hard cases were added for that.
 
 A run saves a report in `evals/timetable/results/`, so you can compare models and prompt changes. `--min-f1 0.9` makes it fail below a score, for use in CI.
 

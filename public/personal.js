@@ -144,6 +144,7 @@
       " \"slots\": [{\"c\": course key, \"day\": 1=Monday … 5=Friday (6=Saturday, 0=Sunday), \"s\": start hour, \"e\": end hour (decimals for minutes, e.g. 10.25 for 10:15), \"what\": \"Lecture\", \"Practical\", \"Exercise session\", \"Seminar\" or \"Tutorial\", \"room\": room and building as written, or \"\", \"only\": e.g. \"Every 2 weeks\" when it isn't weekly, else leave out, \"dates\": [\"YYYY-MM-DD\", …] the dates it takes place when it isn't every week, else leave out}],\n" +
       " \"notes\": {\"<course key>\": short note worth seeing, e.g. exceptions}, \"buildings\": [[building name, rooms used there]]}\n" +
       "Course keys: short lowercase ids made of letters and digits (e.g. \"num\", \"phys1\"). One slot per weekly session. Don't invent anything that isn't in the files.\n" +
+      "Times marked \"c.t.\" (cum tempore, common in German-speaking universities) start 15 minutes after the stated hour and end 15 minutes before the stated end: \"10–12 c.t.\" is s 10.25, e 11.75. Times marked \"s.t.\" (sine tempore) are exactly as stated. Apply this to each time on its own: only the times marked c.t. move.\n" +
       "If there's no timetable in the files, return {\"courses\": {}, \"slots\": []}.",
     program: () =>
       "Read this university student's study program (study plan, module overview, regulations) from the attached images and/or text, and return it as one JSON object. Today is " + today() + ".\n" +
