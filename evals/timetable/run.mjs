@@ -1,0 +1,146 @@
+// Timetable import evaluation: sends each case through the real app (the same prompt, the /api/claude proxy,
+// the JSON repair pass and the app's cleaning) and scores what comes back against the expected timetable.
+//
+//   ANTHROPIC_API_KEY=sk-ant-... npm run eval:timetable                  # the default model for this task
+//   ANTHROPIC_API_KEY=sk-ant-... npm run eval:timetable -- --model claude-sonnet-5-5 --effort medium
+//   npm run eval:timetable -- --mock                                     # no key, no cost: checks the harness
+//   options: --only id1,id2   --min-f1 0.9 (exit 1 below it)   --out file.json
+//
+// It runs its own server on a throwaway data folder and a free port, so it never touches ./data.
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+import { scoreCase, summarize } from "./score.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, "..", "..");
+const args = process.argv.slice(2);
+const opt = (name, dflt) => { const i = args.indexOf("--" + name); return i < 0 ? dflt : args[i + 1]; };
+const MOCK = args.includes("--mock");
+const MODEL = opt("model", ""), EFFORT = opt("effort", ""), MIN_F1 = Number(opt("min-f1", 0));
+const ONLY = opt("only", "") ? opt("only").split(",") : null;
+const OUT = opt("out", "");
+
+// ---------- The app's own prompt and cleaning (public/personal.js), so the evaluation can't drift from it ----------
+function loadPersonal() {
+  const stub = { textContent: "", append() {} };
+  const ctx = { window: {}, document: { createElement: () => ({ ...stub }), head: stub }, console };
+  vm.runInNewContext(fs.readFileSync(path.join(root, "public", "personal.js"), "utf8"), ctx);
+  return ctx.window.lsPersonal;
+}
+const personal = loadPersonal();
+
+const cases = JSON.parse(fs.readFileSync(path.join(here, "cases.json"), "utf8")).filter(c => !ONLY || ONLY.includes(c.id));
+if (!cases.length) { console.error("No cases match --only."); process.exit(2); }
+if (!MOCK && !process.env.ANTHROPIC_API_KEY) {
+  console.error("Set ANTHROPIC_API_KEY to run against the real model, or pass --mock to check the harness without one.");
+  process.exit(2);
+}
+
+const freePort = () => new Promise(res => { const s = net.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); }); });
+
+// --mock: a stand-in for the Anthropic API that answers with each case's expected timetable (it should score 100%)
+let current = null;
+function startOracle(port) {
+  return new Promise(res => {
+    const srv = http.createServer((req, rq) => {
+      req.resume(); req.on("end", () => {
+        const exp = current.expected, keys = {};
+        exp.courses.forEach((n, i) => { keys[n] = "c" + i; });
+        const answer = JSON.stringify({
+          courses: Object.fromEntries(exp.courses.map(n => [keys[n], { name: n }])),
+          slots: exp.slots.map(s => ({ c: keys[s.course], day: s.day, s: s.s, e: s.e, room: s.room, what: s.what[0], ...(s.notWeekly ? { only: "Every 2 weeks" } : {}) }))
+        });
+        const usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+        const msg = { id: "m", type: "message", role: "assistant", model: "mock", content: [], stop_reason: null, stop_sequence: null, usage };
+        rq.writeHead(200, { "content-type": "text/event-stream" });
+        const ev = (t, d) => rq.write(`event: ${t}\ndata: ${JSON.stringify({ type: t, ...d })}\n\n`);
+        ev("message_start", { message: msg });
+        ev("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+        ev("content_block_delta", { index: 0, delta: { type: "text_delta", text: answer } });
+        ev("content_block_stop", { index: 0 });
+        ev("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 0 } });
+        ev("message_stop", {}); rq.end();
+      });
+    }).listen(port, "127.0.0.1", () => res(srv));
+  });
+}
+
+async function main() {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), "sm-eval-"));
+  const port = await freePort(), base = `http://127.0.0.1:${port}`;
+  let oracle = null;
+  const env = { ...process.env, DATA_DIR: data, PORT: String(port), HOST: "127.0.0.1", OPEN_BROWSER: "0" };
+  if (MOCK) {
+    const mp = await freePort(); oracle = await startOracle(mp);
+    Object.assign(env, { ANTHROPIC_API_KEY: "sk-ant-mock-not-a-real-key-000000", ANTHROPIC_BASE_URL: `http://127.0.0.1:${mp}` });
+  }
+  const server = spawn(process.execPath, ["--no-warnings", "server/index.js"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
+  let log = ""; server.stdout.on("data", d => log += d); server.stderr.on("data", d => log += d);
+  const stop = () => { server.kill(); oracle?.close(); fs.rmSync(data, { recursive: true, force: true }); };
+  try {
+    for (let i = 0; !log.includes("is running at"); i++) { if (i > 100) throw new Error("The server didn't start:\n" + log); await new Promise(r => setTimeout(r, 100)); }
+
+    // The first account on a fresh install gets the server's ANTHROPIC_API_KEY
+    const headers = { "Content-Type": "application/json", Origin: base };
+    const su = await fetch(base + "/api/auth/signup", { method: "POST", headers, body: JSON.stringify({ email: "eval@example.test", password: "eval-" + Math.random().toString(36).slice(2) + "-pw" }) });
+    if (!su.ok) throw new Error("Sign-up failed: " + await su.text());
+    const cookie = su.headers.get("set-cookie").split(";")[0];
+    const me = await (await fetch(base + "/api/me", { headers: { cookie } })).json();
+    const H = { ...headers, cookie, "X-CSRF-Token": me.csrf };
+    if (MODEL || EFFORT) {
+      const r = await fetch(base + "/api/models", { method: "PUT", headers: H, body: JSON.stringify({ tasks: { scheduleImport: { provider: "anthropic", ...(MODEL ? { model: MODEL } : { model: "claude-opus-5-5" }), ...(EFFORT ? { effort: EFFORT } : {}) } } }) });
+      if (!r.ok) throw new Error("Couldn't set the model: " + await r.text());
+    }
+
+    const results = [];
+    for (const c of cases) {
+      current = c;
+      // Built exactly as public/personal.js does for pasted text and uploaded images
+      const text = c.text ? "[pasted text]\n" + c.text + "\n" : "";
+      const prompt = personal.prompt("schedule") + (text ? "\n\nTEXT OF THE FILES:\n\"\"\"\n" + text + "\n\"\"\"" : "");
+      const images = c.image ? [{ media_type: "image/png", data: fs.readFileSync(path.join(here, c.image)).toString("base64") }] : undefined;
+      const t0 = Date.now();
+      let done = null, error = null;
+      try {
+        const r = await fetch(base + "/api/claude", { method: "POST", headers: H, body: JSON.stringify({ json: true, task: "scheduleImport", prompt, ...(images ? { images } : {}) }) });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).message || "HTTP " + r.status);
+        for (const block of (await r.text()).split("\n\n")) {
+          if (!block.startsWith("data: ")) continue;
+          const ev = JSON.parse(block.slice(6));
+          if (ev.type === "done") done = ev;
+          if (ev.type === "error") throw new Error(ev.message);
+        }
+        if (!done) throw new Error("No answer.");
+        if (done.json == null) throw new Error("The answer wasn't valid JSON, even after the repair pass.");
+      } catch (e) { error = e.message; }
+      const cleaned = done && done.json != null ? personal.clean("schedule", done.json) : { courses: {}, slots: [] };
+      const score = scoreCase(c.expected, cleaned);
+      results.push({ id: c.id, about: c.about, model: done?.model || "", ms: Date.now() - t0, cost: done?.cost || 0, error, score });
+      const pct = x => x == null ? "  -  " : String(Math.round(x * 100)).padStart(3) + "%";
+      console.log(`${c.id.padEnd(16)} F1 ${pct(score.f1)}  rooms ${pct(score.room)}  types ${pct(score.what)}  ${score.counts.found}/${score.counts.expected} slots` +
+        (score.counts.got > score.counts.found ? `, ${score.counts.got - score.counts.found} extra` : "") + (error ? `  ERROR: ${error}` : ""));
+      for (const line of [...score.missed.map(m => "missed  " + m), ...score.extra.map(m => "extra   " + m), ...score.wrongRoom.map(m => "room    " + m),
+        ...score.wrongType.map(m => "type    " + m), ...score.invented.map(m => "invented course " + m), ...(score.notWeekly === false ? ["not marked as every-other-week"] : [])]) console.log("    " + line);
+    }
+
+    const total = summarize(results);
+    const pct = x => x == null ? "-" : (x * 100).toFixed(1) + "%";
+    console.log(`\n${total.cases} cases, ${total.perfect} perfect · slot F1 ${pct(total.f1)} (precision ${pct(total.precision)}, recall ${pct(total.recall)})` +
+      ` · rooms ${pct(total.room)} · types ${pct(total.what)} · invented courses ${total.invented} · errors ${total.errors}` +
+      ` · $${total.costUSD.toFixed(3)} · ${total.seconds.toFixed(0)} s` + (MOCK ? " · mock" : ` · ${results.find(r => r.model)?.model || ""}`));
+
+    const report = { at: new Date().toISOString(), mock: MOCK, model: results.find(r => r.model)?.model || MODEL || "default", effort: EFFORT || "default", total, results };
+    const out = OUT || (MOCK ? "" : path.join(here, "results", `${report.at.slice(0, 10)}-${report.model}${EFFORT ? "-" + EFFORT : ""}.json`));
+    if (out) { fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, JSON.stringify(report, null, 2) + "\n"); console.log("Report: " + path.relative(process.cwd(), out)); }
+    if (MIN_F1 && total.f1 < MIN_F1) { console.error(`Slot F1 ${pct(total.f1)} is below --min-f1 ${MIN_F1}.`); process.exitCode = 1; }
+    return report;
+  } finally { stop(); }
+}
+
+main().catch(e => { console.error(e.message || e); process.exit(1); });

@@ -224,5 +224,7 @@
     .lsp-replace { margin-top: 28px; }`;
   document.head.append(css);
 
-  window.lsPersonal = { load, schedule: () => SCHED, program: () => PROG, renderSetup, addReplace };
+  window.lsPersonal = { load, schedule: () => SCHED, program: () => PROG, renderSetup, addReplace,
+    // the exact prompt and cleaning the import uses, for the timetable evaluation (evals/timetable)
+    prompt: kind => PROMPT[kind](), clean: (kind, raw) => CLEAN[kind](raw) };
 })();

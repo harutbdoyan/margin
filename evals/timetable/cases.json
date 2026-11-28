@@ -1,0 +1,112 @@
+[
+  {
+    "id": "en-table",
+    "about": "A plain weekly table copied from a university portal",
+    "text": "Winter Semester 2026/27 - Personal Timetable\n\nDay | Time | Course | Type | Room\nMonday | 08:00-10:00 | Linear Algebra | Lecture | MI HS 1\nMonday | 10:15-12:00 | Algorithms and Data Structures | Lecture | MW 2001\nTuesday | 12:00-14:00 | Database Systems | Lecture | MI HS 2\nTuesday | 14:00-16:00 | Linear Algebra | Tutorial | 00.08.038\nWednesday | 10:00-12:00 | Introduction to Machine Learning | Lecture | MI HS 1\nThursday | 08:00-10:00 | Database Systems | Exercise session | 02.07.023\nFriday | 12:00-14:00 | Algorithms and Data Structures | Lecture | MW 2001",
+    "expected": {
+      "courses": ["Linear Algebra", "Algorithms and Data Structures", "Database Systems", "Introduction to Machine Learning"],
+      "slots": [
+        { "course": "Linear Algebra", "day": 1, "s": 8, "e": 10, "room": "MI HS 1", "what": ["Lecture"] },
+        { "course": "Algorithms and Data Structures", "day": 1, "s": 10.25, "e": 12, "room": "MW 2001", "what": ["Lecture"] },
+        { "course": "Database Systems", "day": 2, "s": 12, "e": 14, "room": "MI HS 2", "what": ["Lecture"] },
+        { "course": "Linear Algebra", "day": 2, "s": 14, "e": 16, "room": "00.08.038", "what": ["Tutorial", "Exercise session"] },
+        { "course": "Introduction to Machine Learning", "day": 3, "s": 10, "e": 12, "room": "MI HS 1", "what": ["Lecture"] },
+        { "course": "Database Systems", "day": 4, "s": 8, "e": 10, "room": "02.07.023", "what": ["Exercise session", "Tutorial"] },
+        { "course": "Algorithms and Data Structures", "day": 5, "s": 12, "e": 14, "room": "MW 2001", "what": ["Lecture"] }
+      ]
+    }
+  },
+  {
+    "id": "de-list",
+    "about": "German list with weekday abbreviations, c.t. times and German session types",
+    "text": "Stundenplan WiSe 26/27\n\nAnalysis I\n  Vorlesung: Mo 10:15–11:45, Hörsaal H 12 (Hauptgebäude)\n  Übung: Do 14:15–15:45, Raum S 03\n\nTheoretische Informatik\n  Vorlesung: Di 08:30–10:00, H 15\n  Vorlesung: Fr 08:30–10:00, H 15\n\nProgrammierpraktikum\n  Praktikum: Mi 13:00–17:00, CIP-Pool 2",
+    "expected": {
+      "courses": ["Analysis I", "Theoretische Informatik", "Programmierpraktikum"],
+      "slots": [
+        { "course": "Analysis I", "day": 1, "s": 10.25, "e": 11.75, "room": "H 12", "what": ["Lecture"] },
+        { "course": "Analysis I", "day": 4, "s": 14.25, "e": 15.75, "room": "S 03", "what": ["Exercise session", "Tutorial"] },
+        { "course": "Theoretische Informatik", "day": 2, "s": 8.5, "e": 10, "room": "H 15", "what": ["Lecture"] },
+        { "course": "Theoretische Informatik", "day": 5, "s": 8.5, "e": 10, "room": "H 15", "what": ["Lecture"] },
+        { "course": "Programmierpraktikum", "day": 3, "s": 13, "e": 17, "room": "CIP-Pool 2", "what": ["Practical"] }
+      ]
+    }
+  },
+  {
+    "id": "us-ampm",
+    "about": "US style: MWF / TTh day codes and 12-hour times that must be expanded into one slot per day",
+    "text": "Fall 2026 class schedule\n\nCS 2110  Object-Oriented Programming  LEC  MWF  9:05 AM - 9:55 AM  Statler Hall 185\nMATH 2210  Linear Algebra  LEC  TTh  1:00 PM - 2:15 PM  Malott 251\nCS 2110  Object-Oriented Programming  DIS  W  7:30 PM - 8:20 PM  Hollister 312",
+    "expected": {
+      "courses": ["Object-Oriented Programming", "Linear Algebra"],
+      "slots": [
+        { "course": "Object-Oriented Programming", "day": 1, "s": 9.0833, "e": 9.9167, "room": "Statler Hall 185", "what": ["Lecture"] },
+        { "course": "Object-Oriented Programming", "day": 3, "s": 9.0833, "e": 9.9167, "room": "Statler Hall 185", "what": ["Lecture"] },
+        { "course": "Object-Oriented Programming", "day": 5, "s": 9.0833, "e": 9.9167, "room": "Statler Hall 185", "what": ["Lecture"] },
+        { "course": "Linear Algebra", "day": 2, "s": 13, "e": 14.25, "room": "Malott 251", "what": ["Lecture"] },
+        { "course": "Linear Algebra", "day": 4, "s": 13, "e": 14.25, "room": "Malott 251", "what": ["Lecture"] },
+        { "course": "Object-Oriented Programming", "day": 3, "s": 19.5, "e": 20.3333, "room": "Hollister 312", "what": ["Seminar", "Tutorial", "Exercise session"] }
+      ]
+    }
+  },
+  {
+    "id": "biweekly",
+    "about": "A lab that runs every second week on given dates, next to weekly sessions",
+    "text": "Physics I - Spring 2027\n\nLecture: every Monday and Wednesday, 9:00-10:30, Building 4, Room 101\nLab: Thursdays 14:00-17:00 in the Physics Lab (B4 -1.12), every second week only: 2027-03-04, 2027-03-18, 2027-04-01, 2027-04-15\nProblem class: Friday 11:00-12:00, Room 4.207",
+    "expected": {
+      "courses": ["Physics I"],
+      "slots": [
+        { "course": "Physics I", "day": 1, "s": 9, "e": 10.5, "room": "Room 101", "what": ["Lecture"] },
+        { "course": "Physics I", "day": 3, "s": 9, "e": 10.5, "room": "Room 101", "what": ["Lecture"] },
+        { "course": "Physics I", "day": 4, "s": 14, "e": 17, "room": "B4 -1.12", "what": ["Practical"], "notWeekly": true },
+        { "course": "Physics I", "day": 5, "s": 11, "e": 12, "room": "4.207", "what": ["Exercise session", "Tutorial", "Seminar"] }
+      ]
+    }
+  },
+  {
+    "id": "noisy-email",
+    "about": "An email with the timetable in the middle of unrelated text; the office hours and the exam are not weekly classes",
+    "text": "Subject: Welcome to the semester!\n\nHi everyone,\n\nwelcome back. A few organisational things first: the library opens at 8:00 and the cafeteria has a new menu. Remember to register for the sports course by Friday.\n\nHere is your class plan for the first-year cohort:\n- Microeconomics, lecture, Tuesdays 10:00 to 12:00, Room A-101\n- Statistics, lecture, Thursdays 08:00 to 10:00, Room A-204\n- Statistics, tutorial, Thursdays 16:00 to 17:30, Room C-12\n\nMy office hours are on Mondays from 15:00 to 16:00 in my office (B-310), no appointment needed.\nThe midterm exam is on 2026-12-10.\n\nBest,\nDr. Novak",
+    "expected": {
+      "courses": ["Microeconomics", "Statistics"],
+      "slots": [
+        { "course": "Microeconomics", "day": 2, "s": 10, "e": 12, "room": "A-101", "what": ["Lecture"] },
+        { "course": "Statistics", "day": 4, "s": 8, "e": 10, "room": "A-204", "what": ["Lecture"] },
+        { "course": "Statistics", "day": 4, "s": 16, "e": 17.5, "room": "C-12", "what": ["Tutorial", "Exercise session"] }
+      ]
+    }
+  },
+  {
+    "id": "not-a-timetable",
+    "about": "A course description with no class times: the right answer is an empty timetable",
+    "text": "Course description: Introduction to Philosophy\n\nThis course introduces the main questions of philosophy: what we can know, how we should act and what a good life is. Readings include classical and contemporary texts. Assessment: one essay (40%) and a final exam (60%). Workload: 6 ECTS. Prerequisites: none.",
+    "expected": { "courses": [], "slots": [] }
+  },
+  {
+    "id": "image-grid",
+    "about": "A screenshot of a weekly grid (image only, no text)",
+    "image": "images/grid.png",
+    "expected": {
+      "courses": ["Numerical Methods", "Operating Systems", "Technical English"],
+      "slots": [
+        { "course": "Numerical Methods", "day": 1, "s": 9, "e": 11, "room": "HS 3", "what": ["Lecture"] },
+        { "course": "Operating Systems", "day": 2, "s": 11, "e": 13, "room": "HS 1", "what": ["Lecture"] },
+        { "course": "Numerical Methods", "day": 3, "s": 14, "e": 16, "room": "SR 2.04", "what": ["Exercise session", "Tutorial"] },
+        { "course": "Operating Systems", "day": 4, "s": 9, "e": 11, "room": "Lab 0.12", "what": ["Practical"] },
+        { "course": "Technical English", "day": 5, "s": 10, "e": 11.5, "room": "SR 1.01", "what": ["Seminar"] }
+      ]
+    }
+  },
+  {
+    "id": "image-de",
+    "about": "A German timetable as an image, with a 'Kurs' evening course",
+    "image": "images/de.png",
+    "expected": {
+      "courses": ["Deutsch B1", "Mathematik für Informatiker"],
+      "slots": [
+        { "course": "Mathematik für Informatiker", "day": 1, "s": 8.25, "e": 9.75, "room": "MI HS 1", "what": ["Lecture"] },
+        { "course": "Mathematik für Informatiker", "day": 3, "s": 10.25, "e": 11.75, "room": "00.08.038", "what": ["Exercise session", "Tutorial"] },
+        { "course": "Deutsch B1", "day": 2, "s": 18, "e": 19.5, "room": "Sprachenzentrum 2.11", "what": ["Seminar", "Lecture", "Tutorial"] },
+        { "course": "Deutsch B1", "day": 4, "s": 18, "e": 19.5, "room": "Sprachenzentrum 2.11", "what": ["Seminar", "Lecture", "Tutorial"] }
+      ]
+    }
+  }
+]

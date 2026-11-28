@@ -12,7 +12,8 @@
     "user:add": "node --env-file-if-exists=.env scripts/add-user.mjs",
     "import": "node --env-file-if-exists=.env scripts/import-data.mjs",
     "typecheck": "tsc --noEmit -p .",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "eval:timetable": "node --env-file-if-exists=.env evals/timetable/run.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.12.0",
