@@ -13,7 +13,8 @@
     "import": "node --env-file-if-exists=.env scripts/import-data.mjs",
     "typecheck": "tsc --noEmit -p .",
     "test": "node --test test/*.test.mjs",
-    "eval:timetable": "node --env-file-if-exists=.env evals/timetable/run.mjs"
+    "eval:timetable": "node --env-file-if-exists=.env evals/timetable/run.mjs",
+    "eval:quiz": "node --env-file-if-exists=.env evals/quiz/run.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.12.0",

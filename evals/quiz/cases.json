@@ -1,0 +1,244 @@
+[
+  {
+    "id": "eigen",
+    "lang": "en",
+    "item": {
+      "title": "Eigenvalues and eigenvectors",
+      "course": "Linear Algebra",
+      "author": "Prof. Dr. Weber",
+      "kind": "lecture"
+    },
+    "pages": [
+      "Definition. Let A be an n×n matrix. A number λ is an eigenvalue of A if there is a vector v ≠ 0 with Av = λv. Every such v is an eigenvector for λ. The zero vector is never an eigenvector.",
+      "Finding eigenvalues. λ is an eigenvalue exactly when A − λI is not invertible, i.e. det(A − λI) = 0. The polynomial p(λ) = det(A − λI) is the characteristic polynomial; it has degree n, so A has at most n distinct eigenvalues. Example: A = [[2, 1], [1, 2]] gives p(λ) = (2 − λ)² − 1 = (λ − 1)(λ − 3), so λ = 1 and λ = 3.",
+      "Eigenspaces. For an eigenvalue λ, the eigenspace E_λ = ker(A − λI). Its dimension is the geometric multiplicity; the multiplicity of λ as a root of p is the algebraic multiplicity. Always 1 ≤ geometric ≤ algebraic.",
+      "Diagonalization. A is diagonalizable (A = PDP⁻¹ with D diagonal) if and only if it has n linearly independent eigenvectors, i.e. geometric = algebraic multiplicity for every eigenvalue. n distinct eigenvalues are sufficient but not necessary. Real symmetric matrices are always diagonalizable with an orthogonal P."
+    ],
+    "topics": [
+      "eigenvalue definition",
+      "characteristic polynomial",
+      "eigenspace",
+      "geometric vs algebraic multiplicity",
+      "diagonalization criterion",
+      "symmetric matrices"
+    ]
+  },
+  {
+    "id": "dijkstra",
+    "lang": "en",
+    "item": {
+      "title": "Shortest paths",
+      "course": "Algorithms and Data Structures",
+      "author": "Prof. Dr. Lang",
+      "kind": "slides"
+    },
+    "pages": [
+      "Single-source shortest paths. Given a directed graph with edge weights w(u, v) and a start node s, find the shortest distance d(v) from s to every node v.",
+      "Dijkstra's algorithm. Keep a priority queue of nodes keyed by tentative distance. Repeatedly remove the node u with the smallest key, mark it final, and relax each edge (u, v): if d(u) + w(u, v) < d(v), set d(v) = d(u) + w(u, v). With a binary heap the running time is O((V + E) log V).",
+      "Why non-negative weights matter. Dijkstra assumes that once a node is removed from the queue its distance can no longer improve. A negative edge found later could still shorten that path, so the algorithm can return wrong distances. For graphs with negative edges (but no negative cycles) use Bellman–Ford, which relaxes all edges V − 1 times, in O(V·E).",
+      "Negative cycles. If a cycle reachable from s has negative total weight, shortest paths are undefined. Bellman–Ford detects this: if any edge can still be relaxed after V − 1 rounds, there is a negative cycle."
+    ],
+    "topics": [
+      "Dijkstra procedure",
+      "relaxation",
+      "running time with a heap",
+      "negative edges break Dijkstra",
+      "Bellman-Ford",
+      "negative cycle detection"
+    ]
+  },
+  {
+    "id": "normal-forms",
+    "lang": "en",
+    "item": {
+      "title": "Normalization",
+      "course": "Database Systems",
+      "author": "Dr. Kaiser",
+      "kind": "slides"
+    },
+    "pages": [
+      "Functional dependencies. X → Y holds in a relation if any two rows that agree on X also agree on Y. A key is a minimal set of attributes that functionally determines all attributes.",
+      "First and second normal form. 1NF: every attribute holds a single atomic value. 2NF: 1NF and no non-key attribute depends on only part of a composite key (no partial dependency).",
+      "Third normal form. 3NF: 2NF and no non-key attribute depends on another non-key attribute (no transitive dependency). Formally, for every non-trivial FD X → A, X is a superkey or A is part of some key.",
+      "BCNF. Boyce–Codd normal form requires that for every non-trivial FD X → Y, X is a superkey. BCNF is stricter than 3NF. A decomposition into BCNF is always lossless if done correctly, but it may not preserve all dependencies; a 3NF decomposition can always preserve them."
+    ],
+    "topics": [
+      "functional dependency",
+      "key",
+      "2NF partial dependency",
+      "3NF transitive dependency",
+      "BCNF definition",
+      "dependency preservation trade-off"
+    ]
+  },
+  {
+    "id": "bias-variance",
+    "lang": "en",
+    "item": {
+      "title": "Generalization",
+      "course": "Introduction to Machine Learning",
+      "author": "Prof. Dr. Neumann",
+      "kind": "lecture"
+    },
+    "pages": [
+      "Training and test error. A model is fit on training data, but we care about its error on new data. The test error estimates this generalization error; the training error is usually optimistic.",
+      "Bias and variance. For squared loss, expected test error = bias² + variance + irreducible noise. Bias is error from wrong assumptions (too simple a model); variance is sensitivity to the particular training set (too flexible a model).",
+      "Underfitting and overfitting. A high-bias model underfits: both training and test error are high. A high-variance model overfits: training error is low but test error is high. Increasing model complexity typically lowers bias and raises variance.",
+      "Remedies. More training data reduces variance but not bias. Regularization (e.g. an L2 penalty) reduces variance at the cost of some bias. Choose complexity and regularization strength with a validation set or k-fold cross-validation, never with the test set."
+    ],
+    "topics": [
+      "training vs test error",
+      "bias-variance decomposition",
+      "underfitting",
+      "overfitting",
+      "more data reduces variance",
+      "regularization",
+      "cross-validation"
+    ]
+  },
+  {
+    "id": "folgen",
+    "lang": "de",
+    "item": {
+      "title": "Folgen und Grenzwerte",
+      "course": "Analysis I",
+      "author": "Prof. Dr. Schmidt",
+      "kind": "lecture"
+    },
+    "pages": [
+      "Definition. Eine Folge (a_n) konvergiert gegen a, wenn es zu jedem ε > 0 ein N gibt, sodass |a_n − a| < ε für alle n ≥ N. Der Grenzwert ist eindeutig.",
+      "Beschränktheit. Jede konvergente Folge ist beschränkt. Die Umkehrung gilt nicht: (−1)^n ist beschränkt, aber nicht konvergent.",
+      "Monotonie. Eine monotone und beschränkte Folge konvergiert (Monotoniekriterium). Beispiel: a_n = 1 − 1/n ist monoton wachsend, durch 1 beschränkt und konvergiert gegen 1.",
+      "Rechenregeln. Konvergieren a_n → a und b_n → b, dann gilt a_n + b_n → a + b und a_n · b_n → a · b; ist b ≠ 0, dann a_n / b_n → a / b. Satz von Bolzano–Weierstraß: Jede beschränkte Folge besitzt eine konvergente Teilfolge."
+    ],
+    "topics": [
+      "Konvergenzdefinition",
+      "Eindeutigkeit des Grenzwerts",
+      "konvergent impliziert beschränkt",
+      "Monotoniekriterium",
+      "Rechenregeln",
+      "Bolzano-Weierstraß"
+    ]
+  },
+  {
+    "id": "first-law",
+    "lang": "en",
+    "item": {
+      "title": "The first law of thermodynamics",
+      "course": "Thermodynamics",
+      "author": "Prof. Dr. Brandt",
+      "kind": "lecture"
+    },
+    "pages": [
+      "Energy balance. For a closed system, ΔU = Q − W, where Q is the heat added to the system and W is the work done by the system. Internal energy U is a state function; Q and W depend on the process.",
+      "Boundary work. For a quasi-static process, W = ∫ p dV. At constant pressure W = p·ΔV; at constant volume W = 0, so ΔU = Q.",
+      "Ideal gas. For an ideal gas U depends only on temperature: ΔU = m·c_v·ΔT. In an isothermal process ΔU = 0, so Q = W. Example: 2 kg of air (c_v = 0.718 kJ/(kg·K)) heated at constant volume from 300 K to 350 K needs Q = 2 · 0.718 · 50 = 71.8 kJ.",
+      "Enthalpy. H = U + pV. At constant pressure, the heat added equals the change in enthalpy: Q = ΔH = m·c_p·ΔT, with c_p > c_v for gases."
+    ],
+    "topics": [
+      "energy balance sign convention",
+      "state vs process functions",
+      "boundary work",
+      "constant-volume heating calculation",
+      "isothermal ideal gas",
+      "enthalpy at constant pressure"
+    ]
+  },
+  {
+    "id": "hypothesis",
+    "lang": "en",
+    "item": {
+      "title": "Hypothesis testing",
+      "course": "Statistics",
+      "author": "Dr. Novak",
+      "kind": "slides"
+    },
+    "pages": [
+      "Hypotheses. The null hypothesis H₀ is the default claim (e.g. μ = 50); the alternative H₁ is what we look for evidence of (e.g. μ > 50). We never 'prove' H₀; we either reject it or fail to reject it.",
+      "Errors. A type I error rejects a true H₀; its probability is the significance level α (often 0.05). A type II error fails to reject a false H₀; its probability is β, and 1 − β is the power.",
+      "p-value. The p-value is the probability, assuming H₀ is true, of a result at least as extreme as the one observed. Reject H₀ if p ≤ α. The p-value is not the probability that H₀ is true.",
+      "Power. Power increases with a larger sample size, a larger true effect, and a larger α. For fixed n, lowering α lowers the type I error but raises the type II error."
+    ],
+    "topics": [
+      "null and alternative",
+      "fail to reject",
+      "type I error alpha",
+      "type II error and power",
+      "p-value meaning",
+      "p-value misconception",
+      "what increases power"
+    ]
+  },
+  {
+    "id": "deadlocks",
+    "lang": "en",
+    "item": {
+      "title": "Deadlocks",
+      "course": "Operating Systems",
+      "author": "Prof. Dr. Vogel",
+      "kind": "slides"
+    },
+    "pages": [
+      "Deadlock. A set of processes is deadlocked if each waits for a resource held by another process in the set, so none can continue.",
+      "Coffman conditions. A deadlock can only occur if all four hold at once: mutual exclusion, hold and wait, no preemption, and circular wait. Breaking any one of them prevents deadlock.",
+      "Prevention by ordering. If all processes request locks in one fixed global order, a circular wait is impossible. This is the most common technique in practice.",
+      "Avoidance and detection. The banker's algorithm grants a request only if the system stays in a safe state (some order lets every process finish). Detection instead lets deadlocks happen, finds cycles in the wait-for graph, and recovers by aborting or preempting a process."
+    ],
+    "topics": [
+      "deadlock definition",
+      "four Coffman conditions",
+      "breaking one condition",
+      "lock ordering",
+      "banker's algorithm safe state",
+      "detection with wait-for graph"
+    ]
+  },
+  {
+    "id": "elasticity",
+    "lang": "en",
+    "item": {
+      "title": "Price elasticity of demand",
+      "course": "Microeconomics",
+      "author": "Prof. Dr. Klein",
+      "kind": "lecture"
+    },
+    "pages": [
+      "Definition. The price elasticity of demand is ε = (%ΔQ) / (%ΔP). Because demand slopes down, ε is negative; we usually talk about its absolute value |ε|.",
+      "Classification. |ε| > 1: elastic (quantity reacts strongly). |ε| < 1: inelastic. |ε| = 1: unit elastic. Necessities with few substitutes tend to be inelastic; goods with close substitutes tend to be elastic.",
+      "Revenue. Total revenue R = P·Q. If demand is elastic, a price increase lowers revenue; if inelastic, a price increase raises revenue; at unit elasticity revenue is unchanged by small price changes.",
+      "Example. The price of a ticket rises from €10 to €11 (+10%) and sales fall from 1,000 to 850 (−15%). Then |ε| = 15 / 10 = 1.5: demand is elastic and revenue falls from €10,000 to €9,350."
+    ],
+    "topics": [
+      "elasticity formula",
+      "sign of elasticity",
+      "elastic vs inelastic",
+      "substitutes and necessities",
+      "revenue and elasticity",
+      "worked ticket example"
+    ]
+  },
+  {
+    "id": "derivatives",
+    "lang": "en",
+    "item": {
+      "title": "Rules of differentiation",
+      "course": "Calculus for Engineers",
+      "author": "Dr. Huber",
+      "kind": "exercise"
+    },
+    "pages": [
+      "Product rule: (f·g)′ = f′·g + f·g′. Quotient rule: (f/g)′ = (f′·g − f·g′) / g², where g ≠ 0.",
+      "Chain rule: (f(g(x)))′ = f′(g(x)) · g′(x). Example: d/dx sin(x²) = cos(x²) · 2x.",
+      "Common derivatives: (xⁿ)′ = n·xⁿ⁻¹, (eˣ)′ = eˣ, (ln x)′ = 1/x for x > 0, (sin x)′ = cos x, (cos x)′ = −sin x.",
+      "Exercise 3. Let f(x) = x²·eˣ. Then f′(x) = 2x·eˣ + x²·eˣ = eˣ(x² + 2x), so f′(1) = 3e ≈ 8.15. The tangent at x = 1 has slope 3e and passes through (1, e)."
+    ],
+    "topics": [
+      "product rule",
+      "quotient rule",
+      "chain rule",
+      "standard derivatives",
+      "worked product-rule exercise",
+      "tangent slope"
+    ]
+  }
+]

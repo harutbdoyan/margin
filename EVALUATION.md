@@ -10,7 +10,7 @@ A snapshot of the repository's state in late November 2026, updated after an ind
 | Types | `npm run typecheck` | clean |
 | Build | `npm run build` | every patch applies; main interface 269 kB JS / 71 kB CSS |
 | Dependencies | `npm audit --omit=dev` | 0 vulnerabilities |
-| AI quality | `npm run eval:timetable` | timetable import: 100% slot F1 on 16 cases for Opus, Sonnet and Haiku (see README) |
+| AI quality | `npm run eval:timetable`, `npm run eval:quiz` | timetable import: 100% slot F1 on 16 cases; quiz: 97% good questions with the profession card (see README) |
 
 Tests, type check and build run on every push to `main` and every pull request (`.github/workflows/ci.yml`). In November CI was failing because `package-lock.json` was out of sync for npm 10 (Node 22); that's fixed.
 
@@ -20,7 +20,7 @@ Tests, type check and build run on every push to `main` and every pull request (
 | --- | --- | --- |
 | Security | 8/10 | Host allowlist against DNS rebinding, strict CSP, origin + CSRF check on every change, scrypt passwords, hashed session tokens, lockout and rate limits, AES-256-GCM API keys, sandboxed uploads, per-account isolation, all covered by end-to-end tests. The review found three real gaps, now fixed and tested: `TRUST_PROXY=1` didn't trust the proxy (so behind one, every visitor shared a single login limit), cloud metadata addresses could be reached through IPv4-mapped IPv6 or a trailing dot, and the spend cap didn't count stopped requests. Remaining: the metadata check isn't pinned to the resolved address (see README "Security"). |
 | Correctness / tests | 8/10 | End-to-end suite against a real server process: auth, isolation, uploads, providers, proxies, the spend cap, the build and the evaluation harness. No browser tests. |
-| AI evaluation | 8/10 | The timetable import is measured on 16 cases with known answers through the real prompt and code, with repeated runs for decisions. The other AI features (explanations, quizzes) aren't measured yet. |
+| AI evaluation | 8/10 | The timetable import is measured on 16 cases with known answers, and the quiz on 10 course excerpts with a grader model's checklist, both through the real prompt and code. The quiz's profession card raised good questions from 92% to 97% and understanding questions from 65% to 88% (one run each), at more than double the cost. The tutor and explanations aren't measured yet. |
 | Architecture | 6/10 | Small, readable server. The client is an 8.9k-line legacy file changed through exact-string patches, plus a React shell in `src/`: two UI stacks and a patch layer that breaks when the source moves. |
 | Docs | 8/10 | README covers setup, AI providers, configuration, security, the evaluation and its results. |
 | Operations | 7/10 | One command to run, all state in `DATA_DIR`. `node:sqlite` still prints an experimental warning; there is no backup command. |
@@ -34,7 +34,7 @@ Tests, type check and build run on every push to `main` and every pull request (
 ## Risks and recommendations
 1. **Two UI stacks.** The React shell (`src/`) and the patched legacy workspace duplicate styles and navigation. Pick one direction and move screens over one at a time.
 2. **Patch fragility.** Every `patch()` must match exactly once, but the final provider-neutral rewording passes in `scripts/build-client.mjs` aren't counted. Fold old patches into the legacy file over time.
-3. **Measure the other AI features.** Explanations and quizzes are open-ended and need rubric-based or model-graded scoring.
+3. **Profession cards for the other AI features.** The quiz has a server-side system prompt with its professional standards and an evaluation; the tutor and the explanations should get the same, measured the same way.
 4. **No browser tests.** A small Playwright smoke test (sign up, open a course, add a mark, switch theme) would catch what the server suite can't.
 5. **Backups.** Add an `npm run backup` that copies `library.db` (via `VACUUM INTO`) and `assets/` with a timestamp.
 6. **Smaller items from the review, still open:** upload quota checks can race with parallel uploads, and uploads are buffered in memory; live-update streams (`/api/events`) aren't capped per account and stay open after sign-out; the sign-in page's tabs have no arrow-key navigation; colour variables are named after their light-mode hex value.

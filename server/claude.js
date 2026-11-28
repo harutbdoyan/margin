@@ -2,6 +2,7 @@
 // picks the model for that task (server/models.js, mapped to the user's provider in
 // server/providers.js), adds the key, streams the text back and logs the usage.
 import { assertSafeUrl } from "./netguard.js";
+import { cardFor } from "./prompts.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { db, getPrefs, monthSpend } from "./db.js";
 import { costUSD } from "./models.js";
@@ -50,6 +51,8 @@ function buildMessages(body) {
 }
 
 const JSON_SYSTEM = "Reply with a single JSON object only: no prose, no code fences. Use the exact keys the request asks for.";
+// The system prompt: the feature's profession card (server/prompts.js), then the JSON rule when JSON is wanted
+const systemFor = (task, json) => [cardFor(task), json ? JSON_SYSTEM : ""].filter(Boolean).join("\n\n");
 
 export function parseJsonLoose(text) {
   const t = String(text || "");
@@ -60,12 +63,13 @@ export function parseJsonLoose(text) {
 
 // ---------- Anthropic ----------
 async function runAnthropic({ key, route, msgs, json, signal, onText, partial }) {
+  const system = systemFor(route.task, json);
   const p = {
     model: route.model,
     max_tokens: MAX_TOKENS,
     thinking: { type: "adaptive" },
     output_config: { effort: route.effort },
-    ...(json ? { system: JSON_SYSTEM } : {}),
+    ...(system ? { system } : {}),
     messages: msgs.map(m => ({ role: m.role, content: m.images.length ? [...m.images.map(im => ({ type: "image", source: { type: "base64", ...im } })), { type: "text", text: m.text }] : m.text }))
   };
   // Opus and Sonnet: if a safety classifier declines, the API retries on a suitable fallback model in the same call
@@ -83,9 +87,10 @@ async function runAnthropic({ key, route, msgs, json, signal, onText, partial })
 const normAnthropic = u => ({ input: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), output: u.output_tokens || 0, cacheRead: u.cache_read_input_tokens || 0 });
 
 // ---------- OpenAI-compatible (OpenAI, Gemini, OpenRouter, Ollama, ...) ----------
-async function runOpenAI({ key, base, provider, model, msgs, json, signal, onText }) {
+async function runOpenAI({ key, base, provider, model, task, msgs, json, signal, onText }) {
+  const system = systemFor(task, json);
   const messages = [];
-  if (json) messages.push({ role: "system", content: JSON_SYSTEM });
+  if (system) messages.push({ role: "system", content: system });
   for (const m of msgs) {
     messages.push({ role: m.role, content: m.images.length
       ? [{ type: "text", text: m.text }, ...m.images.map(im => ({ type: "image_url", image_url: { url: `data:${im.media_type};base64,${im.data}` } }))]
@@ -143,7 +148,7 @@ async function runTask({ userId, task, prefs, msgs, json, signal, onText = () =>
   const { key } = keyFor(userId, route.provider);
   const out = route.provider === "anthropic"
     ? await runAnthropic({ key, route, msgs, json, signal, onText, partial })
-    : await runOpenAI({ key, base: baseFor(aiSettings(userId), route.provider), provider: route.provider, model: route.model, msgs, json, signal, onText });
+    : await runOpenAI({ key, base: baseFor(aiSettings(userId), route.provider), provider: route.provider, model: route.model, task: route.task, msgs, json, signal, onText });
   logUsage(userId, route.task, out.model, out.usage, out.cost);
   return { ...out, task: route.task };
 }

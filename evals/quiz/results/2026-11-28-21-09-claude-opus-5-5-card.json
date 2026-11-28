@@ -1,0 +1,2633 @@
+{
+  "at": "2026-11-28T21:09:22.444Z",
+  "mock": false,
+  "card": true,
+  "model": "claude-opus-5-5",
+  "effort": "default",
+  "judge": "claude-opus-5-5",
+  "label": "round 1",
+  "total": {
+    "cases": 10,
+    "errors": 0,
+    "good": 0.97,
+    "correctKey": 1,
+    "singleAnswer": 1,
+    "grounded": 1,
+    "understanding": 0.8800000000000001,
+    "distractors": 0.8833333333333332,
+    "explanation": 1,
+    "pageRef": 1,
+    "lengthGiveaway": 0.3,
+    "maxPositionShare": 0.29999999999999993,
+    "coverage": 1,
+    "formatErrors": 0,
+    "banned": 0,
+    "costUSD": 1.32858,
+    "judgeUSD": 0.612776
+  },
+  "results": [
+    {
+      "id": "eigen",
+      "model": "claude-opus-5-5",
+      "ms": 79664,
+      "cost": 0.153816,
+      "judgeCost": 0.06002,
+      "quiz": {
+        "title": "Quiz: Eigenvalues and eigenvectors",
+        "questions": [
+          {
+            "question": "Let $v$ be an eigenvector of the $n\\times n$ matrix $A$ for the eigenvalue $\\lambda = 3$. Which statement about the vector $2v$ is correct?",
+            "options": [
+              "$2v$ is an eigenvector of $A$ for the eigenvalue $3$",
+              "$2v$ is an eigenvector of $A$ for the eigenvalue $6$",
+              "$2v$ is an eigenvector of $A$ for the eigenvalue $\\tfrac{3}{2}$",
+              "$2v$ is not an eigenvector of $A$, since eigenvectors are unique"
+            ],
+            "answer": 0,
+            "explanation": "We have $A(2v) = 2Av = 2\\cdot 3v = 3(2v)$ and $2v \\neq 0$, so $2v$ is an eigenvector for the same eigenvalue $3$ (p. 1). The scalar $2$ scales the vector, not the eigenvalue, so $6$ is wrong."
+          },
+          {
+            "question": "For an $n\\times n$ matrix $A$ there is a vector $v \\neq 0$ with $Av = 0$. What follows?",
+            "options": [
+              "$v$ is not an eigenvector, because eigenvalues must be nonzero",
+              "$0$ is an eigenvalue of $A$, but $A$ is still invertible",
+              "$0$ is an eigenvalue of $A$ and $A$ is not invertible",
+              "$v$ is not an eigenvector, because $Av$ is the zero vector"
+            ],
+            "answer": 2,
+            "explanation": "$Av = 0\\cdot v$ with $v\\neq 0$ fits the definition of an eigenvector, with $\\lambda = 0$ (p. 1). Only the eigenvector itself must be nonzero, not the eigenvalue. Since $A - 0I = A$ has a nonzero kernel vector, $A$ is not invertible (p. 2)."
+          },
+          {
+            "question": "Why are the eigenvalues of $A$ found by solving $\\det(A-\\lambda I) = 0$?",
+            "options": [
+              "Because $A$ itself must be invertible for any eigenvectors to exist",
+              "Because $(A-\\lambda I)v=0$ has a solution $v\\neq 0$ exactly when $A-\\lambda I$ is not invertible",
+              "Because $\\det(A-\\lambda I)=0$ forces every eigenvector $v$ to equal the zero vector",
+              "Because the equation $\\det(A)=\\lambda$ holds for every eigenvalue $\\lambda$ of $A$"
+            ],
+            "answer": 1,
+            "explanation": "$Av=\\lambda v$ is equivalent to $(A-\\lambda I)v = 0$. This has a nonzero solution exactly when $A-\\lambda I$ is not invertible, which means $\\det(A-\\lambda I)=0$ (p. 2). Invertibility of $A$ itself plays no role."
+          },
+          {
+            "question": "Find the eigenvalues of $$A=\\begin{pmatrix}4&1\\\\2&3\\end{pmatrix}.$$",
+            "options": [
+              "$\\lambda = 3$ and $\\lambda = 4$",
+              "$\\lambda = -2$ and $\\lambda = -5$",
+              "$\\lambda = 7$ and $\\lambda = 10$",
+              "$\\lambda = 2$ and $\\lambda = 5$"
+            ],
+            "answer": 3,
+            "explanation": "$p(\\lambda) = (4-\\lambda)(3-\\lambda) - 2 = \\lambda^2 - 7\\lambda + 10 = (\\lambda-2)(\\lambda-5)$, so $\\lambda = 2$ and $\\lambda = 5$ (p. 2). The diagonal entries $3, 4$ are the eigenvalues only for triangular matrices, and $7, 10$ are coefficients of $p$, not its roots."
+          },
+          {
+            "question": "What is the largest possible number of distinct eigenvalues of a $3\\times 3$ matrix?",
+            "options": [
+              "$3$",
+              "$9$",
+              "$6$",
+              "infinitely many"
+            ],
+            "answer": 0,
+            "explanation": "The characteristic polynomial of an $n\\times n$ matrix has degree $n$, so there are at most $n = 3$ distinct eigenvalues (p. 2). There can be infinitely many eigenvectors, but not infinitely many eigenvalues."
+          },
+          {
+            "question": "Determine the algebraic and geometric multiplicity of the eigenvalue $\\lambda = 2$ of $$A=\\begin{pmatrix}2&1\\\\0&2\\end{pmatrix}.$$",
+            "options": [
+              "algebraic $2$, geometric $2$",
+              "algebraic $1$, geometric $1$",
+              "algebraic $2$, geometric $1$",
+              "algebraic $1$, geometric $2$"
+            ],
+            "answer": 2,
+            "explanation": "$p(\\lambda) = (2-\\lambda)^2$ gives algebraic multiplicity $2$. The matrix $A-2I=\\begin{pmatrix}0&1\\\\0&0\\end{pmatrix}$ has a one-dimensional kernel, so the geometric multiplicity is $1$ (p. 3). Assuming geometric $=$ algebraic is the typical mistake."
+          },
+          {
+            "question": "An eigenvalue $\\lambda$ of $A$ has algebraic multiplicity $3$. Which values are possible for its geometric multiplicity?",
+            "options": [
+              "only $3$",
+              "$0, 1, 2$ or $3$",
+              "$3$ or larger",
+              "$1, 2$ or $3$"
+            ],
+            "answer": 3,
+            "explanation": "Always $1 \\le$ geometric $\\le$ algebraic (p. 3), so the possible values are $1, 2, 3$. The value $0$ is impossible, because $E_\\lambda$ contains a nonzero eigenvector."
+          },
+          {
+            "question": "A $3\\times 3$ matrix has the eigenvalue $1$ with algebraic multiplicity $2$ and geometric multiplicity $1$, and the eigenvalue $4$ with algebraic multiplicity $1$. Is it diagonalizable?",
+            "options": [
+              "Yes, because it has $3$ eigenvalues counted with algebraic multiplicity",
+              "No, because it has only $2$ linearly independent eigenvectors",
+              "Yes, because every eigenvalue has geometric multiplicity at least $1$",
+              "No, because a diagonalizable matrix needs $3$ distinct eigenvalues"
+            ],
+            "answer": 1,
+            "explanation": "The geometric multiplicities add up to $1+1 = 2 < 3$, so there are not $n=3$ linearly independent eigenvectors (p. 4). The conclusion 'No' is right, but the reason in option D is wrong, because distinct eigenvalues are not necessary for diagonalizability."
+          },
+          {
+            "question": "A student claims: \"The identity matrix $I_3$ is not diagonalizable, because it does not have $3$ distinct eigenvalues.\" What is wrong with this claim?",
+            "options": [
+              "Nothing; without $3$ distinct eigenvalues no matrix is diagonalizable",
+              "$I_3$ does have $3$ distinct eigenvalues, namely $1, 1, 1$",
+              "$I_3$ is diagonalizable simply because it is an invertible matrix",
+              "Distinct eigenvalues are sufficient, not necessary; here $E_1 = \\mathbb{R}^3$"
+            ],
+            "answer": 3,
+            "explanation": "$n$ distinct eigenvalues are sufficient but not necessary (p. 4). For $I_3$ the only eigenvalue $1$ has geometric multiplicity $3$, equal to its algebraic multiplicity. Invertibility and diagonalizability are unrelated properties."
+          },
+          {
+            "question": "A real symmetric $4\\times 4$ matrix $A$ has the eigenvalue $5$ with algebraic multiplicity $3$. What is the geometric multiplicity of $5$?",
+            "options": [
+              "$3$",
+              "$1$",
+              "$4$",
+              "It cannot be determined without computing $\\ker(A-5I)$"
+            ],
+            "answer": 0,
+            "explanation": "Real symmetric matrices are always diagonalizable (p. 4), so geometric $=$ algebraic multiplicity for every eigenvalue, which gives $3$. For a general matrix one would have to compute $\\ker(A-5I)$, but symmetry settles it here."
+          }
+        ],
+        "anchor": {
+          "page": 1,
+          "phrase": "Let A be an n×n matrix."
+        }
+      },
+      "verdict": {
+        "questions": [
+          {
+            "i": 0,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "The 3/2 option does not match any realistic computation mistake."
+          },
+          {
+            "i": 1,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 2,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "Option C (every eigenvector forced to be zero) contradicts itself and is obviously wrong."
+          },
+          {
+            "i": 3,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 4,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": false,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "Direct recall of the stated fact 'at most n distinct eigenvalues' with n=3 plugged in. The option 6 has no plausible source."
+          },
+          {
+            "i": 5,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 6,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 7,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 8,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 9,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          }
+        ],
+        "topics_covered": [
+          "eigenvalue definition",
+          "characteristic polynomial",
+          "eigenspace",
+          "geometric vs algebraic multiplicity",
+          "diagonalization criterion",
+          "symmetric matrices"
+        ]
+      },
+      "score": {
+        "questions": 10,
+        "good": 1,
+        "correctKey": 1,
+        "singleAnswer": 1,
+        "grounded": 1,
+        "understanding": 0.9,
+        "distractors": 0.9,
+        "explanation": 1,
+        "pageRef": 1,
+        "lengthGiveaway": 0.2,
+        "formatErrors": 0,
+        "banned": 0,
+        "maxPositionShare": 0.3,
+        "coverage": 1,
+        "problems": [
+          "Q1: The 3/2 option does not match any realistic computation mistake.",
+          "Q3: Option C (every eigenvector forced to be zero) contradicts itself and is obviously wrong.",
+          "Q5: Direct recall of the stated fact 'at most n distinct eigenvalues' with n=3 plugged in. The option 6 has no plausible source."
+        ]
+      }
+    },
+    {
+      "id": "dijkstra",
+      "model": "claude-opus-5-5",
+      "ms": 73377,
+      "cost": 0.13354,
+      "judgeCost": 0.0592,
+      "quiz": {
+        "title": "Quiz: Shortest paths",
+        "questions": [
+          {
+            "question": "In the single-source shortest-path problem with start node $s$, what does $d(v)$ denote?",
+            "options": [
+              "The smallest number of edges on any path from $s$ to $v$",
+              "The weight of the cheapest single edge entering $v$",
+              "The smallest total weight of any path from $s$ to $v$",
+              "The smallest total weight of any path from $v$ back to $s$"
+            ],
+            "answer": 2,
+            "explanation": "$d(v)$ is the shortest distance from $s$ to $v$, so it uses edge weights $w(u,v)$ summed along a path (p. 1). Counting edges ignores the weights and would only match if all weights were equal."
+          },
+          {
+            "question": "Dijkstra's algorithm removes node $u$ with $d(u)=5$. The edge $(u,v)$ has $w(u,v)=3$, and currently $d(v)=10$. What is $d(v)$ after relaxing $(u,v)$?",
+            "options": [
+              "$13$",
+              "$8$",
+              "$10$",
+              "$3$"
+            ],
+            "answer": 1,
+            "explanation": "Since $d(u)+w(u,v)=5+3=8<10$, relaxation sets $d(v)=8$ (p. 2). The value $13$ comes from wrongly adding $w(u,v)$ to the old $d(v)$."
+          },
+          {
+            "question": "The priority queue in Dijkstra's algorithm holds $a$ (key $7$), $b$ (key $4$) and $c$ (key $9$). Node $c$ was inserted first. Which node is removed next and marked final?",
+            "options": [
+              "$c$, because it was inserted into the queue first",
+              "$c$, because it has the largest tentative distance",
+              "$a$, $b$ and $c$ together, because they are all neighbours of the last removed node",
+              "$b$, because it has the smallest tentative distance"
+            ],
+            "answer": 3,
+            "explanation": "Dijkstra repeatedly removes the node with the smallest key, here $b$ with key $4$ (p. 2). Removing by insertion order would make it a FIFO queue as in BFS, not a priority queue."
+          },
+          {
+            "question": "What is the running time of Dijkstra's algorithm when the priority queue is a binary heap?",
+            "options": [
+              "$O((V+E)\\log V)$",
+              "$O(V\\cdot E)$",
+              "$O(V+E)$",
+              "$O(V\\log V)$"
+            ],
+            "answer": 0,
+            "explanation": "Each node removal and each relaxation can cause a heap operation costing $O(\\log V)$, which gives $O((V+E)\\log V)$ (p. 2). $O(V\\cdot E)$ is the running time of Bellman–Ford, not Dijkstra."
+          },
+          {
+            "question": "Why can Dijkstra's algorithm return wrong distances when the graph contains a negative edge?",
+            "options": [
+              "The priority queue cannot hold negative keys, so some nodes are never removed from it",
+              "The relaxation test $d(u)+w(u,v)<d(v)$ is no longer meaningful once $w(u,v)$ is negative",
+              "A removed node is treated as final, but a negative edge found later could still shorten its path",
+              "Every negative edge creates a negative cycle, so the shortest distances become undefined"
+            ],
+            "answer": 2,
+            "explanation": "Dijkstra assumes a node's distance cannot improve after it is removed, and a later negative edge breaks this assumption (p. 3). A negative edge does not necessarily form a negative cycle, which is why Bellman–Ford can still solve such graphs."
+          },
+          {
+            "question": "A graph has edges $w(s,a)=2$, $w(s,b)=5$ and $w(b,a)=-4$. Dijkstra runs from $s$, and a node marked final is never updated again. What does Dijkstra report for $a$, and what is the true distance?",
+            "options": [
+              "Dijkstra reports $d(a)=2$; the true distance is $1$",
+              "Dijkstra reports $d(a)=1$; the true distance is $1$",
+              "Dijkstra reports $d(a)=2$; the true distance is $2$",
+              "Dijkstra reports $d(a)=2$; the true distance is $-4$"
+            ],
+            "answer": 0,
+            "explanation": "$a$ is removed with key $2$ before $b$ (key $5$), so it is final at $2$, while the path $s\\to b\\to a$ costs $5-4=1$ (p. 3). The value $-4$ uses only the last edge weight and ignores $w(s,b)$."
+          },
+          {
+            "question": "Bellman–Ford runs on a graph with $V=6$ nodes and $E=10$ edges. How many edge relaxations does it perform to compute the distances, without the extra negative-cycle check?",
+            "options": [
+              "$60$",
+              "$16$",
+              "$10$",
+              "$50$"
+            ],
+            "answer": 3,
+            "explanation": "Bellman–Ford relaxes all $E$ edges in each of $V-1$ rounds, so it performs $(6-1)\\cdot 10=50$ relaxations (p. 3). The value $60$ wrongly uses $V$ rounds instead of $V-1$."
+          },
+          {
+            "question": "In which situation does the material recommend Bellman–Ford, because Dijkstra may give wrong distances while shortest paths are still well-defined?",
+            "options": [
+              "All weights are positive, but the graph has many more edges than nodes",
+              "Some edges have negative weight, but no cycle has negative total weight",
+              "Some edges have weight zero, and all other weights are positive",
+              "A cycle with negative total weight is reachable from the start node $s$"
+            ],
+            "answer": 1,
+            "explanation": "The material recommends Bellman–Ford for graphs with negative edges but no negative cycles (p. 3). If a negative cycle is reachable from $s$, shortest paths are undefined, and Bellman–Ford can only detect the cycle (p. 4)."
+          },
+          {
+            "question": "How does Bellman–Ford detect a negative cycle that is reachable from $s$?",
+            "options": [
+              "After $V-1$ rounds, some edge $(u,v)$ can still be relaxed",
+              "After $V-1$ rounds, some distance $d(v)$ is negative",
+              "After $V-1$ rounds, some node still has $d(v)=\\infty$",
+              "Before the first round, the graph contains a negative edge"
+            ],
+            "answer": 0,
+            "explanation": "If any edge can still be relaxed after $V-1$ rounds, a negative cycle exists (p. 4). A negative $d(v)$ can occur through negative edges without any negative cycle."
+          },
+          {
+            "question": "A graph has edges $w(s,a)=1$, $w(a,b)=2$ and $w(b,a)=x$. For which value of $x$ are the shortest paths from $s$ undefined?",
+            "options": [
+              "$x=1$",
+              "$x=-1$",
+              "$x=-2$",
+              "$x=-3$"
+            ],
+            "answer": 3,
+            "explanation": "The cycle $a\\to b\\to a$ has total weight $2+x$, which is negative only for $x<-2$. So $x=-3$ makes shortest paths undefined (p. 4). With $x=-2$ the cycle weight is $0$, which is not negative, so distances stay defined."
+          }
+        ],
+        "anchor": {
+          "page": 1,
+          "phrase": "Given a directed graph with edge weights"
+        }
+      },
+      "verdict": {
+        "questions": [
+          {
+            "i": 0,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": false,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "Mostly asks students to recall the definition of d(v) from page 1. 'Cheapest single edge entering v' is a weak distractor."
+          },
+          {
+            "i": 1,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 2,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "The option 'remove all three together' is obviously wrong."
+          },
+          {
+            "i": 3,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": false,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": "Pure recall of the complexity formula stated on page 2."
+          },
+          {
+            "i": 4,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 5,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 6,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 7,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 8,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "The option 'some node still has d(v)=∞' has no real connection to negative cycles, so few students would pick it."
+          },
+          {
+            "i": 9,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "The distractor x=1 gives a positive cycle, so it is obviously wrong."
+          }
+        ],
+        "topics_covered": [
+          "Dijkstra procedure",
+          "relaxation",
+          "running time with a heap",
+          "negative edges break Dijkstra",
+          "Bellman-Ford",
+          "negative cycle detection"
+        ]
+      },
+      "score": {
+        "questions": 10,
+        "good": 1,
+        "correctKey": 1,
+        "singleAnswer": 1,
+        "grounded": 1,
+        "understanding": 0.8,
+        "distractors": 0.8666666666666667,
+        "explanation": 1,
+        "pageRef": 1,
+        "lengthGiveaway": 0.2,
+        "formatErrors": 0,
+        "banned": 0,
+        "maxPositionShare": 0.3,
+        "coverage": 1,
+        "problems": [
+          "Q1: Mostly asks students to recall the definition of d(v) from page 1. 'Cheapest single edge entering v' is a weak distractor.",
+          "Q3: The option 'remove all three together' is obviously wrong.",
+          "Q4: Pure recall of the complexity formula stated on page 2.",
+          "Q9: The option 'some node still has d(v)=∞' has no real connection to negative cycles, so few students would pick it.",
+          "Q10: The distractor x=1 gives a positive cycle, so it is obviously wrong."
+        ]
+      }
+    },
+    {
+      "id": "normal-forms",
+      "model": "claude-opus-5-5",
+      "ms": 82900,
+      "cost": 0.145284,
+      "judgeCost": 0.069004,
+      "quiz": {
+        "title": "Quiz: Normalization (Functional Dependencies, 1NF–BCNF)",
+        "questions": [
+          {
+            "question": "Consider the following instance of relation $R(A,B,C)$:\n$$\\begin{array}{c|c|c} A & B & C \\\\ \\hline 1 & x & p \\\\ 1 & x & q \\\\ 2 & y & p \\\\ 3 & y & r \\end{array}$$\nWhich functional dependency holds in this instance?",
+            "options": [
+              "$B \\to A$",
+              "$A \\to C$",
+              "$A \\to B$",
+              "$C \\to B$"
+            ],
+            "answer": 2,
+            "explanation": "Both rows with $A=1$ have $B=x$, and the other $A$-values occur only once, so $A \\to B$ holds (p. 1). $B \\to A$ reverses the direction and fails: the two rows with $B=y$ have $A=2$ and $A=3$."
+          },
+          {
+            "question": "Let $R(A,B,C,D)$ have the functional dependencies $A \\to B$, $B \\to C$, $C \\to D$. Which attribute set is a key of $R$?",
+            "options": [
+              "$\\{A, B\\}$",
+              "$\\{A\\}$",
+              "$\\{B\\}$",
+              "$\\{A, D\\}$"
+            ],
+            "answer": 1,
+            "explanation": "$A$ determines $B$, then $C$, then $D$, so $\\{A\\}$ determines all attributes. A single attribute is trivially minimal, so $\\{A\\}$ is a key (p. 1). $\\{A,B\\}$ also determines everything, but it is not minimal, so it is only a superkey."
+          },
+          {
+            "question": "Which of the following designs violates first normal form (1NF)?",
+            "options": [
+              "A relation whose primary key is the composite $\\{\\text{OrderID}, \\text{ProductID}\\}$",
+              "A relation in which the same customer name is repeated across many rows",
+              "A relation in which a non-key attribute depends on another non-key attribute",
+              "A relation whose attribute Phones stores \"0151-2233, 0170-4455\" in one cell"
+            ],
+            "answer": 3,
+            "explanation": "1NF requires every attribute to hold a single atomic value, and a list of phone numbers in one cell breaks this (p. 2). Composite keys, redundancy and non-key dependencies are all compatible with 1NF; they concern 2NF and 3NF."
+          },
+          {
+            "question": "The relation Enrollment(StudentID, CourseID, StudentName, Grade, GradePoints) has the key $\\{\\text{StudentID}, \\text{CourseID}\\}$. Which functional dependency causes a violation of 2NF?",
+            "options": [
+              "$\\text{StudentID} \\to \\text{StudentName}$",
+              "$\\{\\text{StudentID}, \\text{CourseID}\\} \\to \\text{Grade}$",
+              "$\\text{Grade} \\to \\text{GradePoints}$",
+              "$\\{\\text{StudentID}, \\text{CourseID}\\} \\to \\text{GradePoints}$"
+            ],
+            "answer": 0,
+            "explanation": "StudentName depends on only part of the composite key, which is a partial dependency and violates 2NF (p. 2). $\\text{Grade} \\to \\text{GradePoints}$ is a transitive dependency between non-key attributes, so it violates 3NF, not 2NF."
+          },
+          {
+            "question": "A relation is in 1NF, and its only key consists of a single attribute. What can you conclude without knowing the other functional dependencies?",
+            "options": [
+              "It is in 3NF, because no transitive dependency can exist with a single-attribute key.",
+              "Nothing beyond 1NF can be concluded without knowing all the dependencies.",
+              "It is in 2NF, because a partial dependency requires a composite key.",
+              "It is in BCNF, because every determinant is then automatically a superkey."
+            ],
+            "answer": 2,
+            "explanation": "A partial dependency means depending on only part of a composite key, which is impossible when the key has one attribute, so the relation is in 2NF (p. 2). Transitive dependencies between non-key attributes can still exist, so 3NF does not follow."
+          },
+          {
+            "question": "Employee(EmpID, DeptID, DeptName) has the key EmpID and the functional dependencies $\\text{EmpID} \\to \\text{DeptID}$ and $\\text{DeptID} \\to \\text{DeptName}$. What is the highest normal form this relation satisfies?",
+            "options": [
+              "1NF but not 2NF",
+              "2NF but not 3NF",
+              "3NF but not BCNF",
+              "BCNF"
+            ],
+            "answer": 1,
+            "explanation": "The key is a single attribute, so there is no partial dependency and the relation is in 2NF. $\\text{DeptID} \\to \\text{DeptName}$ is a transitive dependency between non-key attributes, so 3NF is violated (p. 3). It is not \"1NF only\", because 2NF problems require a composite key."
+          },
+          {
+            "question": "Let $R(A,B,C)$ have the functional dependencies $AB \\to C$ and $C \\to B$. What is the highest normal form of $R$?",
+            "options": [
+              "Not in 2NF",
+              "In 2NF but not in 3NF",
+              "In BCNF",
+              "In 3NF but not in BCNF"
+            ],
+            "answer": 3,
+            "explanation": "The keys are $\\{A,B\\}$ and $\\{A,C\\}$. In $C \\to B$, $C$ is not a superkey, but $B$ is part of the key $\\{A,B\\}$, so the formal 3NF condition holds (p. 3). BCNF fails because it requires $C$ to be a superkey (p. 4)."
+          },
+          {
+            "question": "In which situation is a relation in 3NF but NOT in BCNF?",
+            "options": [
+              "There is a non-trivial FD $X \\to A$ where $X$ is not a superkey but $A$ is part of some key.",
+              "There is a non-trivial FD $X \\to A$ where $X$ is a superkey but not a minimal key.",
+              "There is a non-trivial FD $X \\to A$ where $X$ is not a superkey and $A$ is a non-key attribute.",
+              "There is a trivial FD $X \\to A$ where $A \\in X$ and $X$ is not a superkey."
+            ],
+            "answer": 0,
+            "explanation": "3NF allows a non-superkey determinant when $A$ is part of some key, but BCNF requires $X$ to be a superkey for every non-trivial FD (pp. 3–4). If $A$ is a non-key attribute and $X$ is not a superkey, both 3NF and BCNF are violated."
+          },
+          {
+            "question": "Which statement about decomposing a relation is correct?",
+            "options": [
+              "A BCNF decomposition always preserves dependencies but may be lossy, while a 3NF one is always lossless.",
+              "Both BCNF and 3NF decompositions can always be made lossless and dependency-preserving.",
+              "A BCNF decomposition is lossless if done correctly but may lose dependencies; a 3NF one can preserve them.",
+              "A 3NF decomposition may lose dependencies, while a BCNF decomposition always preserves all of them."
+            ],
+            "answer": 2,
+            "explanation": "A correctly done BCNF decomposition is always lossless, but it may not preserve all dependencies. A 3NF decomposition can always preserve them (p. 4). Claiming that BCNF can always achieve both properties ignores exactly this trade-off."
+          },
+          {
+            "question": "$R(A,B,C)$ with $AB \\to C$ and $C \\to B$ is decomposed into $R_1(B,C)$ and $R_2(A,C)$ to reach BCNF. Which functional dependency is NOT preserved?",
+            "options": [
+              "$C \\to B$",
+              "$AB \\to C$",
+              "Both $AB \\to C$ and $C \\to B$",
+              "Neither; all dependencies are preserved"
+            ],
+            "answer": 1,
+            "explanation": "$C \\to B$ can still be checked inside $R_1(B,C)$. No single relation contains $A$, $B$ and $C$ together, so $AB \\to C$ is lost. This is the dependency loss that BCNF decomposition can cause (p. 4)."
+          }
+        ],
+        "anchor": {
+          "page": 2,
+          "phrase": "First and second normal form"
+        }
+      },
+      "verdict": {
+        "questions": [
+          {
+            "i": 0,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 1,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 2,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 3,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "Options B and D are both plain full dependencies on the whole key, so they are weak distractors."
+          },
+          {
+            "i": 4,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 5,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 6,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 7,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 8,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": false,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": "The correct option nearly restates the sentence on p. 4, so the question tests recall rather than understanding."
+          },
+          {
+            "i": 9,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": "The explanation is slightly simplified: preservation formally requires checking the closure of the projected FDs, not just whether one relation contains all the attributes. The conclusion is still correct."
+          }
+        ],
+        "topics_covered": [
+          "functional dependency",
+          "key",
+          "2NF partial dependency",
+          "3NF transitive dependency",
+          "BCNF definition",
+          "dependency preservation trade-off"
+        ]
+      },
+      "score": {
+        "questions": 10,
+        "good": 1,
+        "correctKey": 1,
+        "singleAnswer": 1,
+        "grounded": 1,
+        "understanding": 0.9,
+        "distractors": 0.9666666666666667,
+        "explanation": 1,
+        "pageRef": 1,
+        "lengthGiveaway": 0.2,
+        "formatErrors": 0,
+        "banned": 0,
+        "maxPositionShare": 0.3,
+        "coverage": 1,
+        "problems": [
+          "Q4: Options B and D are both plain full dependencies on the whole key, so they are weak distractors.",
+          "Q9: The correct option nearly restates the sentence on p. 4, so the question tests recall rather than understanding.",
+          "Q10: The explanation is slightly simplified: preservation formally requires checking the closure of the projected FDs, not just whether one relation contains all the attributes. The conclusion is still correct."
+        ]
+      }
+    },
+    {
+      "id": "bias-variance",
+      "model": "claude-opus-5-5",
+      "ms": 59432,
+      "cost": 0.091856,
+      "judgeCost": 0.060336,
+      "quiz": {
+        "title": "Quiz: Generalization",
+        "questions": [
+          {
+            "question": "Why is the training error usually an optimistic estimate of a model's error on new data?",
+            "options": [
+              "Because the test set is usually smaller than the training set",
+              "Because the training data contain less noise than new data",
+              "Because the model's parameters were fit to exactly those training points",
+              "Because the training error leaves out the irreducible noise term"
+            ],
+            "answer": 2,
+            "explanation": "The model was fit to the training points, so its error on them understates its error on unseen data (p. 1). Set size does not cause this optimism; the cause is that the same data were used for fitting."
+          },
+          {
+            "question": "For squared loss, how does the lecture decompose the expected test error?",
+            "options": [
+              "$\\text{bias}^2 + \\text{variance} + \\text{irreducible noise}$",
+              "$\\text{bias} + \\text{variance} + \\text{irreducible noise}$",
+              "$\\text{bias}^2 + \\text{variance}^2 + \\text{irreducible noise}$",
+              "$\\text{bias}^2 + \\text{variance} - \\text{irreducible noise}$"
+            ],
+            "answer": 0,
+            "explanation": "Expected test error = bias² + variance + irreducible noise (p. 2). The bias enters squared and the variance does not, so the unsquared-bias version is wrong."
+          },
+          {
+            "question": "For a regression model under squared loss, the bias at a point is $0.2$, the variance is $0.10$ and the irreducible noise is $0.25$. What is the expected test error?",
+            "options": [
+              "$0.55$",
+              "$0.14$",
+              "$0.30$",
+              "$0.39$"
+            ],
+            "answer": 3,
+            "explanation": "$0.2^2 + 0.10 + 0.25 = 0.04 + 0.10 + 0.25 = 0.39$ (p. 2). The answer $0.55$ comes from forgetting to square the bias, and $0.14$ comes from dropping the noise."
+          },
+          {
+            "question": "You retrain the same model class on several training sets drawn from the same distribution. Its predictions at a fixed input change a lot from run to run. Which statement describes this situation?",
+            "options": [
+              "High bias, because the model makes wrong assumptions",
+              "High variance, because the model is sensitive to the particular training set",
+              "High irreducible noise, because the labels are random",
+              "High bias, because the model is too flexible"
+            ],
+            "answer": 1,
+            "explanation": "Variance is defined as sensitivity to the particular training set, which is exactly what unstable predictions across runs show (p. 2). Bias comes from wrong assumptions of a model that is too simple, not from instability."
+          },
+          {
+            "question": "A model reaches 1% training error and 24% test error. What is the most likely diagnosis?",
+            "options": [
+              "Underfitting, caused by high bias",
+              "Overfitting, caused by high bias",
+              "Overfitting, caused by high variance",
+              "Underfitting, caused by high variance"
+            ],
+            "answer": 2,
+            "explanation": "Low training error together with high test error is the signature of overfitting, which comes from high variance (p. 3). Underfitting would show high training error as well."
+          },
+          {
+            "question": "What typically happens to bias and variance as model complexity increases?",
+            "options": [
+              "Bias decreases and variance increases",
+              "Bias increases and variance decreases",
+              "Both bias and variance decrease",
+              "Bias decreases and irreducible noise decreases"
+            ],
+            "answer": 0,
+            "explanation": "More flexible models make fewer wrong assumptions, which lowers bias, but they react more to the particular sample, which raises variance (p. 3). The reverse direction describes reducing complexity."
+          },
+          {
+            "question": "A model has high training error and high test error. The team plans to collect ten times more training data. What should they expect?",
+            "options": [
+              "A large drop in test error, since more data reduces both bias and variance",
+              "Training error close to zero, since the model now sees more examples",
+              "A rise in test error, since more data increases the variance",
+              "Little improvement, since more data reduces variance but the problem is bias"
+            ],
+            "answer": 3,
+            "explanation": "High training and test error means underfitting (high bias), and more data reduces variance but not bias (pp. 3–4). The tempting claim that more data reduces both contradicts the notes."
+          },
+          {
+            "question": "What is the effect of increasing the strength $\\lambda$ of an L2 penalty?",
+            "options": [
+              "Bias decreases while variance increases",
+              "Variance decreases while bias increases",
+              "Both bias and variance decrease",
+              "Variance decreases and bias stays unchanged"
+            ],
+            "answer": 1,
+            "explanation": "Regularization reduces variance at the cost of some bias (p. 4). Claiming bias stays unchanged ignores this trade-off."
+          },
+          {
+            "question": "A student tries 20 values of $\\lambda$, picks the one with the lowest test-set error, and reports that error as the generalization error. What is wrong with this?",
+            "options": [
+              "The reported error is optimistic, because the test set was used for selection",
+              "Nothing, because the test set is the right place to choose $\\lambda$",
+              "The reported error is pessimistic, because $\\lambda$ was tuned only once",
+              "Only the training error is affected, because it now includes test data"
+            ],
+            "answer": 0,
+            "explanation": "Choosing $\\lambda$ on the test set fits the choice to that set, so the error is no longer an unbiased estimate. Hyperparameters should be chosen with a validation set or k-fold cross-validation, never with the test set (p. 4)."
+          },
+          {
+            "question": "Which component of the expected test error cannot be reduced by changing model complexity, adding regularization, or collecting more data?",
+            "options": [
+              "The squared bias",
+              "The variance",
+              "The irreducible noise",
+              "The training error"
+            ],
+            "answer": 2,
+            "explanation": "The irreducible noise is part of the data itself, so no modelling choice removes it (p. 2). Variance, in contrast, can be lowered with more data or regularization (p. 4)."
+          }
+        ],
+        "anchor": {
+          "page": 2,
+          "phrase": "For squared loss, expected test error"
+        }
+      },
+      "verdict": {
+        "questions": [
+          {
+            "i": 0,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 1,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": false,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "Pure recall of the formula on p. 2. The 'minus irreducible noise' option is weak."
+          },
+          {
+            "i": 2,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 3,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 4,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 5,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": false,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": "Direct restatement of a sentence on p. 3; it tests recall rather than application."
+          },
+          {
+            "i": 6,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 7,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": false,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": "Essentially a restatement of p. 4 ('reduces variance at the cost of some bias'); little application is required."
+          },
+          {
+            "i": 8,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "The option claiming only the training error is affected is implausible."
+          },
+          {
+            "i": 9,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": false,
+            "plausible_distractors": 1,
+            "explanation_ok": true,
+            "problem": "The term 'irreducible' gives the answer away. 'Training error' is not a component of the decomposition, so it is not a plausible option. The squared-bias option is weak because the question explicitly includes changing model complexity."
+          }
+        ],
+        "topics_covered": [
+          "training vs test error",
+          "bias-variance decomposition",
+          "underfitting",
+          "overfitting",
+          "more data reduces variance",
+          "regularization",
+          "cross-validation"
+        ]
+      },
+      "score": {
+        "questions": 10,
+        "good": 0.9,
+        "correctKey": 1,
+        "singleAnswer": 1,
+        "grounded": 1,
+        "understanding": 0.6,
+        "distractors": 0.8666666666666667,
+        "explanation": 1,
+        "pageRef": 1,
+        "lengthGiveaway": 0.5,
+        "formatErrors": 0,
+        "banned": 0,
+        "maxPositionShare": 0.3,
+        "coverage": 1,
+        "problems": [
+          "Q2: Pure recall of the formula on p. 2. The 'minus irreducible noise' option is weak.",
+          "Q6: Direct restatement of a sentence on p. 3; it tests recall rather than application.",
+          "Q8: Essentially a restatement of p. 4 ('reduces variance at the cost of some bias'); little application is required.",
+          "Q9: The option claiming only the training error is affected is implausible.",
+          "Q10: The term 'irreducible' gives the answer away. 'Training error' is not a component of the decomposition, so it is not a plausible option. The squared-bias option is weak because the question explicitly includes changing model complexity."
+        ]
+      }
+    },
+    {
+      "id": "folgen",
+      "model": "claude-opus-5-5",
+      "ms": 83022,
+      "cost": 0.156336,
+      "judgeCost": 0.068284,
+      "quiz": {
+        "title": "Quiz: Folgen und Grenzwerte",
+        "questions": [
+          {
+            "question": "Welche Aussage ist äquivalent dazu, dass die Folge $(a_n)$ gegen $a$ konvergiert?",
+            "options": [
+              "Es gibt ein $N$, sodass für alle $\\varepsilon>0$ und alle $n\\ge N$ gilt: $|a_n-a|<\\varepsilon$.",
+              "Für jedes $\\varepsilon>0$ gilt $|a_n-a|<\\varepsilon$ für unendlich viele $n$.",
+              "Für jedes $\\varepsilon>0$ gibt es ein $N$, sodass $|a_n-a|<\\varepsilon$ für alle $n\\ge N$.",
+              "Für jedes $\\varepsilon>0$ gibt es ein $n$ mit $|a_n-a|<\\varepsilon$."
+            ],
+            "answer": 2,
+            "explanation": "Das ist genau die Definition auf p. 1: $N$ darf von $\\varepsilon$ abhängen und die Ungleichung muss für alle $n\\ge N$ gelten. Bei „unendlich viele $n$“ würde z. B. $(-1)^n$ fälschlich gegen $1$ konvergieren."
+          },
+          {
+            "question": "Für $a_n=\\frac{1}{n}$, $a=0$ und $\\varepsilon=0{,}01$: Welches ist das kleinste $N$, sodass $|a_n-0|<\\varepsilon$ für alle $n\\ge N$ gilt?",
+            "options": [
+              "$N=10$",
+              "$N=101$",
+              "$N=100$",
+              "$N=1000$"
+            ],
+            "answer": 1,
+            "explanation": "Es gilt $\\frac1n<0{,}01 \\iff n>100$, also ist das kleinste solche $N$ gleich $101$ (Definition p. 1). Bei $N=100$ ist $\\frac{1}{100}=0{,}01$ nicht echt kleiner als $\\varepsilon$."
+          },
+          {
+            "question": "Angenommen, es gälte $a_n\\to 2$ und $a_n\\to 3$. Für welches $\\varepsilon$ liefert die Dreiecksungleichung $$|2-3|\\le|2-a_n|+|a_n-3|$$ für große $n$ sofort einen Widerspruch?",
+            "options": [
+              "$\\varepsilon=\\tfrac12$",
+              "$\\varepsilon=1$",
+              "$\\varepsilon=\\tfrac32$",
+              "$\\varepsilon=2$"
+            ],
+            "answer": 0,
+            "explanation": "Mit $\\varepsilon=\\frac12$ folgt für große $n$ die Ungleichung $1<\\frac12+\\frac12=1$, ein Widerspruch. Der Grenzwert ist also eindeutig (p. 1). Mit $\\varepsilon=1$ erhält man nur $1<2$, und das ist kein Widerspruch."
+          },
+          {
+            "question": "Aus dem Satz „Jede konvergente Folge ist beschränkt“ folgt direkt:",
+            "options": [
+              "Jede beschränkte Folge konvergiert.",
+              "Jede divergente Folge ist unbeschränkt.",
+              "Jede beschränkte Folge ist monoton.",
+              "Jede unbeschränkte Folge divergiert."
+            ],
+            "answer": 3,
+            "explanation": "Das ist die Kontraposition des Satzes auf p. 2. Die Umkehrung „beschränkt ⇒ konvergent“ ist falsch, wie $(-1)^n$ zeigt."
+          },
+          {
+            "question": "Welche Folge ist beschränkt, aber nicht konvergent?",
+            "options": [
+              "$a_n=n$",
+              "$a_n=(-1)^n$",
+              "$a_n=1-\\frac1n$",
+              "$a_n=\\frac{(-1)^n}{n}$"
+            ],
+            "answer": 1,
+            "explanation": "$(-1)^n$ springt zwischen $-1$ und $1$ hin und her. Die Folge ist also beschränkt, aber nicht konvergent (p. 2). $\\frac{(-1)^n}{n}$ wechselt zwar das Vorzeichen, konvergiert aber gegen $0$."
+          },
+          {
+            "question": "Bei welcher Folge folgt die Konvergenz direkt aus dem Monotoniekriterium?",
+            "options": [
+              "$a_n=2n$",
+              "$a_n=2\\cdot(-1)^n$",
+              "$a_n=3-\\frac{1}{n^2}$",
+              "$a_n=\\frac{(-1)^n}{n^2}$"
+            ],
+            "answer": 2,
+            "explanation": "$3-\\frac1{n^2}$ ist monoton wachsend und durch $3$ beschränkt, damit greift das Kriterium (p. 3). $\\frac{(-1)^n}{n^2}$ konvergiert zwar auch, ist aber nicht monoton, sodass das Kriterium nicht direkt anwendbar ist."
+          },
+          {
+            "question": "Eine Folge $(a_n)$ ist monoton wachsend und nach oben durch $1$ beschränkt. Was folgt daraus?",
+            "options": [
+              "Sie konvergiert, der Grenzwert muss aber nicht $1$ sein.",
+              "Sie konvergiert, und ihr Grenzwert ist stets gleich $1$.",
+              "Man kann nichts folgern, da die Beschränktheit nach unten fehlt.",
+              "Sie konvergiert nur, wenn sie sogar streng monoton wächst."
+            ],
+            "answer": 0,
+            "explanation": "Monoton wachsende Folgen sind durch $a_1$ nach unten beschränkt, also ist die Folge beschränkt und konvergiert nach dem Monotoniekriterium (p. 3). Die Schranke $1$ ist aber nicht automatisch der Grenzwert, z. B. konvergiert $\\frac12-\\frac1n$ gegen $\\frac12$."
+          },
+          {
+            "question": "Gegen welchen Wert konvergiert $a_n=\\dfrac{2n+1}{n+3}$?",
+            "options": [
+              "$0$",
+              "$\\frac13$",
+              "$1$",
+              "$2$"
+            ],
+            "answer": 3,
+            "explanation": "Man kürzt durch $n$: $a_n=\\frac{2+1/n}{1+3/n}$. Nach den Rechenregeln (p. 4) folgt $a_n\\to\\frac{2}{1}=2$. Der Wert $\\frac13$ entsteht, wenn man fälschlich nur die Konstanten betrachtet."
+          },
+          {
+            "question": "Sei $a_n=\\frac1n$ und $b_n=\\frac1{n^2}$. Welche Aussage über $\\frac{a_n}{b_n}$ ist richtig?",
+            "options": [
+              "$\\frac{a_n}{b_n}\\to 0$, weil der Zähler $a_n$ gegen $0$ konvergiert.",
+              "$\\frac{a_n}{b_n}=n$ divergiert; die Quotientenregel greift nicht, da $b=0$.",
+              "$\\frac{a_n}{b_n}\\to 1$, weil Zähler und Nenner denselben Grenzwert haben.",
+              "$\\frac{a_n}{b_n}$ ist beschränkt, weil $a_n$ und $b_n$ beschränkt sind."
+            ],
+            "answer": 1,
+            "explanation": "Die Quotientenregel auf p. 4 verlangt $b\\neq 0$. Hier ist $b=0$, und tatsächlich ist $\\frac{a_n}{b_n}=n$ unbeschränkt. Gleiche Grenzwerte $0$ von Zähler und Nenner erlauben keinen Schluss auf den Grenzwert „$1$“."
+          },
+          {
+            "question": "Was garantiert der Satz von Bolzano–Weierstraß für die Folge $((-1)^n)$?",
+            "options": [
+              "Die Folge selbst konvergiert, da sie beschränkt ist.",
+              "Jede Teilfolge von $((-1)^n)$ ist konvergent.",
+              "Es gibt eine konvergente Teilfolge, etwa $a_{2n}=1$.",
+              "Es gibt keine konvergente Teilfolge, da sie nicht monoton ist."
+            ],
+            "answer": 2,
+            "explanation": "Die Folge ist beschränkt, also besitzt sie nach Bolzano–Weierstraß eine konvergente Teilfolge (p. 4), z. B. die konstante Teilfolge $a_{2n}=1$. Der Satz liefert nur die Existenz einer solchen Teilfolge, nicht die Konvergenz der ganzen Folge."
+          }
+        ],
+        "anchor": {
+          "page": 1,
+          "phrase": "Eine Folge (a_n) konvergiert gegen a"
+        }
+      },
+      "verdict": {
+        "questions": [
+          {
+            "i": 0,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 1,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "N=10 is only weakly motivated as a distractor."
+          },
+          {
+            "i": 2,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 1,
+            "explanation_ok": true,
+            "problem": "Only ε=1 is a tempting wrong choice. Larger values like 3/2 and 2 are clearly useless."
+          },
+          {
+            "i": 3,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "The 'monoton' option is unrelated to the statement and not plausible."
+          },
+          {
+            "i": 4,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": false,
+            "plausible_distractors": 1,
+            "explanation_ok": true,
+            "problem": "The correct answer is the exact example given on p. 2, so this is largely recall. a_n=n and 1−1/n are obviously wrong."
+          },
+          {
+            "i": 5,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "a_n=2n (unbeschränkt) is not a plausible distractor."
+          },
+          {
+            "i": 6,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 7,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "0 is a weak distractor."
+          },
+          {
+            "i": 8,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 9,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          }
+        ],
+        "topics_covered": [
+          "Konvergenzdefinition",
+          "Eindeutigkeit des Grenzwerts",
+          "konvergent impliziert beschränkt",
+          "Monotoniekriterium",
+          "Rechenregeln",
+          "Bolzano-Weierstraß"
+        ]
+      },
+      "score": {
+        "questions": 10,
+        "good": 0.8,
+        "correctKey": 1,
+        "singleAnswer": 1,
+        "grounded": 1,
+        "understanding": 0.9,
+        "distractors": 0.7333333333333333,
+        "explanation": 1,
+        "pageRef": 1,
+        "lengthGiveaway": 0.1,
+        "formatErrors": 0,
+        "banned": 0,
+        "maxPositionShare": 0.3,
+        "coverage": 1,
+        "problems": [
+          "Q2: N=10 is only weakly motivated as a distractor.",
+          "Q3: Only ε=1 is a tempting wrong choice. Larger values like 3/2 and 2 are clearly useless.",
+          "Q4: The 'monoton' option is unrelated to the statement and not plausible.",
+          "Q5: The correct answer is the exact example given on p. 2, so this is largely recall. a_n=n and 1−1/n are obviously wrong.",
+          "Q6: a_n=2n (unbeschränkt) is not a plausible distractor.",
+          "Q8: 0 is a weak distractor."
+        ]
+      }
+    },
+    {
+      "id": "first-law",
+      "model": "claude-opus-5-5",
+      "ms": 65835,
+      "cost": 0.126988,
+      "judgeCost": 0.04756,
+      "quiz": {
+        "title": "Quiz: The first law of thermodynamics",
+        "questions": [
+          {
+            "question": "A closed system absorbs $50$ kJ of heat while it does $20$ kJ of work on its surroundings. What is the change in internal energy $\\Delta U$?",
+            "options": [
+              "$-30$ kJ",
+              "$70$ kJ",
+              "$30$ kJ",
+              "$-70$ kJ"
+            ],
+            "answer": 2,
+            "explanation": "With $Q$ added to the system and $W$ done by the system, $\\Delta U = Q - W = 50 - 20 = 30$ kJ (p. 1). The answer $70$ kJ comes from adding the work as if it were done on the system, which reverses the sign convention."
+          },
+          {
+            "question": "A closed system undergoes a cycle and returns exactly to its initial state. Which statement is correct?",
+            "options": [
+              "$\\Delta U = 0$, and the net heat added equals the net work done by the system.",
+              "$\\Delta U = 0$, and both the net heat and the net work must be zero.",
+              "$\\Delta U$ depends on the path, so it can be nonzero after the cycle.",
+              "The net heat is zero, but the net work can differ from zero."
+            ],
+            "answer": 0,
+            "explanation": "$U$ is a state function, so $\\Delta U = 0$ over a cycle, and $\\Delta U = Q - W$ then gives $Q = W$ (p. 1). $Q$ and $W$ depend on the process, so they need not be zero individually."
+          },
+          {
+            "question": "A gas expands quasi-statically at constant pressure $p = 200$ kPa from $V_1 = 0.1\\,\\text{m}^3$ to $V_2 = 0.4\\,\\text{m}^3$. How much work does the gas do?",
+            "options": [
+              "$80$ kJ",
+              "$60$ kJ",
+              "$20$ kJ",
+              "$-60$ kJ"
+            ],
+            "answer": 1,
+            "explanation": "At constant pressure $W = \\int p\\,dV = p\\,\\Delta V = 200 \\cdot 0.3 = 60$ kJ (p. 2). The answer $80$ kJ uses $p V_2$ instead of $p\\,\\Delta V$."
+          },
+          {
+            "question": "A gas in a rigid, closed tank receives $15$ kJ of heat. Which statement describes this process correctly?",
+            "options": [
+              "The gas does work $W = pV$, so $\\Delta U < 15$ kJ.",
+              "$\\Delta U = 0$ because the volume does not change.",
+              "$Q = 0$ because no boundary moves.",
+              "$W = 0$, so $\\Delta U = Q = 15$ kJ."
+            ],
+            "answer": 3,
+            "explanation": "At constant volume the boundary work $\\int p\\,dV$ is zero, so all the heat raises the internal energy: $\\Delta U = Q$ (p. 2). The option $W = pV$ confuses $pV$ with $\\int p\\,dV$, which vanishes when $dV = 0$."
+          },
+          {
+            "question": "A gas in a closed system is compressed while no heat is exchanged ($Q = 0$). Here $W$ is the work done by the system. What happens to its internal energy?",
+            "options": [
+              "$W < 0$, so $\\Delta U = -W > 0$ and $U$ increases.",
+              "$W > 0$, so $\\Delta U = -W < 0$ and $U$ decreases.",
+              "$Q = 0$, so $\\Delta U = 0$ and $U$ stays constant.",
+              "$W < 0$, so $\\Delta U = W < 0$ and $U$ decreases."
+            ],
+            "answer": 0,
+            "explanation": "In compression $dV < 0$, so the work done by the system is negative, and $\\Delta U = Q - W = -W > 0$ (pp. 1–2). The option $\\Delta U = 0$ wrongly assumes that no heat transfer means no energy change, but work also changes $U$."
+          },
+          {
+            "question": "An ideal gas expands isothermally and does $40$ kJ of work on its surroundings. How much heat is added to the gas?",
+            "options": [
+              "$0$ kJ",
+              "$-40$ kJ",
+              "$40$ kJ",
+              "$80$ kJ"
+            ],
+            "answer": 2,
+            "explanation": "For an ideal gas $U$ depends only on $T$, so $\\Delta U = 0$ in an isothermal process and $Q = W = 40$ kJ (p. 3). The answer $0$ kJ confuses an isothermal process ($\\Delta T = 0$) with one without heat transfer."
+          },
+          {
+            "question": "$3$ kg of air ($c_v = 0.718$ kJ/(kg·K), $c_p = 1.005$ kJ/(kg·K)) is heated in a rigid tank from $290$ K to $310$ K. How much heat is required?",
+            "options": [
+              "$667.7$ kJ",
+              "$14.36$ kJ",
+              "$60.3$ kJ",
+              "$43.08$ kJ"
+            ],
+            "answer": 3,
+            "explanation": "At constant volume $Q = \\Delta U = m c_v \\Delta T = 3 \\cdot 0.718 \\cdot 20 = 43.08$ kJ (pp. 2–3). The answer $60.3$ kJ wrongly uses $c_p$, which applies to constant-pressure heating."
+          },
+          {
+            "question": "An ideal gas goes from state $(p_1, V_1, T_1)$ to state $(p_2, V_2, T_1)$. Along the way its temperature first rises and then falls back to $T_1$. What is $\\Delta U$?",
+            "options": [
+              "$\\Delta U$ depends on the path, so it cannot be found without knowing the path.",
+              "$\\Delta U = 0$, because $U$ of an ideal gas depends only on temperature.",
+              "$\\Delta U = \\int p\\,dV$, because the volume has changed.",
+              "$\\Delta U > 0$, because the temperature rose during the process."
+            ],
+            "answer": 1,
+            "explanation": "$U$ is a state function, and for an ideal gas it depends only on $T$, so equal initial and final temperatures give $\\Delta U = m c_v \\Delta T = 0$ (pp. 1, 3). The temperature history along the path does not matter. It is $Q$ and $W$ that depend on the path, not $U$."
+          },
+          {
+            "question": "$2$ kg of air ($c_v = 0.718$ kJ/(kg·K), $c_p = 1.005$ kJ/(kg·K)) is heated at constant pressure from $300$ K to $350$ K. How much work does the air do?",
+            "options": [
+              "$100.5$ kJ",
+              "$71.8$ kJ",
+              "$28.7$ kJ",
+              "$172.3$ kJ"
+            ],
+            "answer": 2,
+            "explanation": "The heat added is $Q = m c_p \\Delta T = 100.5$ kJ and $\\Delta U = m c_v \\Delta T = 71.8$ kJ, so $W = Q - \\Delta U = 28.7$ kJ (pp. 1, 3, 4). The answer $100.5$ kJ is the heat added, not the work, because part of the heat raises $U$."
+          },
+          {
+            "question": "Why does the heat added to a closed system at constant pressure equal the change in enthalpy $\\Delta H$?",
+            "options": [
+              "Because $Q = \\Delta U + p\\,\\Delta V$, and at constant $p$ this equals $\\Delta(U + pV)$.",
+              "Because no boundary work is done at constant pressure, so $Q = \\Delta U = \\Delta H$.",
+              "Because $H$ is a path function that measures the heat transferred in any process.",
+              "Because $\\Delta U = 0$ at constant pressure, so all the heat goes into $pV$."
+            ],
+            "answer": 0,
+            "explanation": "At constant pressure $W = p\\,\\Delta V$, so $Q = \\Delta U + p\\,\\Delta V = \\Delta(U + pV) = \\Delta H$ (pp. 2, 4). Boundary work is zero at constant volume, not at constant pressure."
+          }
+        ],
+        "anchor": {
+          "page": 1,
+          "phrase": "Energy balance. For a closed system,"
+        }
+      },
+      "verdict": {
+        "questions": [
+          {
+            "i": 0,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 1,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 2,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 3,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 4,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 5,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "The 80 kJ distractor does not match any natural student mistake."
+          },
+          {
+            "i": 6,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 7,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 8,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 9,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          }
+        ],
+        "topics_covered": [
+          "energy balance sign convention",
+          "state vs process functions",
+          "boundary work",
+          "constant-volume heating calculation",
+          "isothermal ideal gas",
+          "enthalpy at constant pressure"
+        ]
+      },
+      "score": {
+        "questions": 10,
+        "good": 1,
+        "correctKey": 1,
+        "singleAnswer": 1,
+        "grounded": 1,
+        "understanding": 1,
+        "distractors": 0.9666666666666667,
+        "explanation": 1,
+        "pageRef": 1,
+        "lengthGiveaway": 0.2,
+        "formatErrors": 0,
+        "banned": 0,
+        "maxPositionShare": 0.3,
+        "coverage": 1,
+        "problems": [
+          "Q6: The 80 kJ distractor does not match any natural student mistake."
+        ]
+      }
+    },
+    {
+      "id": "hypothesis",
+      "model": "claude-opus-5-5",
+      "ms": 75526,
+      "cost": 0.1359,
+      "judgeCost": 0.059804,
+      "quiz": {
+        "title": "Quiz: Hypothesis testing",
+        "questions": [
+          {
+            "question": "A researcher tests $H_0: \\mu = 50$ against $H_1: \\mu > 50$ and the result is not significant. Which conclusion is correct?",
+            "options": [
+              "We accept $H_0$ and conclude that $\\mu = 50$ has been proven.",
+              "We reject $H_1$ and conclude that $\\mu < 50$.",
+              "We fail to reject $H_0$; there is insufficient evidence that $\\mu > 50$.",
+              "We reject $H_0$, because the evidence for $\\mu > 50$ is weak."
+            ],
+            "answer": 2,
+            "explanation": "We never prove $H_0$; a non-significant result means we fail to reject it (p. 1). Saying we 'accept' $H_0$ and have proven $\\mu = 50$ is the tempting mistake."
+          },
+          {
+            "question": "A manufacturer claims the mean weight of a product is 50 g. An inspector wants evidence that the true mean weight is larger. Which pair of hypotheses fits this situation?",
+            "options": [
+              "$H_0: \\mu = 50$ versus $H_1: \\mu > 50$",
+              "$H_0: \\mu > 50$ versus $H_1: \\mu = 50$",
+              "$H_0: \\bar{x} = 50$ versus $H_1: \\bar{x} > 50$",
+              "$H_0: \\mu = 50$ versus $H_1: \\mu < 50$"
+            ],
+            "answer": 0,
+            "explanation": "$H_0$ is the default claim ($\\mu = 50$), and $H_1$ is what we look for evidence of ($\\mu > 50$) (p. 1). Writing the hypotheses in terms of the sample mean $\\bar{x}$ is wrong, because hypotheses concern the population parameter $\\mu$."
+          },
+          {
+            "question": "In a clinical trial, $H_0$ states that a new drug has no effect. Which outcome is a type I error?",
+            "options": [
+              "Concluding the drug has no effect when it actually does work",
+              "Concluding the drug works when it truly does work",
+              "Failing to reject $H_0$ when $H_0$ is in fact true",
+              "Concluding the drug works when it actually has no effect"
+            ],
+            "answer": 3,
+            "explanation": "A type I error rejects a true $H_0$, so here it means claiming an effect that does not exist (p. 2). Concluding 'no effect' when the drug works is the type II error."
+          },
+          {
+            "question": "A test has significance level $\\alpha = 0.05$, and for a particular true effect $\\beta = 0.20$. What is the probability that the test rejects $H_0$ when this effect is present?",
+            "options": [
+              "$0.95$",
+              "$0.80$",
+              "$0.20$",
+              "$0.75$"
+            ],
+            "answer": 1,
+            "explanation": "Rejecting a false $H_0$ is measured by the power $1 - \\beta = 1 - 0.20 = 0.80$ (p. 2). The value $0.95 = 1 - \\alpha$ wrongly uses the significance level, which concerns a true $H_0$."
+          },
+          {
+            "question": "Suppose $H_0$ is true and a test with $\\alpha = 0.05$ is repeated on many independent samples. In the long run, about what proportion of these tests will reject $H_0$?",
+            "options": [
+              "About 95%",
+              "About 0%, since $H_0$ is true",
+              "About 5%",
+              "It depends on the power $1 - \\beta$"
+            ],
+            "answer": 2,
+            "explanation": "When $H_0$ is true, every rejection is a type I error, and its probability is $\\alpha = 0.05$ (p. 2). Power is irrelevant here, because power only applies when $H_0$ is false."
+          },
+          {
+            "question": "A test gives $p = 0.03$. Which interpretation is correct?",
+            "options": [
+              "Assuming $H_0$ is true, a result at least as extreme as the observed one has probability 0.03.",
+              "The probability that $H_0$ is true, given the data, is 0.03.",
+              "Assuming $H_0$ is true, a result exactly equal to the observed one has probability 0.03.",
+              "The probability that $H_1$ is true, given the data, is 0.97."
+            ],
+            "answer": 0,
+            "explanation": "The p-value is the probability, under $H_0$, of a result at least as extreme as the one observed (p. 3). The slides explicitly warn that it is not the probability that $H_0$ is true."
+          },
+          {
+            "question": "A test gives $p = 0.03$ and the chosen significance level is $\\alpha = 0.01$. What is the correct decision?",
+            "options": [
+              "Reject $H_0$, since $p < 0.05$",
+              "Fail to reject $H_0$, since $p > \\alpha$",
+              "Reject $H_0$, since $p > \\alpha$",
+              "Accept $H_0$, since it is now proven true"
+            ],
+            "answer": 1,
+            "explanation": "We reject only if $p \\le \\alpha$, and here $0.03 > 0.01$, so we fail to reject $H_0$ (p. 3). Comparing $p$ with 0.05 is wrong, because the decision must use the chosen $\\alpha = 0.01$."
+          },
+          {
+            "question": "A test with $\\alpha = 0.05$ gives exactly $p = 0.05$. According to the decision rule, what should be done?",
+            "options": [
+              "Fail to reject $H_0$, since $p$ is not smaller than $\\alpha$",
+              "No decision is possible; the sample size must be increased",
+              "Accept $H_0$, since the result is not strictly significant",
+              "Reject $H_0$, since the rule is to reject when $p \\le \\alpha$"
+            ],
+            "answer": 3,
+            "explanation": "The rule is 'reject $H_0$ if $p \\le \\alpha$', and $p = \\alpha$ satisfies it (p. 3). Requiring $p$ to be strictly smaller than $\\alpha$ misreads the rule."
+          },
+          {
+            "question": "Holding all other factors fixed, which change increases the power of a test?",
+            "options": [
+              "Lowering $\\alpha$ from 0.05 to 0.01",
+              "Testing for a smaller true effect",
+              "Increasing the sample size $n$",
+              "Using a smaller sample, which has less variability"
+            ],
+            "answer": 2,
+            "explanation": "Power increases with a larger sample size, a larger true effect and a larger $\\alpha$ (p. 4). Lowering $\\alpha$ does the opposite: it reduces power."
+          },
+          {
+            "question": "With the sample size $n$ fixed, a researcher lowers the significance level from $\\alpha = 0.05$ to $\\alpha = 0.01$. What is the effect?",
+            "options": [
+              "Type I error probability falls, type II error probability rises",
+              "Both error probabilities fall",
+              "Type I error probability falls, power stays the same",
+              "Type I error probability rises, type II error probability falls"
+            ],
+            "answer": 0,
+            "explanation": "For fixed $n$, lowering $\\alpha$ reduces the type I error but raises the type II error $\\beta$, so power $1 - \\beta$ drops (p. 4). Both errors can only fall together if $n$ is increased."
+          }
+        ],
+        "anchor": {
+          "page": 1,
+          "phrase": "The null hypothesis H₀ is the default claim"
+        }
+      },
+      "verdict": {
+        "questions": [
+          {
+            "i": 0,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "Option D ('reject H0 because evidence is weak') contradicts itself and is easy to dismiss."
+          },
+          {
+            "i": 1,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": "Copies the material's own example (μ = 50 vs μ > 50), so it is close to recall."
+          },
+          {
+            "i": 2,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "Option B describes a correct decision with no error, so it is easy to rule out."
+          },
+          {
+            "i": 3,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 4,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 5,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 6,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "Option D ('accept H0, now proven true') is obviously wrong given how strongly the material stresses this point."
+          },
+          {
+            "i": 7,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": false,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "Hinges on recalling ≤ versus < in the decision rule, a detail-recall boundary case. Option B ('no decision possible') is implausible."
+          },
+          {
+            "i": 8,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "Option B (a smaller true effect increases power) is unlikely to tempt a student."
+          },
+          {
+            "i": 9,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": "The explanation's claim that both errors fall together only if n increases goes slightly beyond the material, but it is standard knowledge."
+          }
+        ],
+        "topics_covered": [
+          "null and alternative",
+          "fail to reject",
+          "type I error alpha",
+          "type II error and power",
+          "p-value meaning",
+          "p-value misconception",
+          "what increases power"
+        ]
+      },
+      "score": {
+        "questions": 10,
+        "good": 1,
+        "correctKey": 1,
+        "singleAnswer": 1,
+        "grounded": 1,
+        "understanding": 0.9,
+        "distractors": 0.8333333333333334,
+        "explanation": 1,
+        "pageRef": 1,
+        "lengthGiveaway": 0.3,
+        "formatErrors": 0,
+        "banned": 0,
+        "maxPositionShare": 0.3,
+        "coverage": 1,
+        "problems": [
+          "Q1: Option D ('reject H0 because evidence is weak') contradicts itself and is easy to dismiss.",
+          "Q2: Copies the material's own example (μ = 50 vs μ > 50), so it is close to recall.",
+          "Q3: Option B describes a correct decision with no error, so it is easy to rule out.",
+          "Q7: Option D ('accept H0, now proven true') is obviously wrong given how strongly the material stresses this point.",
+          "Q8: Hinges on recalling ≤ versus < in the decision rule, a detail-recall boundary case. Option B ('no decision possible') is implausible.",
+          "Q9: Option B (a smaller true effect increases power) is unlikely to tempt a student.",
+          "Q10: The explanation's claim that both errors fall together only if n increases goes slightly beyond the material, but it is standard knowledge."
+        ]
+      }
+    },
+    {
+      "id": "deadlocks",
+      "model": "claude-opus-5-5",
+      "ms": 81669,
+      "cost": 0.140012,
+      "judgeCost": 0.06512,
+      "quiz": {
+        "title": "Quiz: Deadlocks",
+        "questions": [
+          {
+            "question": "$P_1$ waits for a resource held by $P_2$, and $P_2$ waits for a resource held by $P_3$. $P_3$ is running and is not waiting for anything. Is $\\{P_1, P_2, P_3\\}$ deadlocked?",
+            "options": [
+              "Yes, because two of the three processes are blocked waiting for resources.",
+              "Yes, because $P_1$ and $P_2$ form a chain of waiting processes.",
+              "No, because $P_3$ can continue and eventually release what $P_2$ needs.",
+              "No, because a deadlock requires each process to hold more than one resource."
+            ],
+            "answer": 2,
+            "explanation": "A set is deadlocked only if every process in it waits for another member, so none can continue (p. 1). $P_3$ waits for nothing and can proceed, so the chain will eventually resolve; a chain of waiting is not a cycle."
+          },
+          {
+            "question": "Which statement correctly describes the role of the four Coffman conditions?",
+            "options": [
+              "A deadlock can occur only if all four hold at once, so breaking any one of them prevents deadlock.",
+              "A deadlock can occur as soon as any one of them holds, so all four must be broken to prevent it.",
+              "Circular wait alone causes deadlock, so the other three conditions are irrelevant for prevention.",
+              "Mutual exclusion must always be broken, because the other three conditions depend on it."
+            ],
+            "answer": 0,
+            "explanation": "The conditions are jointly necessary: a deadlock needs all four simultaneously, so eliminating any single one is enough (p. 2). The tempting reverse reading treats each condition as sufficient on its own, which is wrong."
+          },
+          {
+            "question": "A system requires each process to request all the resources it will ever need at once, before it starts. While it waits for them, it holds nothing. Which Coffman condition does this break?",
+            "options": [
+              "Mutual exclusion",
+              "No preemption",
+              "Circular wait",
+              "Hold and wait"
+            ],
+            "answer": 3,
+            "explanation": "A process never holds some resources while waiting for others, so hold and wait cannot occur (p. 2). Resources are still never taken away by force, so no preemption still holds."
+          },
+          {
+            "question": "Thread A executes lock(L1); lock(L2). Thread B executes lock(L2); lock(L1). Which fix prevents deadlock, and for the right reason?",
+            "options": [
+              "Let B also lock L1 before L2; then hold and wait is impossible.",
+              "Let B also lock L1 before L2; then a circular wait is impossible.",
+              "Let B also lock L1 before L2; then mutual exclusion no longer holds.",
+              "Keep both orders; each thread holds only one lock while waiting."
+            ],
+            "answer": 1,
+            "explanation": "With one fixed global lock order, no cycle of waiting threads can form, so circular wait is impossible (p. 3). A thread still holds L1 while it waits for L2, so hold and wait is not broken."
+          },
+          {
+            "question": "All processes must request locks in the fixed global order $L_1 < L_2 < L_3$. Which request violates this rule?",
+            "options": [
+              "A process holding $L_1$ requests $L_3$.",
+              "A process holding nothing requests $L_2$.",
+              "A process holding $L_3$ requests $L_2$.",
+              "A process holding $L_1$ and $L_2$ requests $L_3$."
+            ],
+            "answer": 2,
+            "explanation": "Requesting $L_2$ while already holding $L_3$ goes against the fixed order, and that reversal is exactly what lets a circular wait form (p. 3). Skipping a lock, as in going from $L_1$ to $L_3$, is still in increasing order and is allowed."
+          },
+          {
+            "question": "In the banker's algorithm, what does it mean that the system is in a safe state?",
+            "options": [
+              "There is some order in which every process can get its remaining resources and finish.",
+              "No process is currently waiting for a resource that another process holds.",
+              "Every pending request can be granted immediately from the available resources.",
+              "The wait-for graph currently contains no cycle at all."
+            ],
+            "answer": 0,
+            "explanation": "Safe means that some ordering exists in which all processes can complete (p. 4). A wait-for graph without a cycle only shows that there is no deadlock right now. It does not guarantee that every process can finish."
+          },
+          {
+            "question": "A system has 10 instances of one resource type. $P_1$ holds 4 (maximum 7), $P_2$ holds 2 (maximum 4), and $P_3$ holds 2 (maximum 9). Which order shows that this state is safe?",
+            "options": [
+              "$P_1, P_2, P_3$",
+              "$P_3, P_2, P_1$",
+              "$P_2, P_3, P_1$",
+              "$P_2, P_1, P_3$"
+            ],
+            "answer": 3,
+            "explanation": "Available is $10-8=2$ and the remaining needs are $3, 2, 7$. $P_2$ finishes (available becomes 4), then $P_1$ (available becomes 8), then $P_3$ (p. 4). Starting with $P_1$ fails because its need of 3 exceeds the 2 available instances."
+          },
+          {
+            "question": "Same system: 10 instances. $P_1$ holds 4 (maximum 7), $P_2$ holds 2 (maximum 4), $P_3$ holds 2 (maximum 9). $P_3$ requests 1 more instance. What does the banker's algorithm do?",
+            "options": [
+              "Grant it, because only 1 instance is requested and 2 are available.",
+              "Deny it, because the 1 remaining instance covers no process's need, so the state is unsafe.",
+              "Grant it, because the resulting state stays safe with the order $P_2, P_1, P_3$.",
+              "Deny it, because granting it would at once create a cycle in the wait-for graph."
+            ],
+            "answer": 1,
+            "explanation": "After the grant, 1 instance would be available while the remaining needs are $3, 2, 6$. No process could finish, so the state is unsafe and the banker refuses (p. 4). Checking only that the request fits into the available instances ignores the safe-state test."
+          },
+          {
+            "question": "In a wait-for graph, an edge $P_i \\to P_j$ means that $P_i$ waits for $P_j$. Which graph shows a deadlock?",
+            "options": [
+              "$P_1 \\to P_2$, $P_2 \\to P_3$, $P_1 \\to P_3$",
+              "$P_1 \\to P_2$, $P_3 \\to P_2$, $P_4 \\to P_3$",
+              "$P_1 \\to P_3$, $P_3 \\to P_4$, $P_4 \\to P_1$",
+              "$P_1 \\to P_2$, $P_2 \\to P_3$, $P_3 \\to P_4$"
+            ],
+            "answer": 2,
+            "explanation": "Detection looks for cycles in the wait-for graph (p. 4), and only $P_1 \\to P_3 \\to P_4 \\to P_1$ forms one. The first graph has two paths into $P_3$ but no cycle, because $P_3$ waits for nothing."
+          },
+          {
+            "question": "A deadlock detector has found a cycle in the wait-for graph. How does the system recover?",
+            "options": [
+              "It aborts a process in the cycle or preempts resources from one of them.",
+              "It imposes a global lock order on the processes that are in the cycle.",
+              "It runs the banker's algorithm to find a safe order for the cycle.",
+              "It waits, since the processes will eventually release their resources."
+            ],
+            "answer": 0,
+            "explanation": "Detection lets deadlocks happen and then recovers by aborting or preempting a process (p. 4). Lock ordering is a prevention technique and cannot resolve a deadlock that already exists. Waiting does not help either, because by definition none of the processes can continue."
+          }
+        ],
+        "anchor": {
+          "page": 2,
+          "phrase": "A deadlock can only occur if"
+        }
+      },
+      "verdict": {
+        "questions": [
+          {
+            "i": 0,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "Option D (each process must hold more than one resource) is an unlikely misconception with no basis in the material."
+          },
+          {
+            "i": 1,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": false,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "The correct option nearly copies the p. 2 wording, so this is recall. Option D is weakly motivated."
+          },
+          {
+            "i": 2,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "The material only names the conditions and never defines hold and wait. The name is self-explanatory, though. Mutual exclusion is a weak distractor."
+          },
+          {
+            "i": 3,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "Option C (mutual exclusion no longer holds) is clearly wrong."
+          },
+          {
+            "i": 4,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "Option D (L1 and L2, then L3) is obviously in order."
+          },
+          {
+            "i": 5,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 6,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 7,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 8,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 9,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": false,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": "The answer is a direct recall of the p. 4 sentence about recovery."
+          }
+        ],
+        "topics_covered": [
+          "deadlock definition",
+          "four Coffman conditions",
+          "breaking one condition",
+          "lock ordering",
+          "banker's algorithm safe state",
+          "detection with wait-for graph"
+        ]
+      },
+      "score": {
+        "questions": 10,
+        "good": 1,
+        "correctKey": 1,
+        "singleAnswer": 1,
+        "grounded": 1,
+        "understanding": 0.8,
+        "distractors": 0.8333333333333334,
+        "explanation": 1,
+        "pageRef": 1,
+        "lengthGiveaway": 0.4,
+        "formatErrors": 0,
+        "banned": 0,
+        "maxPositionShare": 0.3,
+        "coverage": 1,
+        "problems": [
+          "Q1: Option D (each process must hold more than one resource) is an unlikely misconception with no basis in the material.",
+          "Q2: The correct option nearly copies the p. 2 wording, so this is recall. Option D is weakly motivated.",
+          "Q3: The material only names the conditions and never defines hold and wait. The name is self-explanatory, though. Mutual exclusion is a weak distractor.",
+          "Q4: Option C (mutual exclusion no longer holds) is clearly wrong.",
+          "Q5: Option D (L1 and L2, then L3) is obviously in order.",
+          "Q10: The answer is a direct recall of the p. 4 sentence about recovery."
+        ]
+      }
+    },
+    {
+      "id": "elasticity",
+      "model": "claude-opus-5-5",
+      "ms": 70332,
+      "cost": 0.119648,
+      "judgeCost": 0.059868,
+      "quiz": {
+        "title": "Quiz: Price elasticity of demand",
+        "questions": [
+          {
+            "question": "The price of a good rises by 5% and quantity demanded falls by 10%. What is the price elasticity of demand $\\varepsilon$?",
+            "options": [
+              "$\\varepsilon = -0.5$",
+              "$\\varepsilon = -2$",
+              "$\\varepsilon = 2$",
+              "$\\varepsilon = 0.5$"
+            ],
+            "answer": 1,
+            "explanation": "$\\varepsilon = \\%\\Delta Q / \\%\\Delta P = -10\\% / 5\\% = -2$, which is negative because demand slopes down (p. 1). The value $-0.5$ comes from wrongly dividing $\\%\\Delta P$ by $\\%\\Delta Q$."
+          },
+          {
+            "question": "Why is the price elasticity of demand $\\varepsilon$ negative?",
+            "options": [
+              "Because demand slopes down, so price and quantity demanded change in opposite directions",
+              "Because a price increase always lowers total revenue",
+              "Because elasticity is defined as the absolute value of $\\%\\Delta Q / \\%\\Delta P$",
+              "Because the percentage change in price is always negative"
+            ],
+            "answer": 0,
+            "explanation": "A downward-sloping demand curve means $\\%\\Delta Q$ and $\\%\\Delta P$ have opposite signs, so their ratio is negative (p. 1). The absolute value $|\\varepsilon|$ is only a convention for talking about the elasticity. It is not the definition of $\\varepsilon$ itself."
+          },
+          {
+            "question": "What does it mean that demand is elastic, i.e. $|\\varepsilon| > 1$?",
+            "options": [
+              "Price changes by a larger percentage than quantity demanded",
+              "Quantity demanded changes by more units than the price changes in euros",
+              "Quantity demanded changes by a larger percentage than price",
+              "Quantity demanded rises when the price rises"
+            ],
+            "answer": 2,
+            "explanation": "$|\\varepsilon| = |\\%\\Delta Q| / |\\%\\Delta P| > 1$ means quantity reacts more strongly in percentage terms than price (p. 2). Comparing units with euros mixes up absolute and percentage changes."
+          },
+          {
+            "question": "Which of the following goods is most likely to have elastic demand?",
+            "options": [
+              "Insulin for diabetic patients",
+              "Tap water for households",
+              "Basic electricity supply for households",
+              "One particular brand of breakfast cereal"
+            ],
+            "answer": 3,
+            "explanation": "Goods with close substitutes tend to be elastic, and one cereal brand can easily be replaced by another (p. 2). Insulin, water and basic electricity are necessities with few substitutes, so their demand tends to be inelastic."
+          },
+          {
+            "question": "Demand for a good has $|\\varepsilon| = 0.3$. The seller raises the price slightly. What happens to total revenue $R = P \\cdot Q$?",
+            "options": [
+              "Revenue rises, because quantity falls by a smaller percentage than price rises",
+              "Revenue falls, because quantity demanded falls",
+              "Revenue stays the same, because price and quantity move in opposite directions",
+              "Revenue falls, because demand is inelastic"
+            ],
+            "answer": 0,
+            "explanation": "With inelastic demand ($|\\varepsilon| < 1$), a price increase raises revenue (p. 3). Quantity does fall, but by a smaller percentage than the price rises, so the price effect dominates."
+          },
+          {
+            "question": "Demand is unit elastic ($|\\varepsilon| = 1$). The seller cuts the price slightly. What happens to total revenue?",
+            "options": [
+              "Revenue rises, because more units are sold",
+              "Revenue falls, because each unit sells for less",
+              "Revenue rises, because demand is elastic",
+              "Revenue stays unchanged, because the percentage changes in price and quantity offset"
+            ],
+            "answer": 3,
+            "explanation": "At unit elasticity, small price changes leave revenue unchanged (p. 3). The rise in quantity exactly offsets the lower price in percentage terms, so focusing on only one of the two effects is wrong."
+          },
+          {
+            "question": "A cinema faces $|\\varepsilon| = 1.8$ for its tickets and wants to increase total revenue. What should it do?",
+            "options": [
+              "Raise the price, since each ticket then brings in more",
+              "Lower the price, since quantity rises by a larger percentage than the price falls",
+              "Raise the price, since demand is inelastic",
+              "Keep the price, since revenue does not depend on price when demand is elastic"
+            ],
+            "answer": 1,
+            "explanation": "With elastic demand, a price increase lowers revenue, so a price cut raises it (p. 3). Raising the price ignores that quantity falls more than proportionally."
+          },
+          {
+            "question": "The price of a good rises from €8 to €10 and quantity demanded falls from 400 to 360 units. What is $|\\varepsilon|$?",
+            "options": [
+              "$2.5$",
+              "$20$",
+              "$0.4$",
+              "$0.05$"
+            ],
+            "answer": 2,
+            "explanation": "$\\%\\Delta P = 2/8 = 25\\%$ and $\\%\\Delta Q = -40/400 = -10\\%$, so $|\\varepsilon| = 10/25 = 0.4$ (p. 1, p. 4). The value 2.5 results from inverting the ratio, and 20 results from using absolute changes ($40/2$) instead of percentages."
+          },
+          {
+            "question": "Take the same situation: the price rises from €8 to €10 and quantity falls from 400 to 360. How does total revenue change?",
+            "options": [
+              "It rises by €400",
+              "It rises by €800",
+              "It falls by €320",
+              "It falls by €400"
+            ],
+            "answer": 0,
+            "explanation": "Revenue goes from $8 \\cdot 400 = 3200$ to $10 \\cdot 360 = 3600$, a rise of €400, as expected for inelastic demand (p. 3). A rise of €800 comes from ignoring the drop in quantity ($10 \\cdot 400$)."
+          },
+          {
+            "question": "In the lecture example the ticket price rises from €10 to €11 (+10%). Suppose that sales fall from 1,000 to only 950 instead of to 850. What happens to revenue?",
+            "options": [
+              "Revenue falls to €9,500",
+              "Revenue stays at €10,000",
+              "Revenue rises to €10,450",
+              "Revenue rises to €11,000"
+            ],
+            "answer": 2,
+            "explanation": "Now $|\\varepsilon| = 5/10 = 0.5$, so demand is inelastic, and revenue rises to $11 \\cdot 950 = 10{,}450$ (p. 3, p. 4). €11,000 assumes that sales stay at 1,000, and €9,500 wrongly keeps the old price of €10."
+          }
+        ],
+        "anchor": {
+          "page": 1,
+          "phrase": "The price elasticity of demand is"
+        }
+      },
+      "verdict": {
+        "questions": [
+          {
+            "i": 0,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 1,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "Close to recall of the p. 1 sentence. Option D ('percentage change in price is always negative') is weak, since the stem context deals with price increases."
+          },
+          {
+            "i": 2,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "Option D (quantity rises when price rises) is obviously wrong."
+          },
+          {
+            "i": 3,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": "All three distractors are the same kind of good (necessities), so once the rule is known they fall together."
+          },
+          {
+            "i": 4,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 5,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "Option C ('because demand is elastic') contradicts the stem, which states unit elasticity."
+          },
+          {
+            "i": 6,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 7,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 8,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 9,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          }
+        ],
+        "topics_covered": [
+          "elasticity formula",
+          "sign of elasticity",
+          "elastic vs inelastic",
+          "substitutes and necessities",
+          "revenue and elasticity",
+          "worked ticket example"
+        ]
+      },
+      "score": {
+        "questions": 10,
+        "good": 1,
+        "correctKey": 1,
+        "singleAnswer": 1,
+        "grounded": 1,
+        "understanding": 1,
+        "distractors": 0.9,
+        "explanation": 1,
+        "pageRef": 1,
+        "lengthGiveaway": 0.4,
+        "formatErrors": 0,
+        "banned": 0,
+        "maxPositionShare": 0.3,
+        "coverage": 1,
+        "problems": [
+          "Q2: Close to recall of the p. 1 sentence. Option D ('percentage change in price is always negative') is weak, since the stem context deals with price increases.",
+          "Q3: Option D (quantity rises when price rises) is obviously wrong.",
+          "Q4: All three distractors are the same kind of good (necessities), so once the rule is known they fall together.",
+          "Q6: Option C ('because demand is elastic') contradicts the stem, which states unit elasticity."
+        ]
+      }
+    },
+    {
+      "id": "derivatives",
+      "model": "claude-opus-5-5",
+      "ms": 72311,
+      "cost": 0.1252,
+      "judgeCost": 0.06358,
+      "quiz": {
+        "title": "Quiz: Rules of differentiation",
+        "questions": [
+          {
+            "question": "What is the derivative of $h(x) = x^3 \\sin x$?",
+            "options": [
+              "$3x^2\\cos x$",
+              "$3x^2\\sin x + x^3\\cos x$",
+              "$3x^2\\sin x - x^3\\cos x$",
+              "$3x^2 + \\cos x$"
+            ],
+            "answer": 1,
+            "explanation": "By the product rule $(f\\cdot g)' = f'\\cdot g + f\\cdot g'$ with $f=x^3$, $g=\\sin x$ (p. 1). The tempting $3x^2\\cos x$ wrongly multiplies the two derivatives, $f'\\cdot g'$."
+          },
+          {
+            "question": "What is the derivative of $h(x) = \\dfrac{x}{x^2+1}$?",
+            "options": [
+              "$\\dfrac{x^2-1}{(x^2+1)^2}$",
+              "$\\dfrac{1}{2x}$",
+              "$\\dfrac{1+3x^2}{(x^2+1)^2}$",
+              "$\\dfrac{1-x^2}{(x^2+1)^2}$"
+            ],
+            "answer": 3,
+            "explanation": "The quotient rule gives $\\frac{1\\cdot(x^2+1) - x\\cdot 2x}{(x^2+1)^2} = \\frac{1-x^2}{(x^2+1)^2}$ (p. 1). The result $\\frac{x^2-1}{(x^2+1)^2}$ comes from swapping the two terms in the numerator."
+          },
+          {
+            "question": "A student uses the formula $\\dfrac{f\\cdot g' - f'\\cdot g}{g^2}$ for $(f/g)'$. How does the student's result compare with the correct derivative $(f/g)'$?",
+            "options": [
+              "It equals $-(f/g)'$, the negative of the correct derivative",
+              "It equals $(f/g)'$, because the order of the numerator terms does not matter",
+              "It equals $(f/g)'$ multiplied by the factor $g$",
+              "It equals $(f/g)'$ at every point where $g \\neq 0$"
+            ],
+            "answer": 0,
+            "explanation": "The correct numerator is $f'\\cdot g - f\\cdot g'$ (p. 1). Swapping the order of a subtraction flips the sign, so the student's result is exactly the negative. The order does matter, because subtraction is not commutative."
+          },
+          {
+            "question": "What is $\\dfrac{d}{dx}\\, e^{3x^2}$?",
+            "options": [
+              "$e^{3x^2}$",
+              "$3x^2\\, e^{3x^2-1}$",
+              "$6x\\, e^{3x^2}$",
+              "$6x\\, e^{6x}$"
+            ],
+            "answer": 2,
+            "explanation": "By the chain rule, the outer derivative $e^{3x^2}$ is multiplied by the inner derivative $6x$ (p. 2, p. 3). Answering $e^{3x^2}$ forgets the factor $g'(x)$."
+          },
+          {
+            "question": "What is the derivative of $h(x) = \\ln(x^2+1)$?",
+            "options": [
+              "$\\dfrac{1}{x^2+1}$",
+              "$\\dfrac{2x}{x^2+1}$",
+              "$\\dfrac{1}{2x}$",
+              "$2x\\ln(x^2+1)$"
+            ],
+            "answer": 1,
+            "explanation": "Using $(\\ln u)' = 1/u$ (p. 3) with the chain rule (p. 2) gives $\\frac{1}{x^2+1}\\cdot 2x$. The option $\\frac{1}{x^2+1}$ omits the inner derivative $2x$."
+          },
+          {
+            "question": "What is the derivative of $h(x) = \\sin^2 x = (\\sin x)^2$?",
+            "options": [
+              "$2\\cos x$",
+              "$\\cos(x^2)\\cdot 2x$",
+              "$2\\sin x$",
+              "$2\\sin x\\cos x$"
+            ],
+            "answer": 3,
+            "explanation": "Here the outer function is $u^2$ and the inner function is $\\sin x$, so the chain rule gives $2\\sin x\\cdot\\cos x$ (p. 2). The answer $\\cos(x^2)\\cdot 2x$ belongs to $\\sin(x^2)$, a different function."
+          },
+          {
+            "question": "Using the power rule, what is the derivative of $h(x) = \\dfrac{1}{x^2}$ for $x \\neq 0$?",
+            "options": [
+              "$-\\dfrac{2}{x^3}$",
+              "$\\dfrac{2}{x^3}$",
+              "$-\\dfrac{2}{x}$",
+              "$\\dfrac{1}{2x}$"
+            ],
+            "answer": 0,
+            "explanation": "Write $h(x) = x^{-2}$. Then $(x^n)' = n x^{n-1}$ gives $-2x^{-3}$ (p. 3). The answer $-\\frac{2}{x}$ comes from wrongly raising the exponent to $n+1$ instead of lowering it to $n-1$."
+          },
+          {
+            "question": "What is $\\dfrac{d^2}{dx^2}\\left(\\sin x + \\cos x\\right)$?",
+            "options": [
+              "$\\sin x + \\cos x$",
+              "$\\cos x - \\sin x$",
+              "$-\\sin x - \\cos x$",
+              "$\\sin x - \\cos x$"
+            ],
+            "answer": 2,
+            "explanation": "The first derivative is $\\cos x - \\sin x$. Differentiating again with $(\\cos x)' = -\\sin x$ gives $-\\sin x - \\cos x$ (p. 3). The answer $\\sin x - \\cos x$ results from forgetting the minus sign in $(\\cos x)'$."
+          },
+          {
+            "question": "For $f(x) = x^2 e^x$ from Exercise 3, at which $x$-values is the tangent to the graph horizontal?",
+            "options": [
+              "only at $x = 0$",
+              "at $x = 0$ and $x = -2$",
+              "at $x = 0$ and $x = 2$",
+              "only at $x = -1$"
+            ],
+            "answer": 1,
+            "explanation": "$f'(x) = e^x(x^2+2x) = e^x\\,x(x+2)$, and $e^x > 0$, so $f'(x) = 0$ exactly at $x=0$ and $x=-2$ (p. 4). Answering only $x=0$ misses the second root of $x^2+2x$."
+          },
+          {
+            "question": "For $f(x) = x^2 e^x$, what is the equation of the tangent line at $x = 1$?",
+            "options": [
+              "$y = 3ex + e$",
+              "$y = 3e(x-1)$",
+              "$y = ex$",
+              "$y = 3ex - 2e$"
+            ],
+            "answer": 3,
+            "explanation": "The tangent has slope $f'(1) = 3e$ and passes through $(1, e)$, so $y = e + 3e(x-1) = 3ex - 2e$ (p. 4). The option $y = 3e(x-1)$ forgets to add the function value $f(1) = e$."
+          }
+        ],
+        "anchor": {
+          "page": 1,
+          "phrase": "Product rule: (f·g)′ = f′·g"
+        }
+      },
+      "verdict": {
+        "questions": [
+          {
+            "i": 0,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 1,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 2,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 2,
+            "explanation_ok": true,
+            "problem": "Option 2 ('multiplied by the factor g') has no clear basis in a real mistake. Options 1 and 3 make essentially the same claim (the result equals the correct derivative)."
+          },
+          {
+            "i": 3,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 4,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 5,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 6,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 7,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 8,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          },
+          {
+            "i": 9,
+            "correct_key": true,
+            "single_answer": true,
+            "grounded": true,
+            "understanding": true,
+            "plausible_distractors": 3,
+            "explanation_ok": true,
+            "problem": ""
+          }
+        ],
+        "topics_covered": [
+          "product rule",
+          "quotient rule",
+          "chain rule",
+          "standard derivatives",
+          "worked product-rule exercise",
+          "tangent slope"
+        ]
+      },
+      "score": {
+        "questions": 10,
+        "good": 1,
+        "correctKey": 1,
+        "singleAnswer": 1,
+        "grounded": 1,
+        "understanding": 1,
+        "distractors": 0.9666666666666667,
+        "explanation": 1,
+        "pageRef": 1,
+        "lengthGiveaway": 0.5,
+        "formatErrors": 0,
+        "banned": 0,
+        "maxPositionShare": 0.3,
+        "coverage": 1,
+        "problems": [
+          "Q3: Option 2 ('multiplied by the factor g') has no clear basis in a real mistake. Options 1 and 3 make essentially the same claim (the result equals the correct derivative)."
+        ]
+      }
+    }
+  ]
+}
