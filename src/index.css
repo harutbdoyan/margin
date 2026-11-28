@@ -344,3 +344,5 @@
 .theme-popover button:hover { background: var(--c-f0f4e9); }
 .theme-popover button.is-current { color: var(--c-294b3b); font-weight: 600; }
 .theme-popover .theme-check { margin-left: auto; }
+/* The search field's own outline is off: show focus on its row instead */
+.search-input-row:focus-within { box-shadow: inset 0 -2px 0 var(--c-477854); }

@@ -145,6 +145,7 @@
       " \"notes\": {\"<course key>\": short note worth seeing, e.g. exceptions}, \"buildings\": [[building name, rooms used there]]}\n" +
       "Course keys: short lowercase ids made of letters and digits (e.g. \"num\", \"phys1\"). One slot per weekly session. Don't invent anything that isn't in the files.\n" +
       "Times marked \"c.t.\" (cum tempore, common in German-speaking universities) start 15 minutes after the stated hour and end 15 minutes before the stated end: \"10–12 c.t.\" is s 10.25, e 11.75. Times marked \"s.t.\" (sine tempore) are exactly as stated. Apply this to each time on its own: only the times marked c.t. move.\n" +
+      "If the files announce a change that has already taken effect by today (a new room or time from a date that has passed), use the new value in the slot; put changes that start later in notes.\n" +
       "If there's no timetable in the files, return {\"courses\": {}, \"slots\": []}.",
     program: () =>
       "Read this university student's study program (study plan, module overview, regulations) from the attached images and/or text, and return it as one JSON object. Today is " + today() + ".\n" +

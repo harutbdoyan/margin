@@ -123,7 +123,7 @@ Settings go in a `.env` file in the project folder. Copy `.env.example` to start
 | `OPEN_BROWSER` | Set to `0` to stop `npm start` from opening the browser |
 | `HOST` | Address to listen on (default `127.0.0.1`) |
 | `ALLOWED_HOSTS` | Extra `host:port` names the app answers to, e.g. behind a reverse proxy |
-| `TRUST_PROXY` | Set to `1` behind a reverse proxy to trust its `X-Forwarded-*` headers |
+| `TRUST_PROXY` | Behind a reverse proxy: the number of proxies in front (`1`), or their addresses (`loopback`, `10.0.0.0/8`). Then rate limits count each visitor, not the proxy |
 | `COOKIE_SECURE` | Set to `1` when served over HTTPS |
 | `MONTHLY_CAP_USD` | Default monthly spending limit for Claude (also settable in the app) |
 | `QUOTA_GB` | Storage limit per account (default `20`) |
@@ -167,7 +167,7 @@ If the project is in a folder that syncs to the cloud (such as an iCloud Desktop
 - Uploads are limited to known file types and served in a sandbox, so a file can't run scripts.
 - Every record and file belongs to one account, and every database query is limited to it.
 - API keys are encrypted with AES-256-GCM. The browser only sends prompts; the server adds the key.
-- The Other provider makes the server connect to the address you enter. Every account can use it while the app runs only on your computer; once it's reachable from elsewhere, only the first account can, unless `ALLOW_CUSTOM_AI=1`. Cloud metadata addresses are always refused, and its key is only ever sent to the address it was saved for.
+- The Other provider makes the server connect to the address you enter. Every account can use it while the app runs only on your computer; once it's reachable from elsewhere, only the first account can, unless `ALLOW_CUSTOM_AI=1`. Cloud metadata addresses (169.254.x.x, fe80::, Alibaba's 100.100.100.200, metadata.google.internal, in any spelling, including IPv4-mapped IPv6) are refused when the address is saved and again before every request, after looking up what the hostname resolves to. A DNS server that changes its answer between that check and the request could still get through. Its key is only ever sent to the address it was saved for.
 
 ## Development
 
@@ -193,15 +193,19 @@ ANTHROPIC_API_KEY=sk-ant-... npm run eval:timetable -- --model claude-haiku-5-5 
 npm run eval:timetable -- --mock                                                    # no key: checks the harness
 ```
 
-Results on 28 November 2026. The first round showed one weak spot, the German c.t./s.t. convention ("10–12 c.t." means 10:15–11:45, "s.t." means on the hour): Haiku ignored c.t., and Opus applied it to an s.t. class too. The prompt didn't mention the convention, so one sentence explaining it was added, and every model was run twice more:
+Results on 28 November 2026, in three rounds:
 
-| Model (effort) | Slot F1 before the fix | Slot F1 after (2 runs) | Rooms after | Cost per run |
-|---|---|---|---|---|
-| Claude Opus 5.5 (high, the default) | 98.5% | **100%, 100%** | 100%, 100% | $0.28 |
-| Claude Sonnet 5.5 (medium) | 100% | **100%, 100%** | 98.5%, 98.5% | $0.09 |
-| Claude Haiku 5.5 (low) | 96.9% | **100%, 100%** | 98.5%, 98.5% | $0.01 |
+1. **First round** (one run per model): the only misses were the German c.t./s.t. convention ("10–12 c.t." means 10:15–11:45, "s.t." means on the hour). Haiku ignored c.t., and Opus applied it to an s.t. class too. One sentence explaining c.t./s.t. was added to the prompt; after that, every model read every class time correctly in two runs each.
+2. **Room changes.** In those re-runs Sonnet and Haiku kept the old room in the "lecture moves to a new room from 16 November" case. An independent review pointed out they had got it right in the first round, so the c.t. sentence looked like the cause. A four-run A/B test on that case showed otherwise: Sonnet kept the old room in 4/4 runs with *and* without the c.t. sentence (its one correct first-round answer was luck), and Haiku got it right in 4/4 runs without and 3/4 with. So it was a real Sonnet weakness plus run-to-run noise, not a regression. The prompt never said what to do with announced changes; one sentence was added (use a change that has already taken effect, note later ones), and Sonnet then got it right in 4/4 runs.
+3. **Final prompt, all 16 cases:**
 
-After the fix every model reads every class time correctly. The re-runs showed the next gap: Sonnet and Haiku kept the old room in the "room change from 16 November" case in both runs, while Opus used the new one. So Opus stays the default for this task for now. The first version of this evaluation had only the eight standard cases, where all three models scored 100% and couldn't be told apart; the hard cases were added for that.
+| Model (effort) | Slot F1 | Rooms | Session types | Perfect cases | Cost per run | Time |
+|---|---|---|---|---|---|---|
+| Claude Opus 5.5 (high, the default) | 100% | 100% | 100% | 16/16 | $0.27 | 92 s |
+| Claude Sonnet 5.5 (medium) | 100% | 100% | 100% | 16/16 | $0.09 | 42 s |
+| Claude Haiku 5.5 (low) | 100% | 100% | 96.9% | 15/16 | $0.01 | 73 s |
+
+Haiku's one miss labelled the German evening course "Course" instead of one of the session types the prompt allows. The lesson from round 2: single runs mislead, so prompt and model decisions here are made on repeated runs. On these results Sonnet matches Opus at a third of the cost; before switching the default, more cases from real files would help.
 
 A run saves a report in `evals/timetable/results/`, so you can compare models and prompt changes. `--min-f1 0.9` makes it fail below a score, for use in CI.
 

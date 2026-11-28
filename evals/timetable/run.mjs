@@ -136,14 +136,14 @@ async function main() {
     const total = summarize(results);
     const pct = x => x == null ? "-" : (x * 100).toFixed(1) + "%";
     console.log(`\n${total.cases} cases, ${total.perfect} perfect · slot F1 ${pct(total.f1)} (precision ${pct(total.precision)}, recall ${pct(total.recall)})` +
-      ` · rooms ${pct(total.room)} · types ${pct(total.what)} · invented courses ${total.invented} · errors ${total.errors}` +
+      ` · rooms ${pct(total.room)} · types ${pct(total.what)} · every-other-week ${pct(total.notWeekly)} · invented courses ${total.invented} · errors ${total.errors}` +
       ` · $${total.costUSD.toFixed(3)} · ${total.seconds.toFixed(0)} s` + (MOCK ? " · mock" : ` · ${results.find(r => r.model)?.model || ""}`));
 
     if (total.hard) for (const [name, t] of [["standard", total.standard], ["hard", total.hard]])
       console.log(`  ${name.padEnd(8)} ${t.cases} cases, ${t.perfect} perfect · slot F1 ${pct(t.f1)} · rooms ${pct(t.room)} · types ${pct(t.what)}`);
 
     const report = { at: new Date().toISOString(), mock: MOCK, model: results.find(r => r.model)?.model || MODEL || "default", effort: EFFORT || "default", total, results };
-    const out = OUT || (MOCK ? "" : path.join(here, "results", `${report.at.slice(0, 10)}-${report.model}${EFFORT ? "-" + EFFORT : ""}.json`));
+    const out = OUT || (MOCK ? "" : path.join(here, "results", `${report.at.slice(0, 16).replace(/[:T]/g, "-")}-${report.model}${EFFORT ? "-" + EFFORT : ""}.json`));
     if (out) { fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, JSON.stringify(report, null, 2) + "\n"); console.log("Report: " + path.relative(process.cwd(), out)); }
     if (MIN_F1 && total.f1 < MIN_F1) { console.error(`Slot F1 ${pct(total.f1)} is below --min-f1 ${MIN_F1}.`); process.exitCode = 1; }
     return report;

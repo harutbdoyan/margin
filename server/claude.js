@@ -1,6 +1,7 @@
 // AI proxy. The browser never sees an API key: it posts a prompt and a task name, the server
 // picks the model for that task (server/models.js, mapped to the user's provider in
 // server/providers.js), adds the key, streams the text back and logs the usage.
+import { assertSafeUrl } from "./netguard.js";
 import Anthropic from "@anthropic-ai/sdk";
 import { db, getPrefs, monthSpend } from "./db.js";
 import { costUSD } from "./models.js";
@@ -76,7 +77,8 @@ async function runAnthropic({ key, route, msgs, json, signal, onText, partial })
     if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") { text += ev.delta.text; onText(text); }
   }
   const final = await stream.finalMessage();
-  return { text, model: final.model || route.model, stopReason: final.stop_reason === "refusal" ? "refusal" : final.stop_reason, usage: normAnthropic(final.usage), cost: costUSD(route.model, final.usage) };
+  // priced at the model that answered (a server-side fallback may answer with another one)
+  return { text, model: final.model || route.model, stopReason: final.stop_reason === "refusal" ? "refusal" : final.stop_reason, usage: normAnthropic(final.usage), cost: costUSD(final.model, final.usage) || costUSD(route.model, final.usage) };
 }
 const normAnthropic = u => ({ input: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), output: u.output_tokens || 0, cacheRead: u.cache_read_input_tokens || 0 });
 
@@ -90,6 +92,7 @@ async function runOpenAI({ key, base, provider, model, msgs, json, signal, onTex
       : m.text });
   }
   // ask for token counts at the end of the stream; a server that rejects the option gets one retry without it
+  await assertSafeUrl(base);
   const send = withUsage => fetch(base + "/chat/completions", {
     method: "POST", signal, redirect: "error",
     headers: { "Content-Type": "application/json", Accept: "text/event-stream", ...(key ? { Authorization: "Bearer " + key } : {}) },
@@ -158,6 +161,15 @@ async function repairJson(userId, prefs, text, signal) {
   return parseJsonLoose(out.text);
 }
 
+// The monthly Claude limit: the account's own setting (0 = no limit) or else MONTHLY_CAP_USD from .env
+export const monthlyCap = prefs => Number(Object.hasOwn(prefs || {}, "monthlyCapUSD") ? prefs.monthlyCapUSD : process.env.MONTHLY_CAP_USD) || 0;
+// Cost reserved for requests still running, per account (estimated: the input, plus 4,000 output tokens)
+const reserved = new Map();
+function estimateCost(model, msgs) {
+  const chars = msgs.reduce((n, m) => n + m.text.length, 0), images = msgs.reduce((n, m) => n + m.images.length, 0);
+  return costUSD(model, { input_tokens: Math.ceil(chars / 4) + images * 1600, output_tokens: 4000 });
+}
+
 // POST /api/claude: Server-Sent Events, {type:"text", text: <all text so far>} then {type:"done", text, json?}
 export async function claudeRoute(req, res) {
   const userId = req.user.userId;
@@ -167,14 +179,18 @@ export async function claudeRoute(req, res) {
   const info = PROVIDERS[route.provider];
   if (!providerReady(userId, route.provider)) return res.status(400).json({ code: "no_key", message: "Connect an AI provider to use this, under Account → AI providers." });
 
-  // the limit counts Claude costs (other providers' prices aren't known), so it only applies to Claude requests
-  const cap = route.provider === "anthropic" ? Number(prefs.monthlyCapUSD || process.env.MONTHLY_CAP_USD || 0) : 0;
-  if (cap > 0 && monthSpend(userId) >= cap) return res.status(402).json({ code: "cap_reached", message: `You've reached your monthly Claude limit of $${cap}. Raise it under Account → Models, or pick another provider's model there.` });
+  // the limit counts Claude costs (other providers' prices aren't known), so it only applies to Claude requests.
+  // Requests still running count with an estimate, so several at once can't run far past the limit.
+  const cap = route.provider === "anthropic" ? monthlyCap(prefs) : 0;
+  if (cap > 0 && monthSpend(userId) + (reserved.get(userId) || 0) >= cap) return res.status(402).json({ code: "cap_reached", message: `You've reached your monthly Claude limit of $${cap}. Raise it under Account → Models, or pick another provider's model there.` });
 
   let msgs;
   try { msgs = buildMessages(req.body); }
   catch (e) { return res.status(400).json({ code: "bad_request", message: e.message }); }
   const json = !!req.body.json;
+  const estimate = route.provider === "anthropic" ? estimateCost(route.model, msgs) : 0;
+  reserved.set(userId, (reserved.get(userId) || 0) + estimate);
+  res.on("close", () => { const left = (reserved.get(userId) || 0) - estimate; if (left > 1e-9) reserved.set(userId, left); else reserved.delete(userId); });
 
   res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" });
   const send = obj => res.write("data: " + JSON.stringify(obj) + "\n\n");
@@ -182,8 +198,8 @@ export async function claudeRoute(req, res) {
   res.on("close", () => ctl.abort());
 
   let lastSent = 0;
-  const onText = text => { if (Date.now() - lastSent > 60) { send({ type: "text", text }); lastSent = Date.now(); } };
-  const partial = {};
+  const partial = { chars: 0 };
+  const onText = text => { partial.chars = text.length; if (Date.now() - lastSent > 60) { send({ type: "text", text }); lastSent = Date.now(); } };
   try {
     const out = await runTask({ userId, task, prefs, msgs, json, signal: ctl.signal, onText, partial });
     if (out.stopReason === "refusal") { send({ type: "error", code: "refused", message: "The AI declined this request." }); return res.end(); }
@@ -195,8 +211,15 @@ export async function claudeRoute(req, res) {
     send(done);
   } catch (e) {
     if (ctl.signal.aborted) {
-      // stopped by you: log what was generated so far
-      try { const u = partial.usage && partial.usage(); if (u) logUsage(userId, route.task, route.model, u, 0); } catch {}
+      // stopped by you: log what was generated so far, and what it costs (the provider bills it). Mid-stream the
+      // output count isn't final, so it's at least the text received so far (about 4 characters per token).
+      try {
+        const u = partial.usage && partial.usage();
+        if (u) {
+          u.output = Math.max(u.output, Math.ceil(partial.chars / 4));
+          logUsage(userId, route.task, route.model, u, route.provider === "anthropic" ? costUSD(route.model, { input_tokens: u.input, output_tokens: u.output, cache_read_input_tokens: u.cacheRead }) : 0);
+        }
+      } catch {}
       return;
     }
     const status = e && e.status, detail = e && e.message ? String(e.message).slice(0, 160) : "";

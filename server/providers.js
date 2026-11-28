@@ -4,6 +4,7 @@
 import { getPrefs, setPrefs } from "./db.js";
 import { getUserApiKey, isOwner } from "./auth.js";
 import { MODELS, TASKS, routeFor } from "./models.js";
+import { assertSafeUrl, blockedHost } from "./netguard.js";
 
 export const PROVIDERS = {
   anthropic:  { label: "Anthropic (Claude)", name: "Anthropic", keyUrl: "https://console.anthropic.com/settings/keys", keyHint: "sk-ant-…" },
@@ -27,7 +28,7 @@ export function cleanBaseURL(u) {
   if (url.protocol !== "http:" && url.protocol !== "https:") return null;
   if (url.username || url.password) return null;
   // never cloud metadata services (they hand out credentials to anything on the machine)
-  if (/^(169\.254\.|\[fe80:|\[fd00:ec2::254\]|metadata\.google\.internal$)/i.test(url.hostname)) return null;
+  if (blockedHost(url.hostname)) return null;
   url.hash = ""; url.search = "";
   return url.toString().replace(/\/+$/, "");
 }
@@ -160,9 +161,11 @@ export async function listModels({ provider, key, baseURL }) {
   }
   // OpenRouter's model list is public, so check the key itself first
   if (provider === "openrouter") {
+    await assertSafeUrl(baseURL);
     const k = await fetch(baseURL + "/key", { headers: { Authorization: "Bearer " + key }, signal: AbortSignal.timeout(10e3), redirect: "error" });
     if (!k.ok) throw Object.assign(new Error("key check failed"), { status: k.status });
   }
+  await assertSafeUrl(baseURL);
   const r = await fetch(baseURL + "/models", { headers: key ? { Authorization: "Bearer " + key } : {}, signal: AbortSignal.timeout(10e3), redirect: "error" });
   if (!r.ok) throw Object.assign(new Error("models list failed"), { status: r.status });
   const d = await r.json().catch(() => ({}));

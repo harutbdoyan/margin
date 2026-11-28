@@ -103,7 +103,7 @@ async function freshServer(extraEnv = {}) {
   const call = (method, p, body, extra = {}) => new Promise((res, rej) => {
     const data = body ? Buffer.from(JSON.stringify(body)) : null;
     const r = http.request({ host: "127.0.0.1", port, method, path: p, headers: { host: `127.0.0.1:${port}`, origin: `http://127.0.0.1:${port}`, ...extra, ...(data ? { "content-type": "application/json", "content-length": data.length } : {}) } }, resp => {
-      let t = ""; resp.on("data", d => t += d); resp.on("end", () => res({ status: resp.statusCode, headers: resp.headers, json: JSON.parse(t || "null") }));
+      let t = ""; resp.on("data", d => t += d); resp.on("end", () => { let json = null; try { json = JSON.parse(t || "null"); } catch { /* a stream, not JSON */ } res({ status: resp.statusCode, headers: resp.headers, json, text: t }); });
     });
     r.on("error", rej); if (data) r.write(data); r.end();
   });
@@ -357,4 +357,34 @@ test("the client build applies every patch cleanly", () => {
     assert.ok(!html.includes('data-lv="shelf"'), "the Shelf is left out");
     assert.match(html, /<title>Study Manager<\/title>/);
   } finally { fs.rmSync(out, { recursive: true, force: true }); }
+});
+
+test("behind a proxy (TRUST_PROXY=1), the login limit counts each client separately", async () => {
+  const s = await freshServer({ TRUST_PROXY: "1", LOGIN_RATE_LIMIT: "3" });
+  try {
+    const tryLogin = ip => s.call("POST", "/api/auth/login", { email: "nobody@example.com", password: "wrong-password-123" }, { "x-forwarded-for": ip });
+    for (let i = 0; i < 3; i++) assert.notEqual((await tryLogin("203.0.113.7")).status, 429);
+    assert.equal((await tryLogin("203.0.113.7")).status, 429, "the same client is limited");
+    assert.notEqual((await tryLogin("198.51.100.9")).status, 429, "another client behind the same proxy is not");
+  } finally { s.stop(); }
+});
+
+test("the monthly Claude limit stops requests once it's reached, and 0 means no limit", async () => {
+  const s = await freshServer({ MONTHLY_CAP_USD: "" });
+  try {
+    const su = await s.call("POST", "/api/auth/signup", { email: "capped@example.com", password: PW });
+    const cookie = su.headers["set-cookie"][0].split(";")[0];
+    const me = (await s.call("GET", "/api/me", null, { cookie })).json;
+    const H = { cookie, "x-csrf-token": me.csrf };
+    const ask = () => s.call("POST", "/api/claude", { prompt: "hi", task: "chat" }, H); // streams; .json only on errors
+    // the mock bills 1,000 input + 200 output tokens: $0.008 on Opus. Under a $0.005 limit the first request
+    // still runs (nothing spent yet) and takes the month over the limit, so the next one is refused.
+    assert.equal((await s.call("PUT", "/api/models", { monthlyCapUSD: 0.005 }, H)).status, 200);
+    assert.equal((await ask()).status, 200);
+    const blocked = await ask();
+    assert.equal(blocked.status, 402); assert.equal(blocked.json.code, "cap_reached");
+    assert.equal((await s.call("PUT", "/api/models", { monthlyCapUSD: 0 }, H)).status, 200);
+    assert.equal((await s.call("GET", "/api/models", null, H)).json.monthlyCapUSD, 0);
+    assert.equal((await ask()).status, 200, "0 removes the limit");
+  } finally { s.stop(); }
 });

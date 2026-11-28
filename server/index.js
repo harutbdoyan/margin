@@ -16,7 +16,7 @@ import {
   COOKIE, checkLogin, createSession, readSession, destroySession, cookieOptions, parseCookies, safeEqual,
   createUser, signupAllowed, hasUsers, setPassword, setUserApiKey, MIN_PASSWORD
 } from "./auth.js";
-import { claudeRoute, MAX_IMAGES } from "./claude.js";
+import { monthlyCap, claudeRoute, MAX_IMAGES } from "./claude.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, "..", "public");
@@ -38,7 +38,10 @@ for (const f of [path.join(PUBLIC, "app.html"), path.join(DIST, "index.html")]) 
 
 const app = express();
 app.disable("x-powered-by");
-if (process.env.TRUST_PROXY) app.set("trust proxy", process.env.TRUST_PROXY);
+// TRUST_PROXY: a number of proxy hops ("1"), or addresses/subnets ("loopback", "10.0.0.0/8"). A number must be
+// passed as a number: Express reads the string "1" as the address 0.0.0.1 and would trust no real proxy.
+const trustProxy = v => /^\d+$/.test(v) ? Number(v) : v === "true" ? true : v;
+if (process.env.TRUST_PROXY) app.set("trust proxy", trustProxy(String(process.env.TRUST_PROXY).trim()));
 
 // ---------- Host check (blocks DNS-rebinding attacks against a localhost server) ----------
 app.use((req, res, next) => {
@@ -154,7 +157,7 @@ app.get("/api/me", needUser, (req, res) => {
   res.json({ userId: req.user.userId, email: req.user.email, csrf: req.user.csrf, ai: aiStatus(req.user.userId), university: getPrefs(req.user.userId).university || "", importOrigins: IMPORT_ORIGINS, maxImages: MAX_IMAGES });
 });
 
-app.post("/api/settings/password", needUser, json(), async (req, res) => {
+app.post("/api/settings/password", needUser, loginLimiter, json(), async (req, res) => {
   const row = db.prepare("SELECT email FROM users WHERE id = ?").get(req.user.userId);
   if (!(await checkLogin(row.email, req.body?.current))) return res.status(403).json({ code: "bad_login", message: "Your current password is wrong." });
   try {
@@ -270,7 +273,7 @@ app.get("/api/models", needUser, async (req, res) => {
   res.set("Cache-Control", "no-store").json({
     groups, tasks, efforts: EFFORTS, defaultProvider: aiSettings(userId).provider,
     prices: connected.includes("anthropic") ? Object.entries(MODELS).map(([id, m]) => ({ id, label: m.label, in: m.in, out: m.out })) : [],
-    monthlyCapUSD: Number(prefs.monthlyCapUSD || 0)
+    monthlyCapUSD: monthlyCap(prefs)
   });
 });
 // Body: { tasks: { [task]: { provider, model, effort } }, monthlyCapUSD }
@@ -383,7 +386,7 @@ app.post("/api/assets", needUser, express.raw({ type: () => true, limit: "200mb"
 app.delete("/api/assets/:id", needUser, (req, res) => {
   const r = db.prepare("SELECT id FROM assets WHERE id = ? AND user_id = ?").get(req.params.id, req.user.userId);
   if (!r) return res.status(404).json({ code: "not_found" });
-  db.prepare("DELETE FROM assets WHERE id = ?").run(r.id);
+  db.prepare("DELETE FROM assets WHERE id = ? AND user_id = ?").run(r.id, req.user.userId);
   fs.rmSync(assetPath(req.user.userId, r.id), { force: true });
   res.json({ ok: true });
 });

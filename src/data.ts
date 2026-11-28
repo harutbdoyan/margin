@@ -35,6 +35,7 @@ export type Mark = {
 }
 
 export type Slot = { c: string; day: number; s: number; e: number; what: string; room: string; dates?: string[] }
+// (a class that isn't weekly and has no dates, e.g. "Every 2 weeks", shows every week with that note in `what`)
 export type Schedule = { courses: Record<string, { name: string; color: string }>; slots: Slot[] }
 
 async function get(url: string): Promise<Response> {
@@ -56,7 +57,10 @@ export async function loadCollection<T>(col: string): Promise<{ id: string; data
 }
 
 export async function signOut(me: Me | null) {
-  try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': me?.csrf || '' } }) } catch { /* signed out below anyway */ }
+  // the CSRF token comes with your account; if it hasn't loaded yet, fetch it so the session really ends
+  let csrf = me?.csrf || ''
+  if (!csrf) { try { csrf = (await (await fetch('/api/me', { credentials: 'same-origin' })).json()).csrf || '' } catch { /* signed out already */ } }
+  try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf } }) } catch { /* signed out below anyway */ }
   location.replace('/login')
 }
 
@@ -139,7 +143,8 @@ export function cleanSchedule(d: unknown): Schedule {
     const day = num(sl.day, 0, 6), s = num(sl.s, 0, 24), e = num(sl.e, 0, 24)
     if (!out.courses[c] || day == null || s == null || e == null || e <= s) continue
     const dates = Array.isArray(sl.dates) ? sl.dates.filter((x): x is string => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x)) : []
-    out.slots.push({ c, day: Math.round(day), s, e, what: str(sl.what, 60) || 'Class', room: str(sl.room, 80), ...(dates.length ? { dates } : {}) })
+    const only = dates.length ? '' : str(sl.only, 60)
+    out.slots.push({ c, day: Math.round(day), s, e, what: (str(sl.what, 60) || 'Class') + (only ? ' · ' + only : ''), room: str(sl.room, 80), ...(dates.length ? { dates } : {}) })
   }
   return out
 }

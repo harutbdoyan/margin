@@ -68,3 +68,14 @@ test("timetable eval: names and rooms in other scripts are compared, not dropped
   assert.ok(!sameName("Մաթեմատիկական անալիզ", "Անգլերեն"));
   assert.ok(sameRoom("304", "304 լսարան"));
 });
+
+test("timetable eval: a case with a wrong session type is not counted as perfect", async () => {
+  const { isPerfect } = await import("../evals/timetable/score.mjs");
+  const ok = scoreCase(expected, answer([
+    { c: "la", day: 1, s: 8, e: 10, room: "MI HS 1", what: "Lecture" },
+    { c: "la", day: 3, s: 10.25, e: 11.75, room: "00.08.038", what: "Course" },
+    { c: "db", day: 4, s: 14, e: 17, room: "Lab 2", what: "Practical", only: "Every 2 weeks" }
+  ]));
+  assert.equal(ok.f1, 1);
+  assert.equal(isPerfect({ score: ok }), false);
+});

@@ -335,7 +335,7 @@ function App() {
     </div>
 
     {searchOpen && <div className="search-overlay" onClick={() => setSearchOpen(false)}><section ref={searchDialogRef} className="search-dialog" role="dialog" aria-modal="true" aria-label="Search your courses" onClick={event => event.stopPropagation()}>
-      <div className="search-input-row"><Icon name="search" size={22} /><input ref={searchRef} placeholder="Search your courses and files" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && firstResult) openWorkspace(firstResult) }} /><button className="icon-button" aria-label="Close search" onClick={() => setSearchOpen(false)}><Icon name="close" size={19} /></button></div>
+      <div className="search-input-row"><Icon name="search" size={22} /><input ref={searchRef} aria-label="Search your courses and files" placeholder="Search your courses and files" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && firstResult) openWorkspace(firstResult) }} /><button className="icon-button" aria-label="Close search" onClick={() => setSearchOpen(false)}><Icon name="close" size={19} /></button></div>
       {searchCourses.length > 0 && <span className="search-label">COURSES</span>}
       {searchCourses.map((course, i) => <button className="search-result" key={course.id} onClick={() => openWorkspace({ course: course.id })}><span className={`note-icon ${TONES[i % TONES.length]}`}><Icon name="book" size={19} /></span><span><strong>{course.title}</strong><small>{course.author}</small></span><Icon name="arrow" size={17} /></button>)}
       {searchItems.length > 0 && <span className="search-label">FILES</span>}

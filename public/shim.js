@@ -75,6 +75,8 @@
       async get() {
         const r = await fetch("/api/db/" + col + "/" + encodeURIComponent(id), { credentials: "same-origin" });
         if (r.status === 404) return { id, exists: false, data: () => undefined };
+        if (r.status === 401) { toLogin(); throw { code: "signed_out" }; }
+        if (!r.ok) throw Object.assign(new Error("Something went wrong. Try again."), { code: "failed", status: r.status });
         const d = await r.json(); return { id, exists: true, data: () => d };
       }
     };

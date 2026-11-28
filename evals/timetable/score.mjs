@@ -64,6 +64,10 @@ export function scoreCase(expected, got) {
   };
 }
 
+// A case is perfect only if every class, room, session type and every-other-week mark is right
+export const isPerfect = r => !r.error && r.score.f1 === 1 && r.score.room !== 0 && (r.score.room ?? 1) === 1 &&
+  (r.score.what ?? 1) === 1 && r.score.notWeekly !== false && r.score.invented.length === 0;
+
 // Totals over all cases, and separately over the standard and the hard cases
 export function summarize(results) {
   const all = totals(results);
@@ -83,7 +87,8 @@ function totals(results) {
   };
   return {
     cases: results.length,
-    perfect: results.filter(r => r.score.f1 === 1 && r.score.room !== 0 && !r.error).length,
+    perfect: results.filter(r => isPerfect(r)).length,
+    notWeekly: (() => { const xs = results.map(r => r.score.notWeekly).filter(v => v != null); return xs.length ? xs.filter(Boolean).length / xs.length : null; })(),
     precision, recall, f1: precision + recall ? 2 * precision * recall / (precision + recall) : 0,
     room: pooled("room"), what: pooled("what"),
     invented: results.reduce((n, r) => n + r.score.invented.length, 0),

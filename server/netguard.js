@@ -1,0 +1,55 @@
+// Addresses this server must never fetch for an AI provider: cloud metadata services, which hand out the
+// machine's credentials to anything that asks. Local and private addresses stay allowed (Ollama, LM Studio).
+// Checked on the address as typed (cleanBaseURL) and again on what the hostname resolves to, before every request.
+import dns from "node:dns/promises";
+import net from "node:net";
+
+const BLOCKED_NAMES = new Set(["metadata", "metadata.google.internal", "metadata.goog", "instance-data", "instance-data.ec2.internal"]);
+
+function v4Parts(ip) { const p = ip.split(".").map(Number); return p.length === 4 && p.every(n => Number.isInteger(n) && n >= 0 && n <= 255) ? p : null; }
+
+// IPv6 as eight 16-bit groups (handles "::" and an embedded IPv4 tail)
+function v6Groups(ip) {
+  let s = ip.toLowerCase().replace(/^\[|\]$/g, "").split("%")[0];
+  const tail = s.match(/(\d+\.\d+\.\d+\.\d+)$/);
+  if (tail) { const p = v4Parts(tail[1]); if (!p) return null; s = s.slice(0, -tail[1].length) + ((p[0] << 8) | p[1]).toString(16) + ":" + ((p[2] << 8) | p[3]).toString(16); }
+  const [head, rest] = s.split("::");
+  const a = head ? head.split(":") : [], b = rest !== undefined && rest ? rest.split(":") : [];
+  const groups = rest === undefined ? a : [...a, ...Array(8 - a.length - b.length).fill("0"), ...b];
+  return groups.length === 8 && groups.every(g => /^[0-9a-f]{1,4}$/.test(g)) ? groups.map(g => parseInt(g, 16)) : null;
+}
+
+export function blockedIp(ip) {
+  const v4 = v4Parts(ip);
+  if (v4) return v4[0] === 169 && v4[1] === 254         // link-local: AWS, GCP, Azure, ... metadata
+    || (v4[0] === 100 && v4[1] === 100 && v4[2] === 100 && v4[3] === 200) // Alibaba Cloud metadata
+    || v4[0] === 0;                                       // "this network"
+  const g = v6Groups(ip);
+  if (!g) return true; // not an address we understand: refuse
+  if (g.slice(0, 5).every(x => x === 0) && (g[5] === 0xffff || g[5] === 0)) // IPv4-mapped / -compatible
+    return g[5] === 0 && g[6] === 0 && g[7] <= 1 ? false /* :: and ::1 */ : blockedIp(`${g[6] >> 8}.${g[6] & 255}.${g[7] >> 8}.${g[7] & 255}`);
+  if ((g[0] & 0xffc0) === 0xfe80) return true;           // link-local
+  if (g[0] === 0xfd00 && g[1] === 0x0ec2 && g.slice(2, 7).every(x => x === 0) && g[7] === 0x254) return true; // AWS IPv6 metadata
+  return false;
+}
+
+export function blockedHost(hostname) {
+  const h = String(hostname || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+  if (!h) return true;
+  if (BLOCKED_NAMES.has(h)) return true;
+  return net.isIP(h) ? blockedIp(h) : false;
+}
+
+// Before a request: refuse if the name, or any address it resolves to, is blocked.
+// (The request then resolves the name again; a DNS server that changes its answer in between could still
+// get through. Pinning the checked address would close that, at the cost of breaking TLS name checks.)
+export async function assertSafeUrl(u) {
+  const { hostname } = new URL(u);
+  const host = hostname.replace(/^\[|\]$/g, "");
+  if (blockedHost(host)) throw Object.assign(new Error("That server address isn't allowed."), { code: "blocked_address" });
+  if (net.isIP(host)) return;
+  let addrs;
+  try { addrs = await dns.lookup(host.replace(/\.+$/, ""), { all: true, verbatim: true }); }
+  catch { return; } // can't resolve: the request itself will fail with a normal error
+  if (addrs.some(a => blockedIp(a.address))) throw Object.assign(new Error("That server address isn't allowed."), { code: "blocked_address" });
+}
