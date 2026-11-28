@@ -195,6 +195,12 @@ patchJs("links from the main interface",
       }
 `);
 
+// The main interface hides its own sidebar and top bar while a document is open, so the reader gets the whole window
+patchJs("tell the main interface which view is open",
+  `$("libView").hidden = v !== "lib"; $("readView").hidden = v !== "read";`,
+  `$("libView").hidden = v !== "lib"; $("readView").hidden = v !== "read";
+    try { if (window.parent !== window) window.parent.postMessage({ type: "ls-view", view: v }, location.origin); } catch (e) {}`);
+
 // ---------- Provider-neutral wording: the AI may be Claude, GPT, Gemini or a local model ----------
 // Only display text and comments say "Claude" (no prompt sent to a model does); model ids are lowercase.
 patchJs("theme names",

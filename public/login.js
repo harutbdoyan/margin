@@ -1,5 +1,6 @@
 // Shown inside the main interface's study workspace frame (the session ended): open sign-in in the whole window
 try { if (window.top !== window && window.top.location.origin === location.origin) window.top.location.replace("/login"); } catch (e) {}
+(() => { let t = null; try { t = localStorage.getItem("ls.theme"); } catch (e) {} if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; })();
 (() => {
   const $ = id => document.getElementById(id);
   let mode = "login", minPw = 12, firstRun = false;

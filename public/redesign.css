@@ -163,8 +163,34 @@ body { font-size: 15px; background: var(--surface-0); }
 /* Headings in the display face: one semibold weight everywhere */
 .brand b, .ccard .t, .awtable tr.grp td, .csub-part, .cover .t, .mdbody h1.mdt, .mdh, .cont .ttl, .rv .word, .rv .done b, .ccards .ccard-new b { font-weight: 600; }
 
-/* One light theme for now: the skin picker comes back once the main interface has a dark theme to match */
+/* Light and dark follow the main interface's switch, so the workspace's own skin picker stays hidden */
 [data-skin-btn] { display: none; }
 
 /* Course covers have no dark band in this look, so their kind label uses the label colour, not white */
 .course .cover .kindtag { color: var(--accent-text); opacity: 1; }
+
+/* ---------- Dark theme: picked in the main interface, or the system's when nothing is picked ---------- */
+:root[data-theme="dark"], :root[data-theme="dark"][data-skin] {
+  --surface-0: #171715; --surface-1: #21221f; --surface-2: #262724;
+  --surface-tint: #1f211c; --surface-tint-2: #2d3529; --surface-raised: #1e1f1c; --stage: #10110f;
+  --heading: #dfeadb; --text-1: #e3e8df; --text-2: #b6beaf; --text-3: #9ba493;
+  --border: #2d2f2a; --border-strong: #3f4439; --border-field: #6d7864;
+  --accent: #8fae76; --accent-fill: #b3cfa1; --accent-fill-hover: #c3dbb3; --accent-text: #add09a; --on-accent: #16200f;
+  --accent-soft: #243020; --focus: #a3c98c; --danger: #e5927f; --scrim: #000000a6;
+  --tone-sand: #2e2721; --tone-sand-text: #dcc4ab; --tone-sky: #1f292d; --tone-sky-text: #afc5ce;
+  --shadow-1: 0 1px 3px #00000040; --shadow-2: 0 8px 25px #00000059; --shadow-3: 0 30px 90px #00000080;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]), :root:not([data-theme="light"])[data-skin] {
+    --surface-0: #171715; --surface-1: #21221f; --surface-2: #262724;
+    --surface-tint: #1f211c; --surface-tint-2: #2d3529; --surface-raised: #1e1f1c; --stage: #10110f;
+    --heading: #dfeadb; --text-1: #e3e8df; --text-2: #b6beaf; --text-3: #9ba493;
+    --border: #2d2f2a; --border-strong: #3f4439; --border-field: #6d7864;
+    --accent: #8fae76; --accent-fill: #b3cfa1; --accent-fill-hover: #c3dbb3; --accent-text: #add09a; --on-accent: #16200f;
+    --accent-soft: #243020; --focus: #a3c98c; --danger: #e5927f; --scrim: #000000a6;
+    --tone-sand: #2e2721; --tone-sand-text: #dcc4ab; --tone-sky: #1f292d; --tone-sky-text: #afc5ce;
+    --shadow-1: 0 1px 3px #00000040; --shadow-2: 0 8px 25px #00000059; --shadow-3: 0 30px 90px #00000080;
+    color-scheme: dark;
+  }
+}

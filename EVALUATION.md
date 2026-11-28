@@ -44,4 +44,8 @@ Fixed since the first evaluation:
 - **Contrast:** field borders 3.4:1, focus ring 5.6:1, secondary text at least 4.7:1. The reader subtitle, the lecture labels and the low-contrast captions are fixed.
 - **Touch and keyboard:** 40px controls on touch screens, the search button is visible again, and the chat box has a focus ring.
 
-Still open: there is one light theme. Dark mode and high contrast need a dark palette for the main interface (`src/index.css` still has many hard-coded colours) before the theme picker can come back.
+- **Dark theme:** every colour in `src/index.css` is now a variable with a light and a dark value, and the workspace and sign-in page have matching dark tokens. It follows the system until you pick light or dark with the switch in the top bar, and the workspace frame follows that choice.
+
+- **Reader:** an open document takes the whole window; the main sidebar and top bar come back when you return to the library.
+
+Still open: the old high-contrast skin isn't available in the new look.

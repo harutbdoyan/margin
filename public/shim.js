@@ -1,5 +1,10 @@
 // Bridge: gives the app the same `window.claude.use(...)` services it had as an artifact
 // (user, db, assets, sample, downloads), now backed by this server.
+// Light or dark, as picked in the main interface ("ls.theme"; nothing saved: follow the system)
+(() => {
+  const apply = () => { let t = null; try { t = localStorage.getItem("ls.theme"); } catch (e) {} if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; };
+  apply(); window.addEventListener("storage", e => { if (e.key === "ls.theme" || e.key === null) apply(); });
+})();
 (() => {
   "use strict";
   const TAB = Math.random().toString(36).slice(2);

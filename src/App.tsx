@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CourseArt, Icon } from './icons'
 import type { IconName } from './icons'
+import { currentTheme, setTheme, systemTheme, savedTheme } from './theme'
+import type { Theme } from './theme'
 import {
   STATUS_LABEL, changesOf, cleanSchedule, courseOrigin, courseProgress, hhmm, isCourse, isCourseItem, isDue, isLearn, isLearnMark,
   isMerged, loadCollection, loadMe, markKind, markTone, occurrencesOn, plain, signOut, takesPlace, watchChanges, weekOf,
@@ -44,6 +46,25 @@ function App() {
   const [query, setQuery] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
   const [upcomingOpen, setUpcomingOpen] = useState(false)
+  const [theme, setThemeState] = useState<Theme>(currentTheme)
+  useEffect(() => {
+    // follow the system while nothing is picked, and other tabs when something is
+    const mq = matchMedia('(prefers-color-scheme: dark)')
+    const sync = () => setThemeState(savedTheme() || systemTheme())
+    mq.addEventListener('change', sync); window.addEventListener('storage', sync)
+    return () => { mq.removeEventListener('change', sync); window.removeEventListener('storage', sync) }
+  }, [])
+  // The study workspace frame says when a document is open: then the reader gets the whole window
+  const [reading, setReading] = useState(false)
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== location.origin || !e.data || e.data.type !== 'ls-view') return
+      setReading(e.data.view === 'read')
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [])
+  const toggleTheme = () => { const t: Theme = theme === 'dark' ? 'light' : 'dark'; setTheme(t); setThemeState(t) }
   const [profile, setProfile] = useState<'side' | 'top' | null>(null)
   const [modal, setModal] = useState<'focus' | 'help' | 'review' | 'note' | null>(null)
   const [selectedNote, setSelectedNote] = useState<Mark | null>(null)
@@ -176,7 +197,7 @@ function App() {
   const cardProps = { itemsOf, university, onOpen: (id: string) => openWorkspace({ course: id }) }
   const heading = page === 'Study workspace' ? null : HEADINGS[page]
 
-  return <div className="app-shell">
+  return <div className={`app-shell${page === 'Study workspace' && reading ? ' is-reading' : ''}`}>
     {mobileNav && <button className="nav-backdrop" aria-label="Close navigation" onClick={() => setMobileNav(false)} />}
     <aside className={`sidebar ${mobileNav ? 'mobile-open' : ''}`}>
       <a href="/" className="wordmark" onClick={event => { event.preventDefault(); navigate('Overview') }}><span className="brand-symbol"><i /><i /><i /><i /></span>studies<span className="wordmark-dot">.</span></a>
@@ -210,6 +231,7 @@ function App() {
         <div className="topbar-actions">
           <button className="global-search" onClick={() => setSearchOpen(true)}><Icon name="search" size={17} /><span>Search your courses…</span><kbd>⌘ K</kbd></button>
           <span className="topbar-divider" />
+          <button className="icon-button theme-button" aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} title={theme === 'dark' ? 'Light theme' : 'Dark theme'} onClick={toggleTheme}><Icon name={theme === 'dark' ? 'sun' : 'moon'} /></button>
           <div className="notification-wrap">
             <button className="icon-button notification-button" aria-label="Coming up" aria-expanded={upcomingOpen} onClick={() => { setProfile(null); setUpcomingOpen(v => !v) }}><Icon name="bell" />{upcoming.some(u => sameDay(u.date, today)) && <i />}</button>
             {upcomingOpen && <div className="notification-popover">

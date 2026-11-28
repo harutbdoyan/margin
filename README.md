@@ -19,9 +19,17 @@ It runs on your own computer with your own login. Your files stay in a local fol
   </tr>
   <tr>
     <td><img src="docs/screenshots/course.png" alt="Study workspace course page"><br><sub><b>Study workspace</b>: a course with its lecture notes and next class</sub></td>
-    <td><img src="docs/screenshots/login.png" alt="Sign in"><br><sub><b>Sign in</b>: your own account on your own server</sub></td>
+    <td><img src="docs/screenshots/reader.png" alt="Reader"><br><sub><b>Reader</b>: slides open full-window, with marks, pen and the AI study tools</sub></td>
   </tr>
 </table>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/overview-dark.png" alt="Overview in the dark theme"></td>
+    <td width="50%"><img src="docs/screenshots/course-dark.png" alt="Study workspace in the dark theme"></td>
+  </tr>
+</table>
+<p align="center"><sub><b>Dark theme</b>: follows your system, or switch it with the sun/moon button</sub></p>
 
 <p align="center"><img src="docs/screenshots/mobile.png" alt="Overview on a phone" width="300"><br><sub>Works on phones too</sub></p>
 
@@ -33,6 +41,7 @@ It runs on your own computer with your own login. Your files stay in a local fol
 - **Overview:** where you left off, your courses, your marks and notes, this week's classes and your flashcards
 - **My courses**, **Schedule** (your real timetable), **My notes** (the notes on your marks) and **Flashcards** (your Learn marks)
 - Search across your courses and files (⌘K / Ctrl K), and a focus timer
+- Light and dark theme: follows your system until you pick one
 - **Study workspace:** the full reader and study tools below, opened right inside the main interface
 
 **Without any AI key**
