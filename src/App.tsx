@@ -517,8 +517,8 @@ function App() {
           <div className="progress"><span style={{ width: `${reviewed.length / cards.length * 100}%` }} /></div>
           {reviewDone ? <div className="review-complete"><Icon name="check" size={28} /><h2>All {cards.length} {cards.length === 1 ? 'card' : 'cards'} done</h2><p className="muted">Your spaced-repetition intervals are saved.</p><div className="head-actions"><button className="btn primary" onClick={() => setModal(null)}>Done</button><button className="btn" onClick={() => openReview(cards)}>Practise again</button></div></div> : <>
             <div className="flashcard"><span className={`chip ${kindClass(currentCard)}`}>Learn{currentCard.page ? ` · p. ${currentCard.page}` : ''}</span>
-              <h2>{plain(currentCard.text) || `What did you mark on page ${currentCard.page}?`}</h2>
-              {flipped && <><div className="rule" /><p>{plain(currentCard.ai).replace(/^(Definition|Theorem|Formula|Method|Satz|Formel|Methode)\.?\s*/i, '')}</p></>}</div>
+              <MathText as="h2" text={plain(currentCard.text) || `What did you mark on page ${currentCard.page}?`} />
+              {flipped && <><div className="rule" /><MathText as="p" text={plain(currentCard.ai).replace(/^(Definition|Theorem|Formula|Method|Satz|Formel|Methode)\.?\s*/i, '')} /></>}</div>
             <div className="review-controls">{flipped ? GRADES.map(({ grade, label, primary }) => (
               <button key={grade} className={`btn grade-btn ${primary ? 'primary' : ''}`} disabled={savingGrade} onClick={() => gradeCard(grade)}>
                 <span>{label}</span>
