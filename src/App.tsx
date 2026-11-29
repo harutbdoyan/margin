@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Icon } from './icons'
+import { MathText } from './MathText'
 import type { IconName } from './icons'
 import { savedChoice, setThemeChoice } from './theme'
 import type { ThemeChoice } from './theme'
@@ -437,7 +438,7 @@ function App() {
               <div className="card-row"><h3>Recent marks</h3>{notes.length > 0 && <button className="btn ghost sm" onClick={() => navigate('Notes')}>All notes<Icon name="chevron" size={15} /></button>}</div>
               {recentMarks.map(m => <button key={m.id} className="mark-row" onClick={() => m.note ? openNote(m) : openWorkspace({ document: m.bookId })}>
                 <span className="mark-meta"><span className={`chip ${kindClass(m)}`}>{markKind(m)}</span><small>{markSource(m)}{m.page ? ` · p. ${m.page}` : ''}</small></span>
-                <span className="mark-text">{plain(m.note || m.text || m.ai || '').slice(0, 110) || 'A marked area of the page'}</span></button>)}
+                {plain(m.note || m.text || m.ai || '') ? <MathText className="mark-text" compact text={plain(m.note || m.text || m.ai || '')} /> : <span className="mark-text">A marked area of the page</span>}</button>)}
               {!recentMarks.length && <p className="muted small">Mark part of a slide in the reader as Learn, Unclear or Exam, and it shows up here.</p>}
             </section>
           </div>
@@ -459,7 +460,7 @@ function App() {
             <div className="head-actions"><button className="btn" onClick={() => openWorkspace()}><Icon name="folder" size={17} />Open the study workspace</button></div></div>
           <div className="notes-grid">{notes.map(m => <button className="card note-card" key={m.id} onClick={() => openNote(m)}>
             <span className="mark-meta"><span className={`chip ${kindClass(m)}`}>{markKind(m)}</span><small>{markSource(m)}{m.page ? ` · p. ${m.page}` : ''}</small></span>
-            <h3>{plain(m.note).slice(0, 90)}</h3>{m.text && <p>“{plain(m.text).slice(0, 150)}”</p>}</button>)}</div>
+            <MathText as="h3" compact text={plain(m.note)} />{m.text && <p>“{plain(m.text)}”</p>}</button>)}</div>
           {!notes.length && <div className="card empty-state"><Icon name="note" size={26} /><h3>Your notes will live here</h3><p>In the reader, draw a box around part of a slide, choose a mark and write a note on it.</p><button className="btn" onClick={() => openWorkspace()}>Open the study workspace</button></div>}
         </>}
 
@@ -502,7 +503,7 @@ function App() {
           <div><Icon name="calendar" /><span><strong>Add your timetable</strong><p>Upload it once (a PDF, screenshot or text) and your week shows up on Today and Schedule.</p></span></div>
           <div><Icon name="settings" /><span><strong>Connect an AI</strong><p>Open your account (bottom left), choose Account and AI, pick a provider and paste your key.</p></span></div>
         </div><button className="btn primary" onClick={() => setModal(null)}>Got it</button></div>}
-        {modal === 'note' && (selectedNote ? <article className="note-modal"><span className="mark-meta"><span className={`chip ${kindClass(selectedNote)}`}>{markKind(selectedNote)}</span><small>{markSource(selectedNote)} · page {selectedNote.page ?? '?'}</small></span><p className="note-text">{plain(selectedNote.note)}</p>{selectedNote.text && <blockquote>{plain(selectedNote.text)}</blockquote>}<div className="note-modal-footer"><button className="btn" onClick={() => { setModal(null); openWorkspace({ document: selectedNote.bookId }) }}>Open the slide<Icon name="chevron" size={15} /></button></div></article> : <div className="help-modal"><span className="eyebrow">Note</span><h2>This note was removed</h2><p className="muted">It was deleted in another tab or by an AI app undo.</p><button className="btn primary" onClick={() => setModal(null)}>Close</button></div>)}
+        {modal === 'note' && (selectedNote ? <article className="note-modal"><span className="mark-meta"><span className={`chip ${kindClass(selectedNote)}`}>{markKind(selectedNote)}</span><small>{markSource(selectedNote)} · page {selectedNote.page ?? '?'}</small></span><MathText as="p" className="note-text" text={plain(selectedNote.note)} />{selectedNote.text && <blockquote>{plain(selectedNote.text)}</blockquote>}<div className="note-modal-footer"><button className="btn" onClick={() => { setModal(null); openWorkspace({ document: selectedNote.bookId }) }}>Open the slide<Icon name="chevron" size={15} /></button></div></article> : <div className="help-modal"><span className="eyebrow">Note</span><h2>This note was removed</h2><p className="muted">It was deleted in another tab or by an AI app undo.</p><button className="btn primary" onClick={() => setModal(null)}>Close</button></div>)}
         {modal === 'review' && cards.length > 0 && <div className="review-modal">
           <div className="review-meta">
             <span className="label">{reviewDone ? `Session complete · ${cards.length} ${cards.length === 1 ? 'card' : 'cards'}` : `Card ${reviewed.length + 1} of ${cards.length} · ${markSource(currentCard)}`}</span>

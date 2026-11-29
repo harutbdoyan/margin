@@ -162,7 +162,7 @@ kbd { margin-left: auto; font: 500 11.5px 'DM Sans', sans-serif; border: 1px sol
 .mark-row:hover .mark-text { color: var(--acc-text); }
 .mark-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .mark-meta small { font-size: 12px; color: var(--muted); }
-.mark-text { font-size: 13.5px; display: block; }
+.mark-text { font-size: 13.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* ---------- Courses ---------- */
 .tabs { display: flex; gap: 4px; margin-bottom: 18px; flex-wrap: wrap; }
@@ -219,8 +219,13 @@ kbd { margin-left: auto; font: 500 11.5px 'DM Sans', sans-serif; border: 1px sol
 .notes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px; }
 .note-card { text-align: left; display: flex; flex-direction: column; gap: 8px; }
 .note-card:hover { border-color: var(--line-2); }
-.note-card h3 { font-family: var(--serif); font-size: 18px; line-height: 1.35; }
-.note-card p { font-size: 13.5px; color: var(--ink-2); }
+.note-card h3 { font-family: var(--serif); font-size: 18px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.note-card p { font-size: 13.5px; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* rendered math (KaTeX) inside notes and lists */
+.katex { font-size: 1.05em; }
+.note-card .katex, .mark-text .katex { white-space: nowrap; }
+.note-modal .note-text { white-space: pre-wrap; }
+.note-modal .katex-display { margin: .6em 0; overflow-x: auto; overflow-y: hidden; }
 .flash-hero { max-width: 640px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 32px; }
 .flash-hero .due-number { color: var(--acc-text); }
 .flash-hero h2 { font-family: var(--serif); font-size: 26px; font-weight: 600; }
