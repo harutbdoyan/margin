@@ -4,6 +4,8 @@ A self-hosted study workspace for university students. Keep your courses, lectur
 
 It runs on your own computer with your own login. Your files stay in a local folder, and AI features use your own API key from the provider you choose.
 
+It's also an MCP server, with a Claude plugin: Claude can pull your lecture PDFs into a chat, search a whole course with page citations, quiz you on your flashcards, sort lectures into sections and add files to a course. It connects through a local bridge, so the app never goes on the internet ([Use with Claude](#use-with-claude)).
+
 ![Today: your next class, where you left off, flashcards due, this week and your recent marks](docs/screenshots/overview.png)
 
 ## Screenshots
