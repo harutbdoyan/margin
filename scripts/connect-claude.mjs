@@ -1,4 +1,4 @@
-// Connect Claude on this computer to your Study Manager, the way the claude-plugin/ expects:
+// Connect Claude on this computer to your Margin, the way the claude-plugin/ expects:
 //   npm run connect:claude -- you@example.com           write a "Read and add" token to ~/.config/study-manager/token
 //   npm run connect:claude -- you@example.com --read    the same with a read-only token
 //   npm run connect:claude -- you@example.com --new     make a new token even if the file holds a working one
@@ -69,7 +69,7 @@ function connect() {
   }
 
   console.log(`\nNext: install the plugin (npm run package:plugin, then open study-manager.plugin with the Claude desktop app),
-keep Study Manager running, and restart Claude (Cmd+Q, then reopen). If it doesn't connect: npm run connect:claude -- --check`);
+keep Margin running, and restart Claude (Cmd+Q, then reopen). If it doesn't connect: npm run connect:claude -- --check`);
 }
 
 async function check() {
@@ -88,8 +88,8 @@ async function check() {
   }
   try {
     const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" }, body: "{}", signal: AbortSignal.timeout(3000) });
-    r.status === 401 ? ok(`Study Manager is running at ${url}`) : no(`${url} answered ${r.status}; is something else using port ${port}?`);
-  } catch { no(`Study Manager isn't running at ${url}. Start it with npm start (and keep it running while you use Claude).`); }
+    r.status === 401 ? ok(`Margin is running at ${url}`) : no(`${url} answered ${r.status}; is something else using port ${port}?`);
+  } catch { no(`Margin isn't running at ${url}. Start it with npm start (and keep it running while you use Claude).`); }
   const cfg = readDesktop();
   const dupes = cfg?.mcpServers ? Object.keys(cfg.mcpServers).filter(k => ours(k, cfg.mcpServers[k])) : [];
   dupes.length ? no(`claude_desktop_config.json also defines ${dupes.map(k => `"${k}"`).join(", ")}; with the plugin that's a second definition. Remove it (connect:claude does) and restart Claude.`)

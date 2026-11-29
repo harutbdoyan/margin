@@ -1,4 +1,4 @@
-// Study Manager: local web server.
+// Margin (study-manager): local web server.
 // Serves the app behind an email + password login, stores your data in SQLite and a
 // private folder of files, and proxies Claude requests with your API key.
 import express from "express";
@@ -551,7 +551,7 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(PORT, HOST, () => {
-  console.log(`Study Manager is running at http://localhost:${PORT}`);
+  console.log(`Margin is running at http://localhost:${PORT}`);
   // Listening beyond this computer is only meant for running behind an HTTPS reverse proxy (see README)
   if (!["127.0.0.1", "::1", "localhost"].includes(HOST))
     console.warn(`Warning: listening on ${HOST}, so other devices on the network can reach the app (and /mcp). Keep HOST=127.0.0.1 unless HTTPS is in front of it.`);

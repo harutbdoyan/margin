@@ -356,7 +356,7 @@ test("the client build applies every patch cleanly", () => {
     const html = fs.readFileSync(path.join(out, "app.html"), "utf8");
     assert.ok(!/<script>(?!\s*<\/script>)/.test(html), "no inline scripts (CSP)");
     assert.ok(!html.includes('data-lv="shelf"'), "the Shelf is left out");
-    assert.match(html, /<title>Study Manager<\/title>/);
+    assert.match(html, /<title>Margin<\/title>/);
   } finally { fs.rmSync(out, { recursive: true, force: true }); }
 });
 

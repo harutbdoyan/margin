@@ -1,11 +1,11 @@
 ---
 name: explain-lecture
-description: "This skill should be used when the user asks to \"explain lecture 10\", \"walk me through these slides\", \"what is this page about\", \"explain page 12 of Numerics lecture 10\" or wants a theoretical/mathematical concept from a Study Manager course explained, or searches across course material (\"where did we cover Chebyshev nodes?\").\n"
+description: "This skill should be used when the user asks to \"explain lecture 10\", \"walk me through these slides\", \"what is this page about\", \"explain page 12 of Numerics lecture 10\" or wants a theoretical/mathematical concept from a Margin course explained, or searches across course material (\"where did we cover Chebyshev nodes?\").\n"
 metadata:
   version: "0.4.0"
 ---
 
-# Explain lecture material from Study Manager
+# Explain lecture material from Margin
 
 ## Find the material
 

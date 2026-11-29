@@ -1,6 +1,6 @@
-# Study Manager in Claude
+# Margin in Claude
 
-Study Manager runs on your own computer and keeps your courses, PDFs, marks and flashcards there. Its MCP server (`/mcp`) lets Claude use them: pull a lecture PDF into a chat, quiz you on your due flashcards, explain a slide page, or add a file to a course. This page explains how the connection works, how to set it up, and what to do when it doesn't connect.
+Margin runs on your own computer and keeps your courses, PDFs, marks and flashcards there. Its MCP server (`/mcp`) lets Claude use them: pull a lecture PDF into a chat, quiz you on your due flashcards, explain a slide page, or add a file to a course. This page explains how the connection works, how to set it up, and what to do when it doesn't connect.
 
 <!-- TODO: add docs/screenshots/claude-pull-file.gif: "pull my Numerics lecture 10 slides" → the PDF appears in the chat → "quiz me on it" -->
 > Screenshot placeholder: a lecture PDF being pulled into a Claude chat.
@@ -8,7 +8,7 @@ Study Manager runs on your own computer and keeps your courses, PDFs, marks and 
 ## How it connects
 
 ```
-Claude cloud session ──► Claude desktop app ──► mcp-remote (local stdio bridge) ──► http://localhost:5178/mcp ──► Study Manager
+Claude cloud session ──► Claude desktop app ──► mcp-remote (local stdio bridge) ──► http://localhost:5178/mcp ──► Margin
 (linked to your Mac)      (on your Mac)          reads ~/.config/study-manager/token   Bearer smt_… token          (SQLite + your PDFs)
 ```
 
@@ -63,7 +63,7 @@ For Claude Code, add `--claude-code` to step 1: it registers the same bridge (re
 
 ## Checking the connection
 
-Ask Claude "are you connected to Study Manager?". It calls `whoami`, which answers with the account, the token's name, its access level (Read only, or Read and add), how many changes are left this hour, and whether uploads by path work. That's the quickest check when a tool fails.
+Ask Claude "are you connected to Margin?". It calls `whoami`, which answers with the account, the token's name, its access level (Read only, or Read and add), how many changes are left this hour, and whether uploads by path work. That's the quickest check when a tool fails.
 
 ## Local bridge or claude.ai custom connector?
 
@@ -89,9 +89,9 @@ The local bridge needs neither a public address nor OAuth and keeps the app off 
 | It stopped working after you changed the token or your password | A password change revokes all tokens. Write the new token to `~/.config/study-manager/token` (or run `npm run connect:claude -- you@example.com --new`), then restart Claude with Cmd+Q; closing the window isn't enough. |
 | "Token isn't valid" although it's the right value | The file starts with `Bearer` or ends with a newline. Keep only the `smt_…` value and write it with `printf '%s'`, not `echo`. |
 | A tool fails, or Claude can't change anything | Ask Claude to call `whoami`. A **Read only** token can't change anything: switch it to **Read and add** under **Account → AI apps**. After 60 changes in an hour (`MCP_WRITE_LIMIT`), changes wait until the hour is over. |
-| No tools at all | Study Manager isn't running (`npm start`), or `npx` isn't on the PATH Claude starts with (install Node.js 22+). |
+| No tools at all | Margin isn't running (`npm start`), or `npx` isn't on the PATH Claude starts with (install Node.js 22+). |
 | A claude.ai custom connector can't reach `localhost` | Expected: connectors are reached from Anthropic's servers. Use the plugin in the desktop app. |
 
 ## Local only, by design
 
-Study Manager isn't meant to be hosted on the web. It listens on `127.0.0.1` (it warns at startup if `HOST` is set to anything else), and Claude reaches it only through the local bridge above, so your files and the app never face the internet. A claude.ai custom connector would need public HTTPS hosting and an OAuth sign-in, and isn't planned.
+Margin isn't meant to be hosted on the web. It listens on `127.0.0.1` (it warns at startup if `HOST` is set to anything else), and Claude reaches it only through the local bridge above, so your files and the app never face the internet. A claude.ai custom connector would need public HTTPS hosting and an OAuth sign-in, and isn't planned.

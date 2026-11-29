@@ -1,11 +1,11 @@
 ---
 name: quiz-me
-description: "This skill should be used when the user asks to \"quiz me\", \"review my flashcards\", \"test me on Numerics\", \"go through my due cards\", \"what did I mark as unclear\" or wants spaced-repetition practice from the passages they marked in Study Manager.\n"
+description: "This skill should be used when the user asks to \"quiz me\", \"review my flashcards\", \"test me on Numerics\", \"go through my due cards\", \"what did I mark as unclear\" or wants spaced-repetition practice from the passages they marked in Margin.\n"
 metadata:
   version: "0.1.0"
 ---
 
-# Quiz from Study Manager flashcards and marks
+# Quiz from Margin flashcards and marks
 
 ## Flow
 

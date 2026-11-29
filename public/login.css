@@ -9,11 +9,8 @@
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 16px; background: var(--bg); color: var(--ink); font: 15px/1.55 "DM Sans", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 .card { width: min(420px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 36px 32px 28px; box-shadow: 0 20px 70px var(--c-25482b14); }
-.wordmark { display: flex; align-items: center; gap: 10px; color: var(--c-294b3b); font-size: 28px; font-weight: 650; letter-spacing: -1.6px; line-height: 1; margin-bottom: 30px; }
-.wordmark .dot { color: var(--c-91a975); margin-left: -9px; }
-.brand-symbol { width: 23px; height: 26px; display: grid; grid-template-columns: 1fr 1fr; gap: 3px; transform: rotate(-9deg); }
-.brand-symbol i { background: var(--c-375b43); border-radius: 6px 1px 6px 1px; }
-.brand-symbol i:nth-child(2), .brand-symbol i:nth-child(3) { background: var(--c-a2b78c); }
+.wordmark { display: flex; align-items: center; gap: 11px; color: var(--c-294b3b); font-family: "Source Serif 4", Georgia, serif; font-size: 28px; font-weight: 600; letter-spacing: -0.6px; line-height: 1; margin-bottom: 30px; }
+.brand-symbol { width: 32px; height: 32px; flex: none; }
 h1 { margin: 0; font: 600 34px/1.15 "Source Serif 4", Georgia, serif; letter-spacing: -.02em; text-wrap: balance; color: var(--c-304a37); }
 h1 em { color: var(--c-7b8f61); }
 .sub { margin: 8px 0 24px; color: var(--muted); }

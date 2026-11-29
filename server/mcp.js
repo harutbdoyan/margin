@@ -56,10 +56,10 @@ export function buildServer(who, { onChange, baseUrl = "", local = false } = {})
 
   server.registerTool("whoami", {
     title: "Check the connection",
-    description: "Which Study Manager account and access token this connection uses, what it may do (Read only, or Read and add), how many changes it may still make this hour, and whether files on this computer can be uploaded by path. Call it first if tools fail or the student asks whether the app is connected.",
+    description: "Which Margin account and access token this connection uses, what it may do (Read only, or Read and add), how many changes it may still make this hour, and whether files on this computer can be uploaded by path. Call it first if tools fail or the student asks whether the app is connected.",
     inputSchema: {}, annotations: READ_ONLY
   }, async () => json({
-    connected: true, app: "Study Manager (local)", account: who.email, token: who.tokenName,
+    connected: true, app: "Margin (local)", account: who.email, token: who.tokenName,
     access: canAdd ? "Read and add" : "Read only",
     ...(canAdd ? { changes: writesLeft({ userId, tokenId: who.tokenId }) } : { changes: "none: this token can't change anything. The student can switch it to Read and add under Account → AI apps." }),
     uploadByPath: canAdd && local, courses: listCourses(userId).filter(c => c.id).length

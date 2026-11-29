@@ -1,4 +1,6 @@
-# Study Manager
+# Margin
+
+*Formerly Study Manager.* Named for the margin of a page, where you mark what matters while you read.
 
 A self-hosted study workspace for university students. Keep your courses, lecture slides and exercise sheets in one place, mark what you don't understand, and let an AI explain it, quiz you or turn it into study sheets. Your timetable and study program live next to them.
 
@@ -124,7 +126,7 @@ The repo includes a Claude plugin ([`claude-plugin/`](claude-plugin)) that conne
    This writes a **Read and add** token to `~/.config/study-manager/token` (readable only by you). The token is never put into a config file or the plugin.
 2. **Install the plugin.** Run `npm run package:plugin` and open the resulting `study-manager.plugin` with the Claude desktop app.
 3. **Remove any old entry.** If `claude_desktop_config.json` also defines this server (for example as `my-server`), remove it, or two servers with the same name conflict. Step 1 does this for you and keeps a `.bak`.
-4. **Restart Claude** (Cmd+Q, then reopen). Keep Study Manager running while you use it.
+4. **Restart Claude** (Cmd+Q, then reopen). Keep Margin running while you use it.
 
 If it doesn't connect, `npm run connect:claude -- --check` says what's wrong. How it works, why it's a local bridge rather than a claude.ai connector, and troubleshooting: [docs/claude-integration.md](docs/claude-integration.md).
 

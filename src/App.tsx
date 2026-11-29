@@ -61,6 +61,11 @@ function nextUnreviewedIndex(ids: string[], from: number, done: string[]): numbe
   return from
 }
 
+
+function MarginMark() {
+  return <svg className="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="var(--acc)"/><path d="M20 14v36" stroke="#E9B949" strokeWidth="3" strokeLinecap="round"/><rect x="25" y="27" width="27" height="11" rx="3" fill="#E9B949"/><path d="M29 21h18M29 44h12" stroke="var(--on-acc)" strokeWidth="4" strokeLinecap="round"/><path d="M29 32.5h18" stroke="#1B1F24" strokeWidth="4" strokeLinecap="round"/></svg>
+}
+
 function App() {
   const [me, setMe] = useState<Me | null>(null)
   const [library, setLibrary] = useState<StudyRecord[]>([])
@@ -312,7 +317,7 @@ function App() {
   const university = me?.university || 'University'
 
   if (loadError) return <div className="load-state"><strong>Something went wrong.</strong><p>{loadError}</p><button className="primary-button" onClick={() => location.reload()}>Reload</button></div>
-  if (!loaded) return <div className="load-state" aria-busy="true"><span className="logo">S</span><p>Loading your workspace…</p></div>
+  if (!loaded) return <div className="load-state" aria-busy="true"><MarginMark /><p>Loading your workspace…</p></div>
 
   const colorOf = (courseId?: string) => {
     const c = courses.find(x => x.id === courseId)
@@ -362,7 +367,7 @@ function App() {
   return <div className={`app-shell${page === 'Study workspace' && reading ? ' is-reading' : ''}`}>
     {mobileNav && <button className="nav-backdrop" aria-label="Close navigation" onClick={() => setMobileNav(false)} />}
     <aside className={`sidebar ${mobileNav ? 'mobile-open' : ''}`} aria-label="Sidebar">
-      <a href="/" className="brand" onClick={event => { event.preventDefault(); navigate('Today') }}><span className="logo">S</span>Study Manager</a>
+      <a href="/" className="brand" onClick={event => { event.preventDefault(); navigate('Today') }}><MarginMark />Margin</a>
       <button className="search-button" onClick={() => { setMobileNav(false); setSearchOpen(true) }}><Icon name="search" size={16} /><span>Search</span><kbd>⌘K</kbd></button>
       <nav aria-label="Main navigation">{NAV.map(item => <button key={item.page} className={`nav-item ${page === item.page ? 'active' : ''}`} aria-current={page === item.page ? 'page' : undefined} onClick={() => navigate(item.page)}>
         <Icon name={item.icon} size={18} /><span>{item.page}</span>

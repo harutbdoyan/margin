@@ -1,6 +1,6 @@
-# Study Manager plugin
+# Margin plugin
 
-Connects Claude to your locally hosted Study Manager app (http://localhost:5178/mcp) and adds five skills.
+Connects Claude to your locally hosted Margin app (http://localhost:5178/mcp) and adds five skills.
 
 | Skill | What it does |
 |---|---|
@@ -12,7 +12,7 @@ Connects Claude to your locally hosted Study Manager app (http://localhost:5178/
 
 ## Setup
 
-1. Save your Study Manager token (the `smt_…` value, without "Bearer") in a file on your Mac. From the app's folder, `npm run connect:claude -- you@example.com` does this (and step 2) for you; by hand:
+1. Save your Margin token (the `smt_…` value, without "Bearer") in a file on your Mac. From the app's folder, `npm run connect:claude -- you@example.com` does this (and step 2) for you; by hand:
 
    ```
    mkdir -p ~/.config/study-manager
@@ -25,7 +25,7 @@ Connects Claude to your locally hosted Study Manager app (http://localhost:5178/
 
 2. Remove the old `my-server` / `study-manager` entry from `claude_desktop_config.json` (Settings → Developer → Edit config), so the connection isn't defined twice.
 
-3. Keep Study Manager running and restart the Claude desktop app (Cmd+Q, reopen).
+3. Keep Margin running and restart the Claude desktop app (Cmd+Q, reopen).
 
 Requires Node.js (`npx`) on the Mac. The plugin starts `mcp-remote` as a local bridge to the app.
 

@@ -279,7 +279,7 @@ async function uploadOne(ctx, { courseId, kind, title, number, filename, markdow
   const { course, t } = target(ctx.userId, { courseId, kind, title });
   let pdfBytes = null;
   if (localPath) {
-    if (!ctx.local) throw fail("Files on the computer can only be uploaded by an AI app running on the same computer as Study Manager.");
+    if (!ctx.local) throw fail("Files on the computer can only be uploaded by an AI app running on the same computer as Margin.");
     const f = readLocalFile(localPath);
     filename = filename || f.name; markdown = f.markdown; pdfBytes = f.pdfBytes || null;
   }

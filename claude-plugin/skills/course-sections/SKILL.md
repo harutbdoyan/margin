@@ -1,6 +1,6 @@
 ---
 name: course-sections
-description: "This skill should be used when the user asks to \"sort\", \"organize\", \"group\" or \"fix the sections\" of a course in Study Manager, when lectures sit in \"Not in a part\" or an unnamed section, or asks which section a lecture belongs to (e.g. \"put lectures 10 and 11 into Interpolation\", \"organize my Numerics lectures into sections\", \"make a new section for splines\").\n"
+description: "This skill should be used when the user asks to \"sort\", \"organize\", \"group\" or \"fix the sections\" of a course in Margin, when lectures sit in \"Not in a part\" or an unnamed section, or asks which section a lecture belongs to (e.g. \"put lectures 10 and 11 into Interpolation\", \"organize my Numerics lectures into sections\", \"make a new section for splines\").\n"
 metadata:
   version: "0.3.0"
 ---

@@ -3,7 +3,7 @@
   "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Study Manager, self-hosted: your courses, slides and study tools with AI, plus an MCP server and Claude plugin, behind your own login.",
+  "description": "Margin, self-hosted: your courses, slides and study tools with AI, plus an MCP server and Claude plugin, behind your own login.",
   "engines": {
     "node": ">=22.13"
   },

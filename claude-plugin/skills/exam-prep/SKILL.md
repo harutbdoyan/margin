@@ -1,11 +1,11 @@
 ---
 name: exam-prep
-description: "This skill should be used when the user asks for \"exam prep\", \"practice problems\", \"exam-style questions\", \"a mock exam\" or \"variants of the exercise sheet\" for a course in Study Manager, e.g. \"make exam practice for Numerics lectures 9-11\" or \"mock exam for Process Mining\".\n"
+description: "This skill should be used when the user asks for \"exam prep\", \"practice problems\", \"exam-style questions\", \"a mock exam\" or \"variants of the exercise sheet\" for a course in Margin, e.g. \"make exam practice for Numerics lectures 9-11\" or \"mock exam for Process Mining\".\n"
 metadata:
   version: "0.1.0"
 ---
 
-# Exam prep from a Study Manager course
+# Exam prep from a Margin course
 
 ## Gather
 
