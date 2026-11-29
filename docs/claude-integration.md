@@ -44,13 +44,26 @@ For Claude Code, add `--claude-code` to step 1: it registers the same bridge (re
 
 | Skill | What it does |
 | --- | --- |
-| `course-files` | Pulls slides, exercise sheets and notes into the chat with `get_file` (download links for files over 10 MB); uploads files into a course after checking for a duplicate; offers `update_item` for placeholder titles; reports which section an upload went into |
+| `course-files` | Pulls slides, exercise sheets and notes into the chat with `get_file` (download links for files over 10 MB); uploads files into a course (the app refuses an exact duplicate and warns about the same kind and number); offers `update_item` for placeholder titles; reports which section an upload went into |
 | `course-sections` | Suggests a section for each lecture in "No section yet" (an existing one, or a new one marked as new), shows them in one table, and sets only the ones you approve with `update_item` |
 | `quiz-me` | Goes through due flashcards one at a time and records each grade with `record_review`; explains passages you marked as unclear |
 | `exam-prep` | Writes exam-style problems with worked solutions as a PDF, weighted towards passages you marked for the exam |
-| `explain-lecture` | Explains slide pages in a structured way with LaTeX, and finds where a topic was covered with `search_materials` |
+| `explain-lecture` | Explains slide pages in a structured way with LaTeX, finds where a topic was covered with `search_materials`, and cites every claim (course · kind number “title”, page) with a Sources list |
 
 `npm run check:plugin` (also run in CI) checks the plugin before it's packaged: every skill's `name` matches its folder, descriptions have no `<` or `>`, the JSON files are valid, and no file contains a token.
+
+## Searching a course, with citations
+
+`search_materials` searches one course or all of them and returns the best pages with a snippet and a citation such as `Numerics · Slides 10 “Newton Interpolation” (Interpolation), p. 12`.
+
+- **Ranking:** BM25 over the searched pages, so a word that's rare in the course counts for more than one that's on every slide. Long words also match their other forms ("interpolating" finds "interpolation"). The exact phrase, words in a slide's first line, and words in the file's title or section rank higher.
+- **Spread:** at most 2 pages per file by default (`per_file`), so an answer draws on the whole course instead of one deck.
+- **Filters:** `course_id`, `section` (e.g. "Interpolation") and `kind` (e.g. only exercise sheets).
+- **Measured:** [`evals/retrieval`](../evals/retrieval) has 21 queries with known right pages and runs with `npm test`. The old ranking found the right page first in 86% of them (MRR 0.88). The new one finds it first in all 21 and cites it correctly.
+
+## Checking the connection
+
+Ask Claude "are you connected to Study Manager?". It calls `whoami`, which answers with the account, the token's name, its access level (Read only, or Read and add), how many changes are left this hour, and whether uploads by path work. That's the quickest check when a tool fails.
 
 ## Local bridge or claude.ai custom connector?
 
@@ -75,6 +88,7 @@ The local bridge needs neither a public address nor OAuth and keeps the app off 
 | Tools appear twice, or the server conflicts with itself | The server is defined both in `claude_desktop_config.json` and by the plugin. Remove the config entry (step 3) and restart Claude. |
 | It stopped working after you changed the token or your password | A password change revokes all tokens. Write the new token to `~/.config/study-manager/token` (or run `npm run connect:claude -- you@example.com --new`), then restart Claude with Cmd+Q; closing the window isn't enough. |
 | "Token isn't valid" although it's the right value | The file starts with `Bearer` or ends with a newline. Keep only the `smt_…` value and write it with `printf '%s'`, not `echo`. |
+| A tool fails, or Claude can't change anything | Ask Claude to call `whoami`. A **Read only** token can't change anything: switch it to **Read and add** under **Account → AI apps**. After 60 changes in an hour (`MCP_WRITE_LIMIT`), changes wait until the hour is over. |
 | No tools at all | Study Manager isn't running (`npm start`), or `npx` isn't on the PATH Claude starts with (install Node.js 22+). |
 | A claude.ai custom connector can't reach `localhost` | Expected: connectors are reached from Anthropic's servers. Use the plugin in the desktop app. |
 
