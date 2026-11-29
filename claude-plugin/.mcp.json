@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "study-manager": {
+      "command": "sh",
+      "args": [
+        "-c",
+        "exec npx -y mcp-remote http://localhost:5178/mcp --header \"Authorization:Bearer $(cat \"$HOME/.config/study-manager/token\")\""
+      ]
+    }
+  }
+}

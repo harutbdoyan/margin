@@ -20,3 +20,6 @@ data/backups/
 # Local AI agent notes and worktrees
 CLAUDE.md
 .claude/
+
+# packaged Claude plugin (npm run package:plugin)
+/study-manager.plugin

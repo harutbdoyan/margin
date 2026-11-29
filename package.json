@@ -16,6 +16,8 @@
     "import": "node --env-file-if-exists=.env scripts/import-data.mjs",
     "backup": "node --env-file-if-exists=.env scripts/backup.mjs",
     "typecheck": "tsc --noEmit -p .",
+    "check:plugin": "node scripts/check-plugin.mjs",
+    "package:plugin": "sh scripts/package-plugin.sh",
     "test": "node --test test/*.test.mjs",
     "eval:timetable": "node --env-file-if-exists=.env evals/timetable/run.mjs",
     "eval:quiz": "node --env-file-if-exists=.env evals/quiz/run.mjs"
