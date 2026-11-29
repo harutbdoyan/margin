@@ -1,0 +1,351 @@
+{
+ "course": "Numerics",
+ "files": [
+  {
+   "id": "lu",
+   "kind": "slides",
+   "number": 5,
+   "title": "LU Factorization",
+   "section": "LSE",
+   "pages": [
+    "LU factorization\nWe write A = LU with L lower triangular and U upper triangular.",
+    "Gaussian elimination produces U; the multipliers form L.",
+    "Pivoting\nPartial pivoting exchanges rows so the pivot has the largest magnitude in its column. This keeps elimination stable.",
+    "Cost of LU: about 2/3 n^3 operations. Solving with L and U costs n^2 each."
+   ]
+  },
+  {
+   "id": "qr",
+   "kind": "slides",
+   "number": 7,
+   "title": "QR Factorization and Householder Reflections",
+   "section": "LSE",
+   "pages": [
+    "QR factorization\nA = QR with Q orthogonal and R upper triangular.",
+    "Householder reflections\nA reflection H = I - 2 v v^T / (v^T v) maps a vector onto a multiple of e1.",
+    "Least squares problems are solved stably with QR instead of the normal equations."
+   ]
+  },
+  {
+   "id": "svd",
+   "kind": "slides",
+   "number": 9,
+   "title": "SVD and Introduction to Interpolation",
+   "section": "Interpolation",
+   "pages": [
+    "Singular value decomposition A = U Sigma V^T. The Eckart-Young theorem gives the best low-rank approximation.",
+    "Introduction to interpolation\nGiven nodes x0,...,xn and values, find a polynomial p with p(xi) = yi.",
+    "Lagrange basis polynomials: each is 1 at one node and 0 at the others."
+   ]
+  },
+  {
+   "id": "newton",
+   "kind": "slides",
+   "number": 10,
+   "title": "Newton Interpolation",
+   "section": "Interpolation",
+   "pages": [
+    "Newton form of the interpolation polynomial",
+    "Divided differences\nThe coefficients of the Newton form are divided differences, computed in a triangular scheme.",
+    "Adding a node only adds one term to the Newton form, unlike the Lagrange form.",
+    "Interpolation error\nThe error is f(x) - p(x) = f^(n+1)(xi) / (n+1)! times the node polynomial.",
+    "Runge phenomenon: with equidistant nodes the error can grow at the interval ends. Chebyshev nodes avoid it."
+   ]
+  },
+  {
+   "id": "splines",
+   "kind": "slides",
+   "number": 11,
+   "title": "Piecewise Polynomial Approximation (Splines)",
+   "section": "Interpolation",
+   "pages": [
+    "Splines\nA spline is a piecewise polynomial that is smooth at the knots.",
+    "Cubic splines have continuous first and second derivatives. Natural splines set the second derivative to zero at the ends.",
+    "Computing a cubic spline needs one tridiagonal linear system."
+   ]
+  },
+  {
+   "id": "sheet4",
+   "kind": "exercise",
+   "number": 4,
+   "title": "Exercise Sheet 4: Interpolation",
+   "section": "",
+   "pages": [
+    "Exercise 1. Compute the interpolation polynomial through (0,1), (1,2), (2,5) with divided differences.",
+    "Exercise 2. Show that the Chebyshev nodes minimize the maximum of the node polynomial."
+   ]
+  },
+  {
+   "id": "notes",
+   "kind": "lecture",
+   "number": 1,
+   "title": "Vorlesungsskript Numerik",
+   "section": "",
+   "pages": [
+    "Kapitel 3: Interpolation. Die dividierten Differenzen liefern die Koeffizienten der Newton-Form.",
+    "Kapitel 2: Die LR-Zerlegung mit Spaltenpivotsuche ist numerisch stabil."
+   ]
+  }
+ ],
+ "queries": [
+  {
+   "q": "divided differences",
+   "expect": [
+    [
+     "newton",
+     2
+    ]
+   ],
+   "also": [
+    [
+     "sheet4",
+     1
+    ]
+   ],
+   "note": "exact phrase in a header"
+  },
+  {
+   "q": "partial pivoting largest magnitude",
+   "expect": [
+    [
+     "lu",
+     3
+    ]
+   ]
+  },
+  {
+   "q": "Householder reflection",
+   "expect": [
+    [
+     "qr",
+     2
+    ]
+   ]
+  },
+  {
+   "q": "interpolating polynomial error",
+   "expect": [
+    [
+     "newton",
+     4
+    ]
+   ],
+   "note": "word forms: interpolating, polynomial"
+  },
+  {
+   "q": "Runge Chebyshev nodes",
+   "expect": [
+    [
+     "newton",
+     5
+    ]
+   ],
+   "also": [
+    [
+     "sheet4",
+     2
+    ]
+   ]
+  },
+  {
+   "q": "natural cubic splines second derivative",
+   "expect": [
+    [
+     "splines",
+     2
+    ]
+   ]
+  },
+  {
+   "q": "tridiagonal system spline",
+   "expect": [
+    [
+     "splines",
+     3
+    ]
+   ]
+  },
+  {
+   "q": "Eckart-Young low rank approximation",
+   "expect": [
+    [
+     "svd",
+     1
+    ]
+   ]
+  },
+  {
+   "q": "Lagrange basis",
+   "expect": [
+    [
+     "svd",
+     3
+    ]
+   ],
+   "also": [
+    [
+     "newton",
+     3
+    ]
+   ]
+  },
+  {
+   "q": "least squares stable",
+   "expect": [
+    [
+     "qr",
+     3
+    ]
+   ]
+  },
+  {
+   "q": "cost operations LU",
+   "expect": [
+    [
+     "lu",
+     4
+    ]
+   ]
+  },
+  {
+   "q": "adding a node Newton form",
+   "expect": [
+    [
+     "newton",
+     3
+    ]
+   ]
+  },
+  {
+   "q": "dividierte Differenzen",
+   "expect": [
+    [
+     "notes",
+     1
+    ]
+   ],
+   "note": "German"
+  },
+  {
+   "q": "Spaltenpivotsuche stabil",
+   "expect": [
+    [
+     "notes",
+     2
+    ]
+   ],
+   "note": "German"
+  },
+  {
+   "q": "Chebyshev nodes exercise",
+   "expect": [
+    [
+     "sheet4",
+     2
+    ]
+   ],
+   "filter": {
+    "kind": "exercise"
+   }
+  },
+  {
+   "q": "interpolation",
+   "expect": [
+    [
+     "svd",
+     2
+    ],
+    [
+     "newton",
+     1
+    ],
+    [
+     "newton",
+     4
+    ],
+    [
+     "sheet4",
+     1
+    ],
+    [
+     "notes",
+     1
+    ]
+   ],
+   "filter": {
+    "section": "Interpolation"
+   },
+   "note": "any interpolation page inside the section"
+  },
+  {
+   "q": "interpolating",
+   "expect": [
+    [
+     "svd",
+     2
+    ],
+    [
+     "newton",
+     1
+    ],
+    [
+     "newton",
+     4
+    ],
+    [
+     "sheet4",
+     1
+    ],
+    [
+     "notes",
+     1
+    ]
+   ],
+   "note": "word form only"
+  },
+  {
+   "q": "factorizations",
+   "expect": [
+    [
+     "lu",
+     1
+    ],
+    [
+     "qr",
+     1
+    ]
+   ],
+   "note": "plural"
+  },
+  {
+   "q": "Newton form",
+   "expect": [
+    [
+     "newton",
+     1
+    ]
+   ],
+   "note": "header beats repetition"
+  },
+  {
+   "q": "exchanging rows pivot",
+   "expect": [
+    [
+     "lu",
+     3
+    ]
+   ],
+   "note": "word forms"
+  },
+  {
+   "q": "Householder reflecting vectors",
+   "expect": [
+    [
+     "qr",
+     2
+    ]
+   ],
+   "note": "word forms"
+  }
+ ]
+}
