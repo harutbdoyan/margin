@@ -145,6 +145,14 @@
   }
   let openCourse = LS.get("tbr.openCourse", null);
   function setOpenCourse(id) { openCourse = id; LS.set("tbr.openCourse", id); libSearch.value = ""; renderLibrary(); document.querySelector(".lib").scrollTop = 0; }
+  // a course's colour, the same one the main interface uses: its timetable colour, else by the order courses were added
+  const COURSE_COLORS = ["#3B6FB6", "#1A7A71", "#B8487A", "#94660E", "#6E55B8", "#4A6650", "#B4502E", "#2F7FA0"];
+  function courseColor(c) {
+    const k = schedKeyOf(c);
+    if (k && SCHED.courses[k].color) return SCHED.courses[k].color;
+    const i = books.filter(isCourse).sort((a, b) => (a.added || 0) - (b.added || 0)).findIndex(x => x.id === c.id);
+    return COURSE_COLORS[(i < 0 ? 5 : i) % COURSE_COLORS.length];
+  }
   const SKIPW = /^(und|and|of|to|the|for|in|der|die|das|zur|zum|i|ii|iii|iv|\d+)$/i;
   const monogram = t => { const w = String(t || "").split(/[\s:\-–]+/).filter(x => x && !SKIPW.test(x)); const f = w[0] || String(t || "?"); return (f[0] + (w[1] ? w[1][0] : (f[1] || ""))).toUpperCase(); };
   function renderCourses() {
@@ -281,24 +289,27 @@
     const card = (c) => {
       const mine = items.filter(b => c ? b.courseId === c.id : !courseOf(b));
       if (q && !(c ? [c.title, c.author, c.year, c.place, (c.themes || []).join(" ")].join(" ") : "").toLowerCase().includes(q) && !mine.some(b => match(b, c))) return null;
-      const counts = [["slides", "slide deck", "slide decks"], ["exslides", "exercise deck", "exercise decks"], ["lecture", "notes", "notes"], ["exercise", "sheet", "sheets"], ["doc", "doc", "docs"]]
-        .map(([k, one, many]) => { const n = mine.filter(b => k === "lecture" ? !["slides", "exslides", "exercise", "doc"].includes(b.kind) : b.kind === k).length; return [n, n === 1 ? one : many]; })
-        .filter(x => x[0]);
-      const started = mine.filter(x => { const mf = mainFile(x); return mf && x.progress && x.progress[mf.key] > 1; }).length;
-      const nl = c ? nextLine(schedKeyOf(c)) : "";
+      // the same card as the main interface's Courses page: coloured cover with two sheets of paper, title,
+      // counts and how much of the course's pages you've read
+      const color = c ? courseColor(c) : "#7d776c";
+      const n = k => mine.filter(b => k.includes(b.kind)).length;
+      const nLect = n(["slides", "lecture"]), nSheets = n(["exercise", "exslides"]), nDocs = n(["doc"]);
+      const allIds = new Set(c ? books.filter(b => b.courseId === c.id).map(b => b.id) : mine.map(b => b.id));
+      const nMarks = marks.filter(m => allIds.has(m.bookId)).length;
+      let read = 0, total = 0;
+      for (const x of mine) { if (!(x.pages > 0)) continue; const mf = mainFile(x); const v = mf && x.progress ? +x.progress[mf.key] || 0 : 0; read += Math.min(Math.max(v, 0), x.pages); total += x.pages; }
+      const pct = total ? Math.round(read / total * 100) : 0;
+      const plural = (k, one, many) => k + " " + (k === 1 ? one : many);
       const b = document.createElement("button"); b.type = "button"; b.className = "ccard2" + (c ? "" : " orphan");
-      if (c) b.style.setProperty("--tone", hashColor(c.title));
+      b.style.setProperty("--tone", color);
       b.setAttribute("aria-label", "Open " + (c ? c.title : "items not in a course"));
-      const label = c ? (courseOrigin(c) === "own" ? "My course" : lsUniName()) : "Not in a course yet";
-      const pct = mine.length ? Math.round(started / mine.length * 100) : 0;
       b.innerHTML =
-        '<span class="cc-band"><span class="cc-mono" aria-hidden="true">' + esc(monogram(c ? c.title : "Loose items")) + '</span>' +
-        '<span class="cc-lbl">' + esc(label) + '</span>' + (c && c.year ? '<span class="cc-term">' + esc(c.year) + '</span>' : '') + '</span>' +
+        '<span class="cc-cover"><small>' + esc(c ? (c.author || (courseOrigin(c) === "own" ? "Your own course" : "\u00a0")) : "Not in a course yet") + '</small><i></i><i></i></span>' +
         '<span class="cc-body"><span class="cc-t">' + esc(c ? c.title : "Loose slides and notes") + '</span>' +
-        '<span class="cc-who">' + esc(c ? (c.author || "No lecturer set") : "Put them in a course from Details & materials") + '</span>' +
-        '<span class="cc-next' + (nl ? (/^Now/.test(nl) ? " live" : "") : " none") + '"><svg class="i" aria-hidden="true"><use href="#i-cal"/></svg><span>' + esc(nl || (c && courseOrigin(c) === "own" ? "Self-paced" : "No upcoming session")) + '</span></span></span>' +
-        '<span class="cc-foot"><span class="cc-chips">' + (counts.length ? counts.map(([n, l]) => '<span><b>' + n + '</b> ' + esc(l) + '</span>').join("") : '<span class="nomat">No material yet</span>') + '</span>' +
-        '<span class="cc-prog"><span class="prog"><i style="width:' + pct + '%"></i></span><span>' + (mine.length ? started + ' of ' + mine.length + ' started' : 'Not started') + '</span></span></span>';
+        '<span class="cc-counts"><span>' + plural(nLect, "lecture", "lectures") + '</span><span>' + plural(nSheets, "sheet", "sheets") + '</span>' +
+        (nDocs ? '<span>' + plural(nDocs, "doc", "docs") + '</span>' : '') + '<span>' + plural(nMarks, "mark", "marks") + '</span></span>' +
+        '<span class="cc-read"><span>' + (pct ? "Read" : "Not started yet") + '</span>' + (pct ? '<b>' + pct + '%</b>' : '') + '</span>' +
+        '<span class="cc-bar"><i style="width:' + pct + '%"></i></span></span>';
       b.onclick = () => setOpenCourse(c ? c.id : "orphan");
       return b;
     };

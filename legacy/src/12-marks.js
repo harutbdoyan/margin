@@ -819,6 +819,6 @@
     const q = m.text ? "Explain this, which I marked on page " + m.page + ":\n\"" + m.text + "\"" + (m.note ? "\nMy note: " + m.note : "") : "Explain the part of page " + m.page + " I marked." + (m.note ? " My note: " + m.note : "");
     setTimeout(() => ask(q), away ? 600 : 0);
   }
-  const markReady = makeStore("marks", "tbr.marks", items => { marks = items.map(m => (!m.color || m.color === "yellow") ? Object.assign({}, m, { color: "green" }) : m); renderMarks(); renderMarkList(); try { p2Remark(); } catch (e) {} if (typeof renderSlider === "function") try { renderSlider(); } catch (e) {} try { syncReviewButtons(); } catch (e) {} },
+  const markReady = makeStore("marks", "tbr.marks", items => { marks = items.map(m => (!m.color || m.color === "yellow") ? Object.assign({}, m, { color: "green" }) : m); renderMarks(); renderMarkList(); if (!$("libView").hidden) renderLibrary(); try { p2Remark(); } catch (e) {} if (typeof renderSlider === "function") try { renderSlider(); } catch (e) {} try { syncReviewButtons(); } catch (e) {} },
     () => setMStatus("Your saved marks couldn't be loaded right now. New marks are kept in this browser.", true)).then(s => (markStore = s));
 

@@ -170,7 +170,8 @@ kbd { margin-left: auto; font: 500 11.5px 'DM Sans', sans-serif; border: 1px sol
 .tabs button:hover { background: var(--hover); }
 .tabs button.active { background: var(--acc-soft); color: var(--acc-text); }
 .course-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px; }
-.course-card { padding: 0; overflow: hidden; text-align: left; transition: border-color .15s; }
+.course-card { padding: 0; overflow: hidden; text-align: left; transition: border-color .15s; display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; }
+.course-card > .course-band { flex: none; } .course-card > .course-body { flex: 1; }
 .course-card:hover { border-color: var(--line-2); }
 .course-band { height: 88px; position: relative; padding: 14px 18px; color: #fff; }
 .course-band small { font-size: 12px; font-weight: 500; opacity: .9; }
