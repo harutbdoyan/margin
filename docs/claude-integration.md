@@ -44,7 +44,8 @@ For Claude Code, add `--claude-code` to step 1: it registers the same bridge (re
 
 | Skill | What it does |
 | --- | --- |
-| `course-files` | Pulls slides, exercise sheets and notes into the chat with `get_file` (download links for files over 10 MB); uploads files into a course after checking for a duplicate; offers `update_item` for placeholder titles |
+| `course-files` | Pulls slides, exercise sheets and notes into the chat with `get_file` (download links for files over 10 MB); uploads files into a course after checking for a duplicate; offers `update_item` for placeholder titles; reports which section an upload went into |
+| `course-sections` | Suggests a section for each lecture in "No section yet" (an existing one, or a new one marked as new), shows them in one table, and sets only the ones you approve with `update_item` |
 | `quiz-me` | Goes through due flashcards one at a time and records each grade with `record_review`; explains passages you marked as unclear |
 | `exam-prep` | Writes exam-style problems with worked solutions as a PDF, weighted towards passages you marked for the exam |
 | `explain-lecture` | Explains slide pages in a structured way with LaTeX, and finds where a topic was covered with `search_materials` |

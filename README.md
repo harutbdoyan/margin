@@ -111,7 +111,7 @@ The app is also an [MCP](https://modelcontextprotocol.io) server, so Claude Code
 
 ### Use with Claude
 
-The repo includes a Claude plugin ([`claude-plugin/`](claude-plugin)) that connects the Claude desktop app to the app on your computer and adds four skills: **course-files** (pull slides, sheets and notes into the chat; upload files into a course), **quiz-me** (due flashcards one at a time, graded), **exam-prep** (exam-style problems with worked solutions as a PDF) and **explain-lecture** (structured explanations of slide pages). Claude chats, including cloud sessions linked to your Mac, can then use every tool below; `get_file` puts the PDF itself into the chat.
+The repo includes a Claude plugin ([`claude-plugin/`](claude-plugin)) that connects the Claude desktop app to the app on your computer and adds five skills: **course-files** (pull slides, sheets and notes into the chat; upload files into a course), **course-sections** (suggests a section for unsorted lectures, an existing or a new one, and sets it only after you approve), **quiz-me** (due flashcards one at a time, graded), **exam-prep** (exam-style problems with worked solutions as a PDF) and **explain-lecture** (structured explanations of slide pages). Claude chats, including cloud sessions linked to your Mac, can then use every tool below; `get_file` puts the PDF itself into the chat.
 
 <!-- TODO: docs/screenshots/claude-pull-file.gif — a lecture PDF being pulled into a Claude chat, then a quiz -->
 
@@ -139,7 +139,7 @@ If it doesn't connect, `npm run connect:claude -- --check` says what's wrong. Ho
 
 | Tool | Access | What it does |
 | --- | --- | --- |
-| `list_courses` | Read | Your courses and their files (slides, lecture notes, exercise sheets) with ids, pages and reading progress |
+| `list_courses` | Read | Your courses and their files (slides, lecture notes, exercise sheets) with ids, pages, reading progress and sections |
 | `search_materials` | Read | The pages of your files that best match some words, with a snippet |
 | `get_pages` | Read | The text of up to 6 pages of one file |
 | `get_timetable` | Read | Your classes day by day, with cancellations, moves, room changes, extra sessions and exams applied |
@@ -151,7 +151,7 @@ If it doesn't connect, `npm run connect:claude -- --check` says what's wrong. Ho
 | `add_note` | Read and add | Appends text to a mark's note without replacing what you wrote |
 | `add_flashcard` | Read and add | Creates a Learn mark on a page of a course file (covering a quote from that page if given, else in the top-left corner) |
 | `create_course` | Read and add | Creates an empty course (refused if one with that title exists) |
-| `update_item` | Read and add | Changes a file's title, number or kind (e.g. a placeholder "Lecture10" to "Newton Interpolation"); the file, its pages and marks stay the same |
+| `update_item` | Read and add | Changes a file's title, number, kind or section (e.g. a placeholder "Lecture10" to "Newton Interpolation", in the "Interpolation" section); the file, its pages and marks stay the same. The AI suggests a section and sets it, or creates a new one, only after you agree |
 | `upload_file` | Read and add | Adds a file to a course as slides, exercise slides, lecture notes, an exercise sheet or a document: a PDF or Markdown file on this computer by its path (up to 100 MB, `MCP_MAX_UPLOAD_MB`), Markdown text the AI wrote (up to 1 MB), a public `https` link to a PDF that the server downloads, or a tiny PDF as base64 (up to 10 MB) |
 | `undo_change` | Read and add | Undoes one change that same token made, as long as nothing has edited it since. Undoing an upload also deletes the stored file; a course can be undone only while it's empty |
 
@@ -170,7 +170,7 @@ Uploading by path works only for an AI app on the same computer as the app: the 
 
 How it's kept safe:
 - **Access per token.** Tokens are **Read only** by default (only the eight read tools). Switching a token to **Read and add** adds the seven write tools without replacing the token.
-- **Add-only, logged and undoable.** Nothing is ever deleted and no file's contents are overwritten; an upload always becomes a new file, and `update_item` changes only a title, number or kind. Every change is saved with before and after versions, shown under **Account → AI apps → Recent changes by AI apps** with an **Undo** button, and live-synced to open tabs. Undo refuses if you've edited that card or mark since.
+- **Add-only, logged and undoable.** Nothing is ever deleted and no file's contents are overwritten; an upload always becomes a new file, and `update_item` changes only a title, number, kind or section. Every change is saved with before and after versions, shown under **Account → AI apps → Recent changes by AI apps** with an **Undo** button, and live-synced to open tabs. Undo refuses if you've edited that card or mark since.
 - **Separate tokens.** Each app gets its own token, stored only as a hash, which you can revoke in the same tab. Changing your password revokes all of them. Your session cookie doesn't work on `/mcp`, and requests from other websites are refused.
 - **Your account only.** Every query is limited to the token's account, like the rest of the app.
 - **Limits.** 120 requests a minute (`MCP_RATE_LIMIT`) and 60 changes an hour (`MCP_WRITE_LIMIT`) per token, plus bounded answers.
