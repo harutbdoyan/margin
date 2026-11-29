@@ -109,13 +109,24 @@ Both start empty. On **Schedule** (or **Program** inside the Study workspace), a
 
 The app is also an [MCP](https://modelcontextprotocol.io) server, so Claude Code, Claude Desktop, Cursor and other MCP apps can read your study data and pull your PDFs into the chat — and, if you allow it, record flashcard reviews, add to your notes, create flashcards and upload files into your courses. Ask "what do I have on Thursday?", "find where my Numerics slides explain pivoting", "quiz me on my due flashcards", "open my lecture 4 slides here" or "add this lecture PDF to my Numerics course" from wherever you already use AI.
 
-**Quickest, for Claude Desktop and Claude Code on this computer:** with the app running, run
+### Use with Claude
 
-```bash
-npm run connect:claude -- you@example.com
-```
+The repo includes a Claude plugin ([`claude-plugin/`](claude-plugin)) that connects the Claude desktop app to the app on your computer and adds four skills: **course-files** (pull slides, sheets and notes into the chat; upload files into a course), **quiz-me** (due flashcards one at a time, graded), **exam-prep** (exam-style problems with worked solutions as a PDF) and **explain-lecture** (structured explanations of slide pages). Claude chats, including cloud sessions linked to your Mac, can then use every tool below; `get_file` puts the PDF itself into the chat.
 
-It makes a **Read and add** token (`--read` for a read-only one) and adds `study-manager` to Claude Desktop (through `mcp-remote`, replacing any older entry for this server that has no token, and keeping the old config as `.bak`) and to Claude Code for all your projects. Reopen Claude Desktop afterwards. To do it by hand instead:
+<!-- TODO: docs/screenshots/claude-pull-file.gif — a lecture PDF being pulled into a Claude chat, then a quiz -->
+
+1. **Save a token where the plugin reads it.** With the app running:
+   ```bash
+   npm run connect:claude -- you@example.com
+   ```
+   This writes a **Read and add** token to `~/.config/study-manager/token` (readable only by you). The token is never put into a config file or the plugin.
+2. **Install the plugin.** Run `npm run package:plugin` and open the resulting `study-manager.plugin` with the Claude desktop app.
+3. **Remove any old entry.** If `claude_desktop_config.json` also defines this server (for example as `my-server`), remove it, or two servers with the same name conflict. Step 1 does this for you and keeps a `.bak`.
+4. **Restart Claude** (Cmd+Q, then reopen). Keep Study Manager running while you use it.
+
+If it doesn't connect, `npm run connect:claude -- --check` says what's wrong. How it works, why it's a local bridge rather than a claude.ai connector, and troubleshooting: [docs/claude-integration.md](docs/claude-integration.md).
+
+### Other apps, or by hand
 
 1. In the app, open **Account → AI apps**, name a token (e.g. "Claude Code on my laptop"), choose **Read only** or **Read and add**, and select **Create token**. It's shown once. You can switch a token's access level in the same tab later without changing the token.
 2. Add the server. For Claude Code, the tab gives you the exact command:
@@ -140,6 +151,7 @@ It makes a **Read and add** token (`--read` for a read-only one) and adds `study
 | `add_note` | Read and add | Appends text to a mark's note without replacing what you wrote |
 | `add_flashcard` | Read and add | Creates a Learn mark on a page of a course file (covering a quote from that page if given, else in the top-left corner) |
 | `create_course` | Read and add | Creates an empty course (refused if one with that title exists) |
+| `update_item` | Read and add | Changes a file's title, number or kind (e.g. a placeholder "Lecture10" to "Newton Interpolation"); the file, its pages and marks stay the same |
 | `upload_file` | Read and add | Adds a file to a course as slides, exercise slides, lecture notes, an exercise sheet or a document: a PDF or Markdown file on this computer by its path (up to 100 MB, `MCP_MAX_UPLOAD_MB`), Markdown text the AI wrote (up to 1 MB), a public `https` link to a PDF that the server downloads, or a tiny PDF as base64 (up to 10 MB) |
 | `undo_change` | Read and add | Undoes one change that same token made, as long as nothing has edited it since. Undoing an upload also deletes the stored file; a course can be undone only while it's empty |
 
@@ -157,8 +169,8 @@ Ask "add Lecture09.pdf from my Downloads to my Numerics course as lecture 9". Cl
 Uploading by path works only for an AI app on the same computer as the app: the path is offered only to requests from this computer that came through no proxy (and never with `TRUST_PROXY`). Only `.pdf` and `.md` files in your home folder are read, never ones in hidden folders (`~/.ssh`, `~/.config`, …) or `~/Library`, and links that lead out of those are followed and refused. A PDF must really be a PDF that opens.
 
 How it's kept safe:
-- **Access per token.** Tokens are **Read only** by default (only the eight read tools). Switching a token to **Read and add** adds the six write tools without replacing the token.
-- **Add-only, logged and undoable.** Nothing is ever deleted or overwritten; an upload always becomes a new file. Every change is saved with before and after versions, shown under **Account → AI apps → Recent changes by AI apps** with an **Undo** button, and live-synced to open tabs. Undo refuses if you've edited that card or mark since.
+- **Access per token.** Tokens are **Read only** by default (only the eight read tools). Switching a token to **Read and add** adds the seven write tools without replacing the token.
+- **Add-only, logged and undoable.** Nothing is ever deleted and no file's contents are overwritten; an upload always becomes a new file, and `update_item` changes only a title, number or kind. Every change is saved with before and after versions, shown under **Account → AI apps → Recent changes by AI apps** with an **Undo** button, and live-synced to open tabs. Undo refuses if you've edited that card or mark since.
 - **Separate tokens.** Each app gets its own token, stored only as a hash, which you can revoke in the same tab. Changing your password revokes all of them. Your session cookie doesn't work on `/mcp`, and requests from other websites are refused.
 - **Your account only.** Every query is limited to the token's account, like the rest of the app.
 - **Limits.** 120 requests a minute (`MCP_RATE_LIMIT`) and 60 changes an hour (`MCP_WRITE_LIMIT`) per token, plus bounded answers.
@@ -320,7 +332,7 @@ The main interface is React and TypeScript, built with Vite into `dist/`. The se
 | AI proxy, providers and models per feature | `server/claude.js`, `server/providers.js`, `server/models.js` |
 | SSRF and cloud-metadata guard for custom AI servers | `server/netguard.js` |
 | MCP server: read/add tools, study views, change log and undo, uploads by path, download links | `server/mcp.js`, `server/study.js`, `server/edits.js`, `server/downloads.js` |
-| Connect Claude Desktop and Claude Code | `scripts/connect-claude.mjs` (`npm run connect:claude`) |
+| Claude plugin and its setup | `claude-plugin/`, `scripts/connect-claude.mjs` (`npm run connect:claude`), `scripts/check-plugin.mjs`, `scripts/package-plugin.sh`, [docs/claude-integration.md](docs/claude-integration.md) |
 | The study workspace (single page) | `legacy/library-studies.html` |
 | Build step that turns it into `public/app.html`, `public/app.js` and `public/vendor/` | `scripts/build-client.mjs` |
 | Live backup script (`VACUUM INTO` + `assets/` + `secret.key`) | `scripts/backup.mjs` |

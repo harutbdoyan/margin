@@ -11,7 +11,7 @@ Connects Claude to your locally hosted Study Manager app (http://localhost:5178/
 
 ## Setup
 
-1. Save your Study Manager token (the `smt_…` value, without "Bearer") in a file on your Mac:
+1. Save your Study Manager token (the `smt_…` value, without "Bearer") in a file on your Mac. From the app's folder, `npm run connect:claude -- you@example.com` does this (and step 2) for you; by hand:
 
    ```
    mkdir -p ~/.config/study-manager
@@ -27,3 +27,5 @@ Connects Claude to your locally hosted Study Manager app (http://localhost:5178/
 3. Keep Study Manager running and restart the Claude desktop app (Cmd+Q, reopen).
 
 Requires Node.js (`npx`) on the Mac. The plugin starts `mcp-remote` as a local bridge to the app.
+
+If it doesn't connect, run `npm run connect:claude -- --check` in the app's folder. More: [docs/claude-integration.md](../docs/claude-integration.md).
