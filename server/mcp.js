@@ -1,7 +1,7 @@
 // MCP endpoint (/mcp): lets an MCP client (Claude Desktop, Claude Code, Cursor, ...) read your study data with a
 // personal access token from Account → AI apps. A "Read only" token gets the six read tools; a "Read and add"
 // token also gets tools that add (record a flashcard review, add to a mark's note, create a flashcard, create a
-// course, upload a file into a course, including a PDF or Markdown file on this computer by its path, undo its own change). They never delete or overwrite, every change is logged (server/edits.js) and can be undone from
+// course, upload a file into a course, including a PDF or Markdown file on this computer by its path, rename a file, undo its own change). They never delete files or change their contents, every change is logged (server/edits.js) and can be undone from
 // Account → AI apps, and each token may make MCP_WRITE_LIMIT changes an hour.
 //
 // Transport: Streamable HTTP, stateless (a fresh server per request), JSON responses.
@@ -19,7 +19,7 @@ import { z } from "zod";
 import { readToken } from "./auth.js";
 import { listCourses, findItem, pageTexts, searchMaterials, timetable, marks, dueFlashcards, fileContent, listFiles, KIND_LABEL } from "./study.js";
 import { createDownloadLink, takeDownload } from "./downloads.js";
-import { GRADES, recordReview, addNote, addFlashcard, createCourse, uploadFile, undoChange, MAX_MCP_UPLOAD, MAX_BASE64_PDF } from "./edits.js";
+import { GRADES, recordReview, addNote, addFlashcard, createCourse, uploadFile, updateItem, undoChange, MAX_MCP_UPLOAD, MAX_BASE64_PDF } from "./edits.js";
 
 const MAX_PAGES_PER_CALL = 6, MAX_CHARS = 60000;
 // get_file and resources/read hand the file itself to the AI app inside the JSON answer, so only files up to this size
@@ -51,7 +51,7 @@ export function buildServer(who, { onChange, baseUrl = "", local = false } = {})
   const { userId } = who, canAdd = who.scope === "write";
   const server = new McpServer({ name: "study-manager", version: "2.0.0" }, {
     instructions: "Access to one student's study workspace: courses with their lecture slides and exercise sheets, the text of those files, the weekly timetable with announced changes, the passages they marked while reading, and flashcards due for review. Start with list_courses to get ids. To pull a file itself into the chat (the real PDF, with its formulas and figures), use get_file, or create_download_link for a big file or to save it to disk. " +
-      (canAdd ? "You can also record flashcard reviews, add to the notes on marks, create flashcards, create courses and add files to a course with upload_file (a PDF or Markdown file on this computer by its path, or Markdown notes you write). These change the student's data: do them when the student asks or agrees (for example while quizzing them), say what you changed, and use undo_change if you made a mistake. " : "This token is read-only: nothing can be changed. ") + MATERIAL_NOTE
+      (canAdd ? "You can also record flashcard reviews, add to the notes on marks, create flashcards, create courses, rename course files with update_item, and add files to a course with upload_file (a PDF or Markdown file on this computer by its path, or Markdown notes you write). These change the student's data: do them when the student asks or agrees (for example while quizzing them), say what you changed, and use undo_change if you made a mistake. " : "This token is read-only: nothing can be changed. ") + MATERIAL_NOTE
   });
 
   server.registerTool("list_courses", {
@@ -269,6 +269,17 @@ export function buildServer(who, { onChange, baseUrl = "", local = false } = {})
       }, annotations: ADDS_FROM_WEB
     }, change(({ course_id, kind, title, number, filename, path, markdown, pdf_base64, url }) =>
       uploadFile(ctx, { courseId: course_id, kind, title, number, filename, localPath: local ? path : undefined, markdown, pdfBase64: pdf_base64, url })));
+
+    server.registerTool("update_item", {
+      title: "Rename a course file",
+      description: "Change a course file's title, lecture or sheet number, or kind, e.g. a placeholder title like \"Lecture10\" to the lecture's real topic (read its first pages to find it). The file, its pages, marks and reading progress stay the same. Send only what should change; number null removes the number. Can be undone with undo_change.",
+      inputSchema: {
+        item_id: z.string().max(100).describe("File id from list_courses"),
+        title: z.string().trim().min(2).max(200).optional().describe("e.g. \"Newton Interpolation\""),
+        number: z.number().int().min(0).max(999).nullable().optional().describe("Lecture or sheet number, for ordering"),
+        kind: z.enum(Object.keys(KIND_LABEL)).optional().describe("slides · exslides · lecture · exercise · doc")
+      }, annotations: { ...ADDS, idempotentHint: true }
+    }, change(({ item_id, title, number, kind }) => updateItem(ctx, { itemId: item_id, title, number, kind })));
 
     server.registerTool("undo_change", {
       title: "Undo a change",

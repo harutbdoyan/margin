@@ -164,7 +164,7 @@ test("mcp access levels: read-only tokens get no tools that change things; switc
   c = await connect(writer);
   try {
     const tools = (await c.listTools()).tools;
-    assert.deepEqual(tools.filter(x => !x.annotations.readOnlyHint).map(x => x.name).sort(), ["add_flashcard", "add_note", "create_course", "record_review", "undo_change", "upload_file"]);
+    assert.deepEqual(tools.filter(x => !x.annotations.readOnlyHint).map(x => x.name).sort(), ["add_flashcard", "add_note", "create_course", "record_review", "undo_change", "update_item", "upload_file"]);
     assert.ok(tools.every(x => x.annotations.destructiveHint === false));
   } finally { await c.close(); }
   const listed = (await call("GET", "/api/settings/tokens", { cookie: A.cookie })).json.tokens.find(x => x.id === t.id);
@@ -315,7 +315,7 @@ test("mcp direct write token, scope downgrade, direct write call on read token, 
   const c1 = await connect(direct.token);
   const c2 = await connect(second.token);
   try {
-    assert.equal((await c1.listTools()).tools.length, 14, "direct write token immediately gets all 14 tools");
+    assert.equal((await c1.listTools()).tools.length, 15, "direct write token immediately gets all 15 tools");
 
     // Token 1 makes a change; Token 2 (same user Alice) cannot undo Token 1's change
     const added = JSON.parse(textOf(await c1.callTool({ name: "add_flashcard", arguments: { item_id: "s4", page: 1, front: "Cross-token?", back: "Only creator token can undo." } })));
@@ -577,6 +577,37 @@ test("mcp uploads by path: an AI app on this computer adds a PDF or Markdown fil
     const r = await viaProxy.callTool({ name: "upload_file", arguments: { course_id: "c1", kind: "doc", title: "Sneaky", path: path.join(HOME, "Downloads/blatt03.pdf") } });
     assert.equal(r.isError, true, "the path is ignored, so nothing to upload");
   } finally { await viaProxy.close(); await call("DELETE", "/api/settings/tokens/" + tok.id, as(A)); }
+});
+
+test("mcp update_item: renames a placeholder title, keeps the file, and can be undone", async () => {
+  const tok = (await call("POST", "/api/settings/tokens", as(A, { body: { name: "Renamer", scope: "write" } }))).json;
+  const c = await connect(tok.token);
+  try {
+    const before = await doc("library", "s4");
+    const r = JSON.parse(textOf(await c.callTool({ name: "update_item", arguments: { item_id: "s4", title: "Newton Interpolation", number: 10 } })));
+    assert.equal(r.title, "Newton Interpolation"); assert.equal(r.number, 10);
+    const after = await doc("library", "s4");
+    assert.equal(after.title, "Newton Interpolation"); assert.equal(after.number, 10);
+    assert.deepEqual(after.files, before.files, "the file itself is untouched"); assert.equal(after.pages, before.pages);
+    const listed = JSON.parse(unwrapMaterial((await c.callTool({ name: "list_courses", arguments: {} })).content[1].text)).flatMap(x => x.items);
+    assert.ok(listed.some(i => i.id === "s4" && i.title === "Newton Interpolation"));
+
+    const bad = async (args, re) => { const x = await c.callTool({ name: "update_item", arguments: args }); assert.equal(x.isError, true, JSON.stringify(args)); assert.match(textOf(x), re); };
+    await bad({ item_id: "s4" }, /at least one/);
+    await bad({ item_id: "s4", title: "Newton Interpolation" }, /Nothing to change/);
+    await bad({ item_id: "c1", title: "Not a file" }, /no course file/);
+    await bad({ item_id: "nope", title: "Whatever" }, /no course file/);
+
+    // Bob can't rename Alice's file
+    const bt = (await call("POST", "/api/settings/tokens", as(await loginBob(), { body: { name: "Bob", scope: "write" } }))).json;
+    const cb = await connect(bt.token);
+    try { await (async () => { const x = await cb.callTool({ name: "update_item", arguments: { item_id: "s4", title: "Hacked" } }); assert.equal(x.isError, true); })(); } finally { await cb.close(); }
+    assert.equal((await doc("library", "s4")).title, "Newton Interpolation");
+
+    const undone = await c.callTool({ name: "undo_change", arguments: { change_id: r.changeId } });
+    assert.match(textOf(undone), /Renamed/);
+    assert.deepEqual(await doc("library", "s4"), before, "undo restores the old title and number");
+  } finally { await c.close(); await call("DELETE", "/api/settings/tokens/" + tok.id, as(A)); }
 });
 
 test("mcp pulling files: get_file returns the PDF itself, files are resources, download links hand out the file", async () => {

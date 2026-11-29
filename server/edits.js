@@ -1,6 +1,7 @@
 // Changes an AI app makes through /mcp with a "Read and add" token (server/mcp.js). They only add: a flashcard
 // review, text appended to a mark's note, a new flashcard, a new course, a new file in a course (Markdown text, a PDF
-// or Markdown file on this computer, a base64 PDF, or a PDF link the server downloads). Nothing is deleted or overwritten. Each change is
+// or Markdown file on this computer, a base64 PDF, or a PDF link the server downloads), and a file's new title, number
+// or kind. Nothing is deleted, and file contents are never overwritten. Each change is
 // logged in ai_changes with the document before and after, so the student (or the app itself) can undo it.
 // Every query is limited to the given user.
 import crypto from "node:crypto";
@@ -151,6 +152,33 @@ export function createCourse(ctx, { title, lecturer, term }) {
   const id = rid("c-");
   const c = { id, kind: "course", origin: "own", title: t, author: cleanText(lecturer, 120), year: cleanText(term, 60), place: "", themes: [], files: [], source: ctx.tokenName, added: Date.now() };
   return commitTx(ctx, () => ({ tool: "create_course", summary: `New course “${t}”`, col: "library", id, before: null, after: c, result: { courseId: id } }));
+}
+
+// ---------- Rename a course file ----------
+// Changes only a file's title, number and kind (e.g. a placeholder "Lecture10" to "Newton Interpolation"). The
+// file itself, its pages, marks and progress stay as they are, and the old values are logged so it can be undone.
+export function updateItem(ctx, { itemId, title, number, kind }) {
+  if (title === undefined && number === undefined && kind === undefined) throw fail("Send at least one of title, number or kind.");
+  if (kind !== undefined && !Object.hasOwn(KIND_LABEL, kind)) throw fail("Unknown kind. Use slides, exslides, lecture, exercise or doc.");
+  return commitTx(ctx, () => {
+    const id = String(itemId || "");
+    const before = getDoc(ctx.userId, "library", id);
+    if (!before || before.kind === "course" || !Object.hasOwn(KIND_LABEL, before.kind)) throw fail("There's no course file with that id. Call list_courses for the ids.");
+    const after = { ...before };
+    if (title !== undefined) {
+      const t = cleanText(title, 200);
+      if (t.length < 2) throw fail("Give the file a title.");
+      after.title = t;
+    }
+    if (number !== undefined) after.number = number === null ? null : number;
+    if (kind !== undefined) after.kind = kind;
+    const changed = ["title", "number", "kind"].filter(k => after[k] !== before[k]);
+    if (!changed.length) throw fail("Nothing to change: the file already has those values.");
+    const was = before.title || "Untitled";
+    return { tool: "update_item", col: "library", id, before, after,
+      summary: changed.includes("title") ? `Renamed “${was}” to “${after.title}”` : `Updated ${changed.join(" and ")} of “${was}”`,
+      result: { itemId: id, title: after.title, number: after.number ?? null, kind: after.kind } };
+  });
 }
 
 // ---------- Upload a file into a course ----------
