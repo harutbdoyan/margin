@@ -313,7 +313,7 @@ export function mcpRouter({ allowedOrigin, onChange }) {
     if (origin && !allowedOrigin(origin, req)) return res.status(403).json({ error: "Origin not allowed" });
     const m = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || "");
     const who = m && readToken(m[1]);
-    if (!who) return res.status(401).set("WWW-Authenticate", 'Bearer realm="study-manager", error="invalid_token"').json({ error: "Create an access token in the app under Account → AI apps, and send it as a Bearer token." });
+    if (!who) return res.status(401).set("WWW-Authenticate", 'Bearer realm="study-manager", error="invalid_token"').json({ error: "Missing or invalid access token. Create one in the app under Account → AI apps and send it as a Bearer token. With the Claude plugin, the token goes in ~/.config/study-manager/token (only the smt_ value); then restart Claude. In the app folder, npm run connect:claude -- --check finds what is wrong." });
     req.mcpUser = who; next();
   };
   const limiter = rateLimit({ windowMs: 60e3, limit: mcpLimit, keyGenerator: req => req.mcpUser.tokenId, standardHeaders: "draft-7", legacyHeaders: false, message: { error: "Too many requests. Wait a minute." } });
