@@ -70,8 +70,8 @@ It's also an MCP server: any AI app that supports MCP can read your courses, pul
 You need [Node.js](https://nodejs.org) 22.13 or newer. Nothing else: the database is built into Node.
 
 ```bash
-git clone https://github.com/harutbdoyan/studies-manager.git
-cd studies-manager
+git clone https://github.com/harutbdoyan/margin.git
+cd margin
 npm install
 npm start
 ```
@@ -347,3 +347,7 @@ The main interface is React and TypeScript, built with Vite into `dist/`. The se
 To add an AI feature, add a task to `TASKS` in `server/models.js` and call it by that name from the app. The server, not the browser, decides which model runs.
 
 The app began as a single-file claude.ai artifact. `npm run import -- you@example.com` loads an export of that artifact from `data/export/` into an account.
+
+## License
+
+MIT. See [LICENSE](LICENSE). Bundled libraries (PDF.js, KaTeX) keep their own licenses.

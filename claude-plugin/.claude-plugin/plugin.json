@@ -3,6 +3,7 @@
   "version": "0.4.0",
   "description": "Connects Claude to the locally hosted Margin app and adds skills to pull and upload course files, run flashcard quizzes, build exam practice and explain lectures.",
   "author": { "name": "Harutyun Bdoyan" },
-  "repository": "https://github.com/harutbdoyan/studies-manager",
+  "license": "MIT",
+  "repository": "https://github.com/harutbdoyan/margin",
   "keywords": ["study", "courses", "flashcards", "exam-prep", "mcp"]
 }
