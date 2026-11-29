@@ -393,7 +393,9 @@
           copyField(t.token, "Access token"),
           el("p", {}, "Claude Code: run this in a terminal"),
           copyField(`claude mcp add --transport http study-manager ${url} --header "Authorization: Bearer ${t.token}"`, "Claude Code command"),
-          el("p", {}, "Other apps (Cursor, Claude Desktop through a connector, …): server address and header"),
+          el("p", {}, "Claude Desktop: add this under \"mcpServers\" in claude_desktop_config.json, then reopen it (a connector added in Settings can't reach this computer). Or run npm run connect:claude in the app's folder to set up both apps."),
+          copyField(JSON.stringify({ "study-manager": { command: "npx", args: ["-y", "mcp-remote", url, "--header", "Authorization:${STUDY_MANAGER_AUTH}"], env: { STUDY_MANAGER_AUTH: "Bearer " + t.token } } }), "Claude Desktop config"),
+          el("p", {}, "Other apps (Cursor, …): server address and header"),
           copyField(JSON.stringify({ url, headers: { Authorization: "Bearer " + t.token } }), "Connection settings"));
         shown.hidden = false;
         paint();
@@ -412,8 +414,8 @@
     const pane = el("div", { class: "acct-pane" },
       el("p", { class: "sub" }, "Let an AI app such as Claude Code, Claude Desktop or Cursor use your courses, slide text, timetable, marks and flashcards (MCP). Each app gets its own token, which you can revoke here; changing your password revokes them all."),
       el("ul", { class: "ai-scopes" },
-        el("li", {}, el("b", {}, "Read only: "), "it can read, and can't change anything."),
-        el("li", {}, el("b", {}, "Read and add: "), "it can also record flashcard reviews, add to the notes on your marks, create flashcards and courses, and upload PDFs or Markdown notes into your courses. It can't delete or overwrite anything, and you can undo each change below.")),
+        el("li", {}, el("b", {}, "Read only: "), "it can read, including pulling your course PDFs into the chat, and can't change anything."),
+        el("li", {}, el("b", {}, "Read and add: "), "it can also record flashcard reviews, add to the notes on your marks, create flashcards and courses, and upload PDFs or Markdown notes into your courses, including files on this computer by their path. It can't delete or overwrite anything, and you can undo each change below.")),
       el("div", { class: "fl" }, el("span", {}, "Server address"), copyField(url, "Server address"),
         location.hostname === "localhost" || location.hostname === "127.0.0.1" ? el("small", { class: "status" }, "This address only works on this computer.") : null),
       el("div", { class: "fl" }, el("span", {}, "New token"), el("div", { class: "ks-row" }, name, scope, create), shown, msg),

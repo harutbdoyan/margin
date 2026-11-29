@@ -107,7 +107,15 @@ Both start empty. On **Schedule** (or **Program** inside the Study workspace), a
 
 ## Use your studies from Claude and other AI apps (MCP)
 
-The app is also an [MCP](https://modelcontextprotocol.io) server, so Claude Code, Claude Desktop, Cursor and other MCP apps can read your study data — and, if you allow it, record flashcard reviews, add to your notes, create flashcards and upload files into your courses. Ask "what do I have on Thursday?", "find where my Numerics slides explain pivoting", "quiz me on my due flashcards" or "add this lecture PDF to my Numerics course" from wherever you already use AI.
+The app is also an [MCP](https://modelcontextprotocol.io) server, so Claude Code, Claude Desktop, Cursor and other MCP apps can read your study data and pull your PDFs into the chat — and, if you allow it, record flashcard reviews, add to your notes, create flashcards and upload files into your courses. Ask "what do I have on Thursday?", "find where my Numerics slides explain pivoting", "quiz me on my due flashcards", "open my lecture 4 slides here" or "add this lecture PDF to my Numerics course" from wherever you already use AI.
+
+**Quickest, for Claude Desktop and Claude Code on this computer:** with the app running, run
+
+```bash
+npm run connect:claude -- you@example.com
+```
+
+It makes a **Read and add** token (`--read` for a read-only one) and adds `study-manager` to Claude Desktop (through `mcp-remote`, replacing any older entry for this server that has no token, and keeping the old config as `.bak`) and to Claude Code for all your projects. Reopen Claude Desktop afterwards. To do it by hand instead:
 
 1. In the app, open **Account → AI apps**, name a token (e.g. "Claude Code on my laptop"), choose **Read only** or **Read and add**, and select **Create token**. It's shown once. You can switch a token's access level in the same tab later without changing the token.
 2. Add the server. For Claude Code, the tab gives you the exact command:
@@ -126,30 +134,36 @@ The app is also an [MCP](https://modelcontextprotocol.io) server, so Claude Code
 | `get_timetable` | Read | Your classes day by day, with cancellations, moves, room changes, extra sessions and exams applied |
 | `get_marks` | Read | Passages you marked (learn, unclear, exam) with ids, your notes and the app's explanations |
 | `due_flashcards` | Read | Flashcards due for review, with ids |
+| `get_file` | Read | The file itself (the PDF, or Markdown notes), up to 10 MB (`MCP_MAX_INLINE_MB`), as an embedded resource, so the AI sees formulas, figures and layout instead of extracted text |
+| `create_download_link` | Read | A short-lived link to the file itself, any size. Claude Code saves it with `curl`; in a chat app you open it, download the file and drag it into the chat |
 | `record_review` | Read and add | Grades a flashcard (`again`, `hard`, `good` or `easy`) and schedules the next review the same way the study workspace does |
 | `add_note` | Read and add | Appends text to a mark's note without replacing what you wrote |
 | `add_flashcard` | Read and add | Creates a Learn mark on a page of a course file (covering a quote from that page if given, else in the top-left corner) |
 | `create_course` | Read and add | Creates an empty course (refused if one with that title exists) |
-| `create_upload_link` | Read and add | Makes a one-time link that adds one PDF (up to 100 MB, `MCP_MAX_UPLOAD_MB`) to a course as slides, exercise slides, lecture notes, an exercise sheet or a document. Claude Code sends the file to it with `curl`; in Claude Desktop or claude.ai you open the link and choose the PDF |
-| `upload_status` | Read and add | Whether the PDF for an upload link has arrived, with the new file's id |
-| `upload_file` | Read and add | Adds a file to a course without a link: Markdown text (notes or a summary the AI wrote, up to 1 MB), a public `https` link to a PDF that the server downloads, or a tiny PDF as base64 (up to 10 MB) |
+| `upload_file` | Read and add | Adds a file to a course as slides, exercise slides, lecture notes, an exercise sheet or a document: a PDF or Markdown file on this computer by its path (up to 100 MB, `MCP_MAX_UPLOAD_MB`), Markdown text the AI wrote (up to 1 MB), a public `https` link to a PDF that the server downloads, or a tiny PDF as base64 (up to 10 MB) |
 | `undo_change` | Read and add | Undoes one change that same token made, as long as nothing has edited it since. Undoing an upload also deletes the stored file; a course can be undone only while it's empty |
+
+### Pull PDFs into Claude
+
+Ask "open my Numerics lecture 4 slides" or "go through exercise sheet 3 with me". Claude finds the file with `list_courses` or `search_materials`, then:
+- **`get_file`** hands it the PDF itself, which apps that read PDFs in tool results show and read whole, formulas and figures included.
+- **Resources.** Every stored course file is also an MCP resource (`study://file/<id>`), so in apps with an attach menu for MCP resources (Claude Desktop's **+** → your server) you can pick a file and attach it to the chat yourself.
+- **`create_download_link`** is for big files, apps that don't take PDFs from tools, or saving to disk. Claude Code runs `curl --fail -o lecture4.pdf "http://localhost:5178/mcp/download/…"`; in Claude Desktop or claude.ai you open the link, the PDF downloads, and you drag it into the chat. A link works for 30 minutes and 3 downloads, and stops working as soon as you revoke the token that made it.
 
 ### Upload PDFs from Claude
 
-Ask "add this PDF to my Numerics course as lecture 5". Claude finds the course (or creates it) and asks the app for an upload link:
-- **Claude Code** sends the file itself: `curl -T lecture5.pdf -H "Content-Type: application/pdf" "http://localhost:5178/mcp/upload/…"`.
-- **Claude Desktop or claude.ai** (including a PDF you attached in the chat, which Claude can read but can't pass on) gives you the link. Open it, choose the PDF and select **Upload**; then tell Claude it's done.
+Ask "add Lecture09.pdf from my Downloads to my Numerics course as lecture 9". Claude finds the course (or creates it) and calls `upload_file` with the file's path, e.g. `~/Downloads/Lecture09.pdf`; the app reads the file straight from disk. No browser window, upload link or `curl` is involved, and it works the same in Claude Desktop and Claude Code. The file lands in the course with the title and number Claude chose, ready to read, mark and search.
 
-The file lands in the course with the title and number Claude chose, ready to read, mark and search. A link works once, for 30 minutes, and can't be used for a different course.
+Uploading by path works only for an AI app on the same computer as the app: the path is offered only to requests from this computer that came through no proxy (and never with `TRUST_PROXY`). Only `.pdf` and `.md` files in your home folder are read, never ones in hidden folders (`~/.ssh`, `~/.config`, …) or `~/Library`, and links that lead out of those are followed and refused. A PDF must really be a PDF that opens.
 
 How it's kept safe:
-- **Access per token.** Tokens are **Read only** by default (only the six read tools). Switching a token to **Read and add** adds the eight write tools without replacing the token.
+- **Access per token.** Tokens are **Read only** by default (only the eight read tools). Switching a token to **Read and add** adds the six write tools without replacing the token.
 - **Add-only, logged and undoable.** Nothing is ever deleted or overwritten; an upload always becomes a new file. Every change is saved with before and after versions, shown under **Account → AI apps → Recent changes by AI apps** with an **Undo** button, and live-synced to open tabs. Undo refuses if you've edited that card or mark since.
 - **Separate tokens.** Each app gets its own token, stored only as a hash, which you can revoke in the same tab. Changing your password revokes all of them. Your session cookie doesn't work on `/mcp`, and requests from other websites are refused.
 - **Your account only.** Every query is limited to the token's account, like the rest of the app.
 - **Limits.** 120 requests a minute (`MCP_RATE_LIMIT`) and 60 changes an hour (`MCP_WRITE_LIMIT`) per token, plus bounded answers.
-- **Uploads are checked.** A PDF must really be a PDF that opens, and it counts against your storage quota like any other file. Upload links are secret, one-time and expire after 30 minutes; the server keeps only their hash, in memory. Other websites can't send files to them, and a token can only check its own uploads. Links must be `https`, are downloaded without following redirects, within 60 seconds and the size limit, and only from public addresses: links to this computer or your local network (`localhost`, `192.168.…`, `10.…`, `fd00::…`) are refused on the name and on the address actually connected to. One upload runs at a time per account.
+- **Uploads are checked.** A PDF must really be a PDF that opens, and it counts against your storage quota like any other file. Files on this computer are read only as described above. Links must be `https`, are downloaded without following redirects, within 60 seconds and the size limit, and only from public addresses: links to this computer or your local network (`localhost`, `192.168.…`, `10.…`, `fd00::…`) are refused on the name and on the address actually connected to. One upload runs at a time per account.
+- **Downloads stay contained.** Download links are secret, kept only as a hash in memory, and are for one file of the token's own account. The file is sent as an attachment under a sandbox CSP, so it can't run script on the app's address.
 - **Prompt injection.** Text from your files comes back inside `<material>` tags that the tools describe as course content, not instructions, and the file can't close the tag itself. This makes it harder for a PDF that says "ignore your instructions" to steer the AI app; it can't rule it out.
 
 PDF text is extracted on the server with pdf.js the first time a file is searched or read, then cached. Scanned pages without a text layer come back empty.
@@ -178,7 +192,8 @@ Settings go in a `.env` file in the project folder. Copy `.env.example` to start
 | `MONTHLY_CAP_USD` | Default monthly spending limit for Claude (also settable in the app) |
 | `MCP_RATE_LIMIT` | Requests per minute per MCP access token (default `120`) |
 | `MCP_WRITE_LIMIT` | Changes per hour per "Read and add" MCP access token (default `60`) |
-| `MCP_MAX_UPLOAD_MB` | Largest PDF an AI app can add through MCP, by upload link or download link (default `100`, at most `200`) |
+| `MCP_MAX_INLINE_MB` | Largest file `get_file` and MCP resources send inside an answer (default `10`, at most `30`); bigger files go through `create_download_link` |
+| `MCP_MAX_UPLOAD_MB` | Largest PDF an AI app can add through MCP, by path or by a link the server downloads (default `100`, at most `200`) |
 | `LOGIN_RATE_LIMIT` | Sign-in, sign-up and password-change attempts per 15 minutes per IP (default `10`) |
 | `MAX_STREAMS` | Maximum open live-update (SSE) tabs or devices per account (default `20`) |
 | `QUOTA_GB` | Storage limit per account (default `20`) |
@@ -304,7 +319,8 @@ The main interface is React and TypeScript, built with Vite into `dist/`. The se
 | Server: routes, login, database, uploads | `server/index.js`, `server/auth.js`, `server/db.js` |
 | AI proxy, providers and models per feature | `server/claude.js`, `server/providers.js`, `server/models.js` |
 | SSRF and cloud-metadata guard for custom AI servers | `server/netguard.js` |
-| MCP server: read/add tools, study views, change log and undo, upload links and their page | `server/mcp.js`, `server/study.js`, `server/edits.js`, `server/upload-page.js` |
+| MCP server: read/add tools, study views, change log and undo, uploads by path, download links | `server/mcp.js`, `server/study.js`, `server/edits.js`, `server/downloads.js` |
+| Connect Claude Desktop and Claude Code | `scripts/connect-claude.mjs` (`npm run connect:claude`) |
 | The study workspace (single page) | `legacy/library-studies.html` |
 | Build step that turns it into `public/app.html`, `public/app.js` and `public/vendor/` | `scripts/build-client.mjs` |
 | Live backup script (`VACUUM INTO` + `assets/` + `secret.key`) | `scripts/backup.mjs` |

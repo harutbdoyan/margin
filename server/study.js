@@ -79,6 +79,25 @@ function fileBytes(userId, f) {
   return Buffer.concat(bufs);
 }
 
+// The stored file itself (PDF or Markdown) of one course file, for get_file, download links and MCP resources.
+// null when there's no such file, it isn't stored in the account, or its bytes are missing.
+const safeName = s => String(s || "").replace(/[\u0000-\u001f\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+export function fileContent(userId, itemId) {
+  const it = findItem(userId, itemId);
+  if (!it || !it.file) return null;
+  const bytes = fileBytes(userId, it.file);
+  if (!bytes || !bytes.length) return null;
+  const md = isMarkdownFile(it.file), ext = md ? ".md" : ".pdf";
+  const title = it.record.title || "Untitled";
+  const base = safeName(it.file.name).replace(/\.(pdf|md)$/i, "") || safeName(title) || "file";
+  return { bytes, type: md ? "text/markdown" : "application/pdf", name: base + ext, title, course: it.course,
+    kind: Object.hasOwn(KIND_LABEL, it.record.kind) ? KIND_LABEL[it.record.kind] : it.record.kind, pages: it.record.pages || null };
+}
+// every course file that has a stored file, for the MCP resource list
+export function listFiles(userId) {
+  return listCourses(userId).flatMap(c => c.items.filter(i => i.readable).map(i => ({ ...i, course: c.title })));
+}
+
 // ---------- Page text ----------
 let pdfjs = null;
 async function loadPdfjs() {

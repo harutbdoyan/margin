@@ -1,11 +1,12 @@
 // Changes an AI app makes through /mcp with a "Read and add" token (server/mcp.js). They only add: a flashcard
-// review, text appended to a mark's note, a new flashcard, a new course, a new file in a course (uploaded as
-// Markdown text, a base64 PDF, or a PDF link the server downloads). Nothing is deleted or overwritten. Each change is
+// review, text appended to a mark's note, a new flashcard, a new course, a new file in a course (Markdown text, a PDF
+// or Markdown file on this computer, a base64 PDF, or a PDF link the server downloads). Nothing is deleted or overwritten. Each change is
 // logged in ai_changes with the document before and after, so the student (or the app itself) can undo it.
 // Every query is limited to the given user.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import { db, assetPath } from "./db.js";
 import { findItem, locateQuote, filePageCount, KIND_LABEL } from "./study.js";
 import { publicFetch } from "./netguard.js";
@@ -153,7 +154,7 @@ export function createCourse(ctx, { title, lecturer, term }) {
 }
 
 // ---------- Upload a file into a course ----------
-// links and upload links take PDFs up to MCP_MAX_UPLOAD_MB; base64 inside a tool call only small ones, since the
+// links and files on this computer take PDFs up to MCP_MAX_UPLOAD_MB; base64 inside a tool call only small ones, since the
 // AI app has to write every character of it
 export const MAX_MCP_UPLOAD = () => { const n = Number(process.env.MCP_MAX_UPLOAD_MB); return (Number.isFinite(n) && n > 0 ? Math.min(n, 200) : 100) * 1048576; };
 export const MAX_BASE64_PDF = 10 * 1048576;
@@ -183,6 +184,32 @@ async function download(url) {
   return Buffer.concat(chunks);
 }
 
+// A file on this computer, for an AI app on the same computer (Claude Desktop, Claude Code): the app names the path
+// and the server reads it, so no browser window or upload link is needed. Only PDFs and Markdown files, only in the
+// home folder, never in a hidden folder (.ssh, .config, ...) or ~/Library, and a PDF must really be a PDF.
+// server/mcp.js offers it only to requests from this computer that came through no proxy.
+const LOCAL_EXT = { ".pdf": "pdf", ".md": "md", ".markdown": "md" };
+export function readLocalFile(p) {
+  if (typeof p !== "string" || !p.trim()) throw fail("Give the full path of the file.");
+  const home = fs.realpathSync(os.homedir());
+  let want = p.trim().replace(/^~(?=$|[\\/])/, home);
+  if (!path.isAbsolute(want)) throw fail("Give the full path of the file, for example /Users/you/Downloads/Lecture09.pdf.");
+  let real;
+  try { real = fs.realpathSync(want); } catch { throw fail("There's no file at that path."); }
+  const rel = path.relative(home, real);
+  const parts = rel.split(path.sep);
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel) || parts.some(x => x.startsWith(".")) || parts[0] === "Library")
+    throw fail("Only files in your home folder can be uploaded, not ones in hidden folders or Library.");
+  const kind = LOCAL_EXT[path.extname(real).toLowerCase()];
+  if (!kind) throw fail("Only PDF and Markdown (.md) files can be uploaded this way.");
+  const st = fs.statSync(real);
+  if (!st.isFile()) throw fail("That isn't a file.");
+  const max = kind === "md" ? MAX_MARKDOWN : MAX_MCP_UPLOAD();
+  if (st.size > max) throw fail(`That file is over ${Math.round(max / 1048576)} MB.`);
+  const buf = fs.readFileSync(real);
+  return { name: path.basename(real), ...(kind === "md" ? { markdown: buf.toString("utf8") } : { pdfBytes: buf }) };
+}
+
 // one upload at a time per account: each one is held in memory while it's checked
 const uploading = new Set();
 export async function uploadFile(ctx, args) {
@@ -199,10 +226,16 @@ function target(userId, { courseId, kind, title }) {
   if (t.length < 2) throw fail("Give the file a title.");
   return { course, t };
 }
-async function uploadOne(ctx, { courseId, kind, title, number, filename, markdown, pdfBase64, url, pdfBytes }) {
-  const sources = [markdown, pdfBase64, url].filter(v => typeof v === "string" && v.length).length + (Buffer.isBuffer(pdfBytes) ? 1 : 0);
-  if (sources !== 1) throw fail("Send exactly one of markdown, pdf_base64 or url.");
+async function uploadOne(ctx, { courseId, kind, title, number, filename, markdown, pdfBase64, url, localPath }) {
+  const sources = [markdown, pdfBase64, url, localPath].filter(v => typeof v === "string" && v.length).length;
+  if (sources !== 1) throw fail("Send exactly one of path, markdown, url or pdf_base64.");
   const { course, t } = target(ctx.userId, { courseId, kind, title });
+  let pdfBytes = null;
+  if (localPath) {
+    if (!ctx.local) throw fail("Files on the computer can only be uploaded by an AI app running on the same computer as Study Manager.");
+    const f = readLocalFile(localPath);
+    filename = filename || f.name; markdown = f.markdown; pdfBytes = f.pdfBytes || null;
+  }
 
   let buf, type;
   if (typeof markdown === "string" && markdown.length) {
@@ -213,7 +246,7 @@ async function uploadOne(ctx, { courseId, kind, title, number, filename, markdow
       const b64 = pdfBase64.replace(/^data:[^,]*,/, "").replace(/\s+/g, "");
       if (!/^[A-Za-z0-9+/_-]*={0,2}$/.test(b64)) throw fail("pdf_base64 isn't valid base64.");
       buf = Buffer.from(b64, "base64");
-      if (buf.length > MAX_BASE64_PDF) throw fail("That PDF is too big to send in a message. Use create_upload_link instead.");
+      if (buf.length > MAX_BASE64_PDF) throw fail("That PDF is too big to send in a message. Upload it by its path on the computer instead.");
     } else if (pdfBytes) {
       buf = pdfBytes;
       if (buf.length > MAX_MCP_UPLOAD()) throw fail(`That file is over ${Math.round(MAX_MCP_UPLOAD() / 1048576)} MB.`);
@@ -250,48 +283,6 @@ async function uploadOne(ctx, { courseId, kind, title, number, filename, markdow
       result: { itemId: id, pages: pages || 1, size: buf.length }
     }));
   } catch (e) { drop(); throw e; }
-}
-
-// ---------- Upload links: a one-time address the PDF itself is sent to ----------
-// An AI app can't pass a real PDF through a tool call (it would have to write out millions of base64 characters),
-// so create_upload_link returns a secret address instead. Claude Code sends the file to it with curl; in a chat
-// app the student opens it in their browser and picks the file. A link is for one file, into the course and title
-// chosen when it was made, works for 30 minutes, and is kept only in memory and only as a hash.
-const LINK_MINUTES = 30, MAX_OPEN_LINKS = 10;
-const links = new Map(); // sha256(secret) -> link
-const hash = s => crypto.createHash("sha256").update(String(s)).digest("hex");
-function sweep() { const now = Date.now(); for (const [k, l] of links) if (l.expires < now - 24 * HOUR) links.delete(k); }
-
-export function createUploadLink(ctx, { courseId, kind, title, number, filename }) {
-  sweep();
-  const { course, t } = target(ctx.userId, { courseId, kind, title });
-  const open = [...links.values()].filter(l => l.ctx.userId === ctx.userId && l.status === "waiting" && l.expires > Date.now()).length;
-  if (open >= MAX_OPEN_LINKS) throw fail(`There are ${open} upload links waiting already. Use them, or wait for them to expire.`);
-  const secret = crypto.randomBytes(24).toString("base64url"), id = "u-" + crypto.randomBytes(6).toString("hex");
-  links.set(hash(secret), { id, ctx, args: { courseId, kind, title: t, number, filename }, course: course.title || "your course",
-    expires: Date.now() + LINK_MINUTES * 60e3, status: "waiting", result: null });
-  return { uploadId: id, secret, minutes: LINK_MINUTES };
-}
-// what the upload page shows; null for an unknown, used or expired link
-export function uploadLinkInfo(secret) {
-  const l = typeof secret === "string" && secret.length <= 64 ? links.get(hash(secret)) : null;
-  if (!l || l.status !== "waiting" || l.expires < Date.now()) return null;
-  return { course: l.course, title: l.args.title, kind: KIND_LABEL[l.args.kind], app: l.ctx.tokenName, maxBytes: MAX_MCP_UPLOAD() };
-}
-export async function receiveUpload(secret, buf, filename) {
-  const l = typeof secret === "string" && secret.length <= 64 ? links.get(hash(secret)) : null;
-  if (!l || l.status !== "waiting" || l.expires < Date.now()) throw fail("This upload link has expired or was used already. Ask the AI app for a new one.");
-  // a failed upload (not a PDF, storage full) leaves the link usable for another try
-  const r = await uploadFile(l.ctx, { ...l.args, filename: cleanText(filename, 120) || l.args.filename, pdfBytes: buf });
-  l.status = "done"; l.result = r;
-  return { ...r, course: l.course, title: l.args.title };
-}
-export function uploadStatus(userId, tokenId, uploadId) {
-  const l = [...links.values()].find(x => x.id === uploadId && x.ctx.userId === userId && x.ctx.tokenId === tokenId);
-  if (!l) throw fail("There's no upload with that id.");
-  if (l.status === "done") return { status: "done", itemId: l.result.itemId, pages: l.result.pages, changeId: l.result.changeId };
-  if (l.expires < Date.now()) return { status: "expired", note: "The link expired before a file arrived. Make a new one if the student still wants to upload." };
-  return { status: "waiting", minutesLeft: Math.max(1, Math.round((l.expires - Date.now()) / 60e3)) };
 }
 
 // ---------- Change log and undo ----------

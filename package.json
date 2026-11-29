@@ -12,6 +12,7 @@
     "start": "npm run build && node --env-file-if-exists=.env server/index.js --open",
     "dev": "npm run build && node --watch --env-file-if-exists=.env server/index.js",
     "user:add": "node --env-file-if-exists=.env scripts/add-user.mjs",
+    "connect:claude": "node --env-file-if-exists=.env scripts/connect-claude.mjs",
     "import": "node --env-file-if-exists=.env scripts/import-data.mjs",
     "backup": "node --env-file-if-exists=.env scripts/backup.mjs",
     "typecheck": "tsc --noEmit -p .",

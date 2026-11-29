@@ -14,6 +14,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "sm-mcp-"));
+const HOME = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sm-home-"))); // the server's home folder, for uploads by path
 const PW = "correct horse battery staple";
 let PORT, server, BASE;
 
@@ -65,7 +66,7 @@ const unwrapMaterial = text => text.replace(/^<material\b[^>]*>\n/, "").replace(
 let A, B, tokenA, tokenB;
 before(async () => {
   PORT = await freePort(); BASE = `http://127.0.0.1:${PORT}`;
-  const env = { ...process.env, DATA_DIR: DATA, PORT: String(PORT), HOST: "127.0.0.1", ANTHROPIC_API_KEY: "", ALLOWED_EMAILS: "", APP_SECRET: "", LOGIN_RATE_LIMIT: "100", MCP_WRITE_LIMIT: "6" };
+  const env = { ...process.env, DATA_DIR: DATA, PORT: String(PORT), HOST: "127.0.0.1", ANTHROPIC_API_KEY: "", ALLOWED_EMAILS: "", APP_SECRET: "", LOGIN_RATE_LIMIT: "100", MCP_WRITE_LIMIT: "6", HOME };
   for (const e of ["alice@example.com", "bob@example.com"]) execFileSync(process.execPath, ["--no-warnings", "scripts/add-user.mjs", e], { cwd: root, env: { ...env, NEW_PASSWORD: PW } });
   if (!fs.existsSync(path.join(root, "public/app.html"))) execFileSync(process.execPath, ["scripts/build-client.mjs"], { cwd: root });
   if (!fs.existsSync(path.join(root, "dist/index.html"))) execFileSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--logLevel", "error"], { cwd: root });
@@ -92,7 +93,7 @@ before(async () => {
   const mk = (s, name) => call("POST", "/api/settings/tokens", as(s, { body: { name } }));
   tokenA = (await mk(A, "Claude Code")).json.token; tokenB = (await mk(B, "Bob's laptop")).json.token;
 });
-after(() => { server?.kill(); fs.rmSync(DATA, { recursive: true, force: true }); });
+after(() => { server?.kill(); fs.rmSync(DATA, { recursive: true, force: true }); fs.rmSync(HOME, { recursive: true, force: true }); });
 
 test("mcp tokens: made with a signed-in session, shown once, and the only way in", async () => {
   assert.match(tokenA, /^smt_[A-Za-z0-9_-]{40,}$/);
@@ -112,7 +113,7 @@ test("mcp tools: courses, search, pages, timetable, marks and flashcards", async
   const c = await connect(tokenA);
   try {
     const tools = (await c.listTools()).tools;
-    assert.deepEqual(tools.map(t => t.name).sort(), ["due_flashcards", "get_marks", "get_pages", "get_timetable", "list_courses", "search_materials"]);
+    assert.deepEqual(tools.map(t => t.name).sort(), ["create_download_link", "due_flashcards", "get_file", "get_marks", "get_pages", "get_timetable", "list_courses", "search_materials"]);
     assert.ok(tools.every(t => t.annotations?.readOnlyHint === true), "every tool is marked read-only");
 
     const coursesRes = await c.callTool({ name: "list_courses", arguments: {} });
@@ -156,14 +157,14 @@ test("mcp access levels: read-only tokens get no tools that change things; switc
   assert.equal(t.scope, "read", "read only unless asked");
   writer = t.token;
   let c = await connect(writer);
-  assert.equal((await c.listTools()).tools.length, 6); await c.close();
+  assert.equal((await c.listTools()).tools.length, 8); await c.close();
   assert.equal((await call("PATCH", "/api/settings/tokens/" + t.id, as(B, { body: { scope: "write" } }))).status, 404, "Bob can't change Alice's token");
   assert.equal((await call("PATCH", "/api/settings/tokens/" + t.id, as(A, { body: { scope: "admin" } }))).status, 400);
   assert.equal((await call("PATCH", "/api/settings/tokens/" + t.id, as(A, { body: { scope: "write" } }))).status, 200);
   c = await connect(writer);
   try {
     const tools = (await c.listTools()).tools;
-    assert.deepEqual(tools.filter(x => !x.annotations.readOnlyHint).map(x => x.name).sort(), ["add_flashcard", "add_note", "create_course", "create_upload_link", "record_review", "undo_change", "upload_file"]);
+    assert.deepEqual(tools.filter(x => !x.annotations.readOnlyHint).map(x => x.name).sort(), ["add_flashcard", "add_note", "create_course", "record_review", "undo_change", "upload_file"]);
     assert.ok(tools.every(x => x.annotations.destructiveHint === false));
   } finally { await c.close(); }
   const listed = (await call("GET", "/api/settings/tokens", { cookie: A.cookie })).json.tokens.find(x => x.id === t.id);
@@ -331,7 +332,7 @@ test("mcp direct write token, scope downgrade, direct write call on read token, 
   assert.equal((await call("PATCH", "/api/settings/tokens/" + direct.id, as(A, { body: { scope: "read" } }))).status, 200);
   const cRead = await connect(direct.token);
   try {
-    assert.equal((await cRead.listTools()).tools.length, 6, "downgraded token loses write tools");
+    assert.equal((await cRead.listTools()).tools.length, 8, "downgraded token loses write tools");
     await assertToolFails(cRead, "add_note", { mark_id: "m1", text: "should fail" }, "calling write tool on read-only token must fail");
     await assertToolFails(cRead, "record_review", { card_id: "m2", grade: "good" }, "calling record_review on read-only token must fail");
   } finally { await cRead.close(); }
@@ -524,49 +525,110 @@ test("mcp uploads: create a course, upload Markdown and a PDF, refuse bad files 
   } finally { await c.close(); await call("DELETE", "/api/settings/tokens/" + tok.id, as(A)); }
 });
 
-test("mcp upload links: a one-time address takes the PDF itself, from curl or the browser page", async () => {
-  const tok = (await call("POST", "/api/settings/tokens", as(A, { body: { name: "Claude Code", scope: "write" } }))).json;
+test("mcp uploads by path: an AI app on this computer adds a PDF or Markdown file straight from disk, no upload window", async () => {
+  const tok = (await call("POST", "/api/settings/tokens", as(A, { body: { name: "Claude Desktop", scope: "write" } }))).json;
   const c = await connect(tok.token);
+  const put = (rel, data) => { const f = path.join(HOME, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, data); return f; };
   try {
-    const link = JSON.parse(textOf(await c.callTool({ name: "create_upload_link", arguments: { course_id: "c1", kind: "exercise", title: "Sheet 3", number: 3 } })));
-    assert.match(link.url, new RegExp(`^${BASE}/mcp/upload/[A-Za-z0-9_-]{32}$`));
-    assert.match(link.if_you_can_run_commands, /curl .*-T .*application\/pdf/);
-    const p = link.url.slice(BASE.length);
-    assert.equal(JSON.parse(textOf(await c.callTool({ name: "upload_status", arguments: { upload_id: link.upload_id } }))).status, "waiting");
-    assert.equal((await c.callTool({ name: "create_upload_link", arguments: { course_id: "nope", kind: "doc", title: "x y" } })).isError, true, "checked before a link exists");
+    const tool = (await c.listTools()).tools.find(t => t.name === "upload_file");
+    assert.ok(tool.inputSchema.properties.path, "offered to a client on this computer");
+    assert.match(tool.description, /full path of a PDF or Markdown file/);
 
-    // the page shows what the file will become, with no inline script (CSP)
-    const page = await fetch(link.url);
-    const html = await page.text();
-    assert.equal(page.status, 200); assert.match(html, /Sheet 3/); assert.match(html, /Exercise sheet · Numerics/);
-    assert.match(html, /<script src="\/mcp\/upload\.js"><\/script>/); assert.ok(!/<script>/.test(html));
-    assert.equal(page.headers.get("cache-control"), "no-store");
-
-    const put = (body, headers = {}) => call("PUT", p, { body, headers: { "content-type": "application/pdf", ...headers } });
-    assert.equal((await put(makePdf([["x"]]), { origin: "https://evil.example" })).status, 403, "other websites can't post to it");
-    const notPdf = await put(Buffer.from("just text"));
-    assert.equal(notPdf.status, 400); assert.match(notPdf.json.error, /isn't a PDF/);
     const pdf = makePdf([["Exercise sheet 3", "1. Solve the system with LU decomposition."]]);
-    const ok = await put(pdf, { "x-filename": encodeURIComponent("blatt03.pdf") });
-    assert.equal(ok.status, 200, ok.text); assert.match(ok.json.message, /Added “Sheet 3” to Numerics/);
+    const file = put("Downloads/blatt03.pdf", pdf);
+    const up = JSON.parse(textOf(await c.callTool({ name: "upload_file", arguments: { course_id: "c1", kind: "exercise", title: "Sheet 3", number: 3, path: file } })));
+    assert.equal(up.pages, 1);
+    const rec = await doc("library", up.itemId);
+    assert.equal(rec.kind, "exercise"); assert.equal(rec.number, 3); assert.equal(rec.files[0].name, "blatt03.pdf", "named after the file");
+    const blob = await fetch(BASE + "/_blob/" + rec.files[0].assetId, { headers: { cookie: A.cookie } });
+    assert.ok(Buffer.from(await blob.arrayBuffer()).equals(pdf), "stored byte for byte");
+    assert.match(textOf(await c.callTool({ name: "get_pages", arguments: { item_id: up.itemId, from_page: 1 } })), /LU decomposition/);
 
-    const st = JSON.parse(textOf(await c.callTool({ name: "upload_status", arguments: { upload_id: link.upload_id } })));
-    assert.equal(st.status, "done"); assert.equal(st.itemId, ok.json.item_id);
-    const rec = await doc("library", st.itemId);
-    assert.equal(rec.kind, "exercise"); assert.equal(rec.number, 3); assert.equal(rec.files[0].name, "blatt03.pdf"); assert.equal(rec.pages, 1);
-    assert.match(textOf(await c.callTool({ name: "get_pages", arguments: { item_id: st.itemId, from_page: 1 } })), /LU decomposition/);
+    // ~ means the home folder; Markdown works too
+    put("Documents/notes/summary.md", "# LU\n\nPA = LU");
+    const md = JSON.parse(textOf(await c.callTool({ name: "upload_file", arguments: { course_id: "c1", kind: "doc", title: "LU summary", path: "~/Documents/notes/summary.md" } })));
+    assert.match(textOf(await c.callTool({ name: "get_pages", arguments: { item_id: md.itemId, from_page: 1 } })), /PA = LU/);
 
-    // one file per link
-    assert.equal((await put(pdf)).status, 404);
-    assert.equal((await fetch(link.url)).status, 404);
-    assert.equal((await fetch(BASE + "/mcp/upload/not-a-real-secret")).status, 404);
+    // refused: hidden folders, Library, outside home, other file types, fake PDFs, relative paths, missing files, links out of home
+    const bad = async (p, re) => { const r = await c.callTool({ name: "upload_file", arguments: { course_id: "c1", kind: "doc", title: "Bad file", path: p } }); assert.equal(r.isError, true, p); assert.match(textOf(r), re, p); };
+    await bad(put(".ssh/key.pdf", pdf), /hidden folders/);
+    await bad(put("Library/Mail/a.pdf", pdf), /hidden folders or Library/);
+    await bad(path.join(DATA, "library.db"), /home folder/);
+    await bad(put("Desktop/secret.txt", "hi"), /Only PDF and Markdown/);
+    await bad(put("Desktop/fake.pdf", "not a pdf at all"), /isn't a PDF/);
+    await bad("Downloads/blatt03.pdf", /full path/);
+    await bad(path.join(HOME, "Downloads/missing.pdf"), /no file/);
+    fs.symlinkSync(path.join(DATA, "library.db"), path.join(HOME, "Desktop/db.pdf"));
+    await bad(path.join(HOME, "Desktop/db.pdf"), /home folder/);
+    const two = await c.callTool({ name: "upload_file", arguments: { course_id: "c1", kind: "doc", title: "Two", path: file, markdown: "x" } });
+    assert.match(textOf(two), /exactly one/);
+
+    // the old upload-link window is gone
+    assert.ok(!(await c.listTools()).tools.some(t => ["create_upload_link", "upload_status"].includes(t.name)));
+    assert.equal((await fetch(BASE + "/mcp/upload/anything")).status, 404);
+    assert.equal((await fetch(BASE + "/mcp/upload.js")).status, 404);
   } finally { await c.close(); }
 
-  // another token, even of the same account, can't see the upload
-  const other = (await call("POST", "/api/settings/tokens", as(A, { body: { name: "Other", scope: "write" } }))).json;
-  const c2 = await connect(other.token);
+  // through a proxy (or from another computer) the server's disk isn't offered
+  const viaProxy = new Client({ name: "test", version: "1" });
+  await viaProxy.connect(new StreamableHTTPClientTransport(new URL(BASE + "/mcp"), { requestInit: { headers: { Authorization: "Bearer " + tok.token, "X-Forwarded-For": "203.0.113.9" } } }));
   try {
-    const l2 = JSON.parse(textOf(await (await connect(tok.token)).callTool({ name: "create_upload_link", arguments: { course_id: "c1", kind: "doc", title: "Later" } })));
-    assert.equal((await c2.callTool({ name: "upload_status", arguments: { upload_id: l2.upload_id } })).isError, true);
-  } finally { await c2.close(); await call("DELETE", "/api/settings/tokens/" + tok.id, as(A)); await call("DELETE", "/api/settings/tokens/" + other.id, as(A)); }
+    assert.ok(!(await viaProxy.listTools()).tools.find(t => t.name === "upload_file").inputSchema.properties.path);
+    const r = await viaProxy.callTool({ name: "upload_file", arguments: { course_id: "c1", kind: "doc", title: "Sneaky", path: path.join(HOME, "Downloads/blatt03.pdf") } });
+    assert.equal(r.isError, true, "the path is ignored, so nothing to upload");
+  } finally { await viaProxy.close(); await call("DELETE", "/api/settings/tokens/" + tok.id, as(A)); }
+});
+
+test("mcp pulling files: get_file returns the PDF itself, files are resources, download links hand out the file", async () => {
+  const stored = await doc("library", "s4");
+  const original = Buffer.from(await (await fetch(BASE + "/_blob/" + stored.files[0].assetId, { headers: { cookie: A.cookie } })).arrayBuffer());
+  const t = (await call("POST", "/api/settings/tokens", as(A, { body: { name: "Puller" } }))).json; // read-only is enough
+  const c = await connect(t.token);
+  try {
+    // get_file: the bytes, byte for byte, as an embedded PDF resource
+    const r = await c.callTool({ name: "get_file", arguments: { item_id: "s4" } });
+    assert.ok(!r.isError, textOf(r));
+    const meta = JSON.parse(r.content[0].text);
+    assert.equal(meta.type, "application/pdf"); assert.equal(meta.filename, "l4.pdf"); assert.equal(meta.course, "Numerics");
+    assert.equal(r.content[1].type, "resource"); assert.equal(r.content[1].resource.mimeType, "application/pdf");
+    assert.ok(Buffer.from(r.content[1].resource.blob, "base64").equals(original));
+    assert.equal((await c.callTool({ name: "get_file", arguments: { item_id: "nope" } })).isError, true);
+
+    // resources: listed and readable
+    const list = (await c.listResources()).resources;
+    const res = list.find(x => x.uri === "study://file/s4");
+    assert.ok(res, JSON.stringify(list)); assert.match(res.name, /Numerics · Lecture 4/);
+    const read = await c.readResource({ uri: "study://file/s4" });
+    assert.ok(Buffer.from(read.contents[0].blob, "base64").equals(original));
+    await assert.rejects(c.readResource({ uri: "study://file/nope" }));
+
+    // download link: the file as an attachment, sandboxed, a few downloads, then gone
+    const link = JSON.parse(textOf(await c.callTool({ name: "create_download_link", arguments: { item_id: "s4" } })));
+    assert.match(link.url, new RegExp(`^${BASE}/mcp/download/[A-Za-z0-9_-]{32}$`));
+    assert.match(link.if_you_can_run_commands, /curl --fail -o "l4\.pdf"/);
+    const d = await fetch(link.url);
+    assert.equal(d.status, 200); assert.equal(d.headers.get("content-type"), "application/pdf");
+    assert.match(d.headers.get("content-disposition"), /attachment; filename="l4\.pdf"/);
+    assert.match(d.headers.get("content-security-policy"), /sandbox/); assert.equal(d.headers.get("cache-control"), "no-store");
+    assert.ok(Buffer.from(await d.arrayBuffer()).equals(original));
+    assert.equal((await fetch(link.url)).status, 200); assert.equal((await fetch(link.url)).status, 200);
+    assert.equal((await fetch(link.url)).status, 404, "3 downloads per link");
+    assert.equal((await fetch(BASE + "/mcp/download/not-a-real-secret")).status, 404);
+    assert.equal((await c.callTool({ name: "create_download_link", arguments: { item_id: "nope" } })).isError, true);
+
+    // revoking the token kills its open links
+    const l2 = JSON.parse(textOf(await c.callTool({ name: "create_download_link", arguments: { item_id: "s4" } })));
+    await call("DELETE", "/api/settings/tokens/" + t.id, as(A));
+    assert.equal((await fetch(l2.url)).status, 404);
+  } finally { await c.close(); }
+
+  // Bob can't pull Alice's files
+  const bob = await loginBob(); // an earlier test changed Bob's password, which revoked tokenB
+  const cb = await connect((await call("POST", "/api/settings/tokens", as(bob, { body: { name: "Bob pulls" } }))).json.token);
+  try {
+    assert.equal((await cb.callTool({ name: "get_file", arguments: { item_id: "s4" } })).isError, true);
+    assert.equal((await cb.callTool({ name: "create_download_link", arguments: { item_id: "s4" } })).isError, true);
+    assert.ok(!(await cb.listResources()).resources.some(x => x.uri === "study://file/s4"));
+    await assert.rejects(cb.readResource({ uri: "study://file/s4" }));
+  } finally { await cb.close(); }
 });
