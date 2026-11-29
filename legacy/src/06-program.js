@@ -11,9 +11,7 @@
     const head = document.createElement("div"); head.className = "lib-title";
     head.innerHTML = '<div><h1>Study program</h1><p></p></div>';
     head.querySelector("p").textContent = PROG.title + " · tap a module to open its course";
-    const links = document.createElement("div"); links.className = "plinks";
-    const ed = document.createElement("a"); ed.className = "btn outline sm"; ed.href = PROG.plan || "#"; ed.target = "_blank"; ed.rel = "noopener noreferrer"; ed.textContent = "Edit plan on canvas";
-    if (/^https:\/\//.test(PROG.plan || "")) links.appendChild(ed); head.appendChild(links); v.appendChild(head);
+    v.appendChild(head);
     // credit tally
     const ts = document.createElement("section");
     const th = document.createElement("h2"); th.textContent = "Credits"; ts.appendChild(th);

@@ -79,7 +79,7 @@ body { font-size: 15px; background: var(--surface-0); }
 .cc-band { min-height: 92px; background: var(--surface-tint); color: var(--accent-text); padding: 20px; border: 0; }
 .ccard2:nth-child(3n + 2) .cc-band { background: var(--tone-sand); color: var(--tone-sand-text); }
 .ccard2:nth-child(3n + 3) .cc-band { background: var(--tone-sky); color: var(--tone-sky-text); }
-.cc-mono { font: 600 28px/1 var(--font-display); border: 1px solid currentColor; background: transparent; border-radius: var(--r-sm); color: inherit; }
+.cc-mono { font: 600 17px/1 var(--font-display); letter-spacing: -.02em; overflow: hidden; white-space: nowrap; border: 1px solid currentColor; background: transparent; border-radius: var(--r-sm); color: inherit; }
 .cc-lbl, .cc-term { color: inherit; font-size: var(--fs-xs); }
 .cc-body { padding: 20px; }
 .cc-t { font: 600 var(--fs-xl)/1.25 var(--font-display); color: var(--heading); }

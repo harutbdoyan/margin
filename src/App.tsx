@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Icon } from './icons'
 import type { IconName } from './icons'
 import { savedChoice, setThemeChoice } from './theme'
@@ -536,7 +536,7 @@ function CourseCard({ course, color, items, allItemIds, marks, onOpen }: { cours
   const ids = new Set(allItemIds)
   const markCount = marks.filter(m => m.bookId && ids.has(m.bookId)).length
   return <button className="card course-card" onClick={() => onOpen(course.id)}>
-    <div className="course-band" style={{ background: color }}><small>{course.author || (courseOrigin(course) === 'own' ? 'Your own course' : '\u00a0')}</small><i /><i /></div>
+    <div className="course-band" style={{ background: color, '--band': color } as CSSProperties}><small>{course.author || (courseOrigin(course) === 'own' ? 'Your own course' : '\u00a0')}</small><i /><i /></div>
     <div className="course-body">
       <h3 title={course.title}>{course.title}</h3>
       <p className="course-counts">
