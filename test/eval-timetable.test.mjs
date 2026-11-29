@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { scoreCase, sameName, sameRoom } from "../evals/timetable/score.mjs";
+import { scoreCase, sameName, sameRoom, isPerfect, summarize } from "../evals/timetable/score.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const expected = {
@@ -69,13 +69,57 @@ test("timetable eval: names and rooms in other scripts are compared, not dropped
   assert.ok(sameRoom("304", "304 լսարան"));
 });
 
-test("timetable eval: a case with a wrong session type is not counted as perfect", async () => {
-  const { isPerfect } = await import("../evals/timetable/score.mjs");
-  const ok = scoreCase(expected, answer([
+test("timetable eval: isPerfect rejects wrong session type, missing every-other-week, invented courses, and errors", () => {
+  const badType = scoreCase(expected, answer([
     { c: "la", day: 1, s: 8, e: 10, room: "MI HS 1", what: "Lecture" },
     { c: "la", day: 3, s: 10.25, e: 11.75, room: "00.08.038", what: "Course" },
     { c: "db", day: 4, s: 14, e: 17, room: "Lab 2", what: "Practical", only: "Every 2 weeks" }
   ]));
-  assert.equal(ok.f1, 1);
-  assert.equal(isPerfect({ score: ok }), false);
+  assert.equal(badType.f1, 1);
+  assert.equal(isPerfect({ score: badType }), false);
+
+  const missedWeekly = scoreCase(expected, answer([
+    { c: "la", day: 1, s: 8, e: 10, room: "MI HS 1", what: "Lecture" },
+    { c: "la", day: 3, s: 10.25, e: 11.75, room: "00.08.038", what: "Tutorial" },
+    { c: "db", day: 4, s: 14, e: 17, room: "Lab 2", what: "Practical" }
+  ]));
+  assert.equal(missedWeekly.f1, 1);
+  assert.equal(missedWeekly.notWeekly, false);
+  assert.equal(isPerfect({ score: missedWeekly }), false);
+
+  const invented = scoreCase(expected, {
+    courses: { la: { name: "Linear Algebra" }, db: { name: "Database Systems" }, ghost: { name: "Extra Course" } },
+    slots: [
+      { c: "la", day: 1, s: 8, e: 10, room: "MI HS 1", what: "Lecture" },
+      { c: "la", day: 3, s: 10.25, e: 11.75, room: "00.08.038", what: "Tutorial" },
+      { c: "db", day: 4, s: 14, e: 17, room: "Lab 2", what: "Practical", only: "Every 2 weeks" }
+    ]
+  });
+  assert.equal(invented.f1, 1);
+  assert.deepEqual(invented.invented, ["Extra Course"]);
+  assert.equal(isPerfect({ score: invented }), false);
+  assert.equal(isPerfect({ error: "failed", score: invented }), false);
+});
+
+test("timetable eval: summarize pools slot metrics and splits standard vs hard cases", () => {
+  const good = scoreCase(expected, answer([
+    { c: "la", day: 1, s: 8, e: 10, room: "MI HS 1", what: "Lecture" },
+    { c: "la", day: 3, s: 10.25, e: 11.75, room: "00.08.038", what: "Tutorial" },
+    { c: "db", day: 4, s: 14, e: 17, room: "Lab 2", what: "Practical", only: "Every 2 weeks" }
+  ]));
+  const partial = scoreCase(expected, answer([
+    { c: "la", day: 1, s: 8, e: 10, room: "WRONG", what: "Lecture" }
+  ]));
+  const s = summarize([
+    { hard: false, score: good, cost: 0.05, ms: 1000 },
+    { hard: true, score: partial, cost: 0.1, ms: 2000 }
+  ]);
+  assert.equal(s.cases, 2);
+  assert.equal(s.perfect, 1);
+  assert.equal(s.room, 3 / 4); // pooled: 3 of 4 found slots had right room
+  assert.equal(s.what, 1);
+  assert.equal(s.standard.perfect, 1);
+  assert.equal(s.hard.perfect, 0);
+  assert.ok(Math.abs(s.costUSD - 0.15) < 1e-9);
+  assert.equal(s.seconds, 3);
 });

@@ -37,17 +37,19 @@ export const TASKS = {
 
 // prefs: { [task]: { model, effort } } saved per user; invalid values fall back to the default
 export function routeFor(task, prefs) {
-  const base = TASKS[task] || TASKS.other;
-  const p = (prefs && prefs[task]) || {};
+  const key = typeof task === "string" && Object.hasOwn(TASKS, task) ? task : "other";
+  const base = TASKS[key];
+  const p = (prefs && typeof prefs === "object" && Object.hasOwn(prefs, key) && prefs[key]) || {};
   return {
-    task: TASKS[task] ? task : "other",
-    model: MODELS[p.model] ? p.model : base.model,
+    task: key,
+    model: typeof p.model === "string" && Object.hasOwn(MODELS, p.model) ? p.model : base.model,
     effort: EFFORTS.includes(p.effort) ? p.effort : base.effort
   };
 }
 
 export function costUSD(model, usage) {
-  const m = MODELS[model]; if (!m || !usage) return 0;
+  const m = typeof model === "string" && Object.hasOwn(MODELS, model) ? MODELS[model] : null;
+  if (!m || !usage) return 0;
   const inTok = (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) * 1.25;
   return (inTok * m.in + (usage.cache_read_input_tokens || 0) * m.cacheRead + (usage.output_tokens || 0) * m.out) / 1e6;
 }

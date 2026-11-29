@@ -96,14 +96,14 @@ Keys are stored encrypted on the server and never sent back to the browser.
 
 You can connect **several providers at once**. Under **Account**:
 - **AI providers:** make one the default, edit its key or models, remove it, or add another.
-- **Models:** choose the model for each feature from the models of every provider you've connected, for example quizzes on GPT and everything else on Claude.
-- **Usage:** see what each feature used this month. Costs and a monthly spending limit are available for Claude; other providers show token counts.
+- **Models:** choose the model for each feature from the models of every provider you've connected, for example quizzes on GPT and everything else on Claude, and set an optional monthly spending limit for Claude.
+- **Usage:** see what each feature used this month. Costs are shown for Claude; other providers show token counts.
 
 When no AI is connected, the app still works. Things it would do on its own, like reading a new file's title, are skipped, and you fill them in yourself.
 
 ## Your timetable and study program
 
-Both start empty. On the **Schedule** or **Program** page, add your timetable or study plan as PDFs, images or pasted text, and the AI turns it into a weekly schedule or a semester plan. When they change, use **Replace from files** at the bottom of the page.
+Both start empty. On **Schedule** (or **Program** inside the Study workspace), add your timetable or study plan as PDFs, images or pasted text, and the AI turns it into a weekly schedule or a semester plan. When they change, use **Replace from files** in the Schedule header (or at the bottom of the Program page).
 
 ## Use your studies from Claude and other AI apps (MCP)
 
@@ -165,6 +165,8 @@ Settings go in a `.env` file in the project folder. Copy `.env.example` to start
 | `MONTHLY_CAP_USD` | Default monthly spending limit for Claude (also settable in the app) |
 | `MCP_RATE_LIMIT` | Requests per minute per MCP access token (default `120`) |
 | `MCP_WRITE_LIMIT` | Changes per hour per "Read and add" MCP access token (default `60`) |
+| `LOGIN_RATE_LIMIT` | Sign-in, sign-up and password-change attempts per 15 minutes per IP (default `10`) |
+| `MAX_STREAMS` | Maximum open live-update (SSE) tabs or devices per account (default `20`) |
 | `QUOTA_GB` | Storage limit per account (default `20`) |
 | `APP_SECRET` | 64 hex characters used to encrypt API keys; otherwise `secret.key` is generated |
 | `ALLOW_CUSTOM_AI` | Set to `1` to let every account use the Other provider even when the app is reachable from other computers (otherwise only the first account can then) |
@@ -192,7 +194,14 @@ Everything is in the data folder (`./data` unless you set `DATA_DIR`):
 | `assets/` | The files you uploaded |
 | `secret.key` | The key that encrypts stored API keys |
 
-To back up, stop the server and copy the folder. Keep `secret.key` with the database, or your saved API keys can't be decrypted. None of this is committed to git.
+To create a backup (safe even while the server is running):
+
+```bash
+npm run backup                          # writes a timestamped copy under data/backups/
+npm run backup -- /path/to/backup-dir   # or write directly to another folder
+```
+
+`npm run backup` writes a consistent standalone copy of `library.db` via SQLite's `VACUUM INTO` and copies `assets/` and `secret.key` with private permissions. Keep `secret.key` with the database, or your saved API keys can't be decrypted. None of `data/` (including `data/backups/`) is committed to git.
 
 If the project is in a folder that syncs to the cloud (such as an iCloud Desktop), point `DATA_DIR` somewhere else so your data and `secret.key` stay on your computer.
 
@@ -208,7 +217,7 @@ If the project is in a folder that syncs to the cloud (such as an iCloud Desktop
 - Live updates between tabs stop when the session ends (sign-out or a password change), and each account can keep 20 open.
 - Every record and file belongs to one account, and every database query is limited to it.
 - API keys are encrypted with AES-256-GCM. The browser only sends prompts; the server adds the key.
-- The Other provider makes the server connect to the address you enter. Every account can use it while the app runs only on your computer; once it's reachable from elsewhere, only the first account can, unless `ALLOW_CUSTOM_AI=1`. Cloud metadata addresses (169.254.x.x, fe80::, Alibaba's 100.100.100.200, metadata.google.internal, in any spelling, including IPv4-mapped IPv6) are refused when the address is saved, and checked again on the address each connection actually uses, so a DNS server can't answer the check with one address and the connection with another. Redirects are refused. Its key is only ever sent to the address it was saved for.
+- The Other provider makes the server connect to the address you enter. Every account can use it while the app runs only on your computer; once it's reachable from elsewhere, only the first account can, unless `ALLOW_CUSTOM_AI=1`. Cloud metadata addresses (169.254.x.x, fe80::, Alibaba's 100.100.100.200, metadata.google.internal, in any spelling, including IPv4-mapped, NAT64 and IPv4-translated IPv6) are refused when the address is saved, and checked again on the address each connection actually uses, so a DNS server can't answer the check with one address and the connection with another. Redirects are refused. Its key is only ever sent to the address it was saved for.
 
 ## Development
 
@@ -217,6 +226,7 @@ npm run dev        # build, then run the server; it restarts when server code ch
 npm run build      # build the study workspace (public/app.html, public/app.js) and the main interface (dist/)
 npm run typecheck  # TypeScript check of the main interface
 npm test           # tests against a mock AI API: free, and no real data touched
+npm run backup     # consistent backup of library.db, assets/ and secret.key (safe while running)
 npm run eval:timetable   # score the AI's timetable import against known answers (needs ANTHROPIC_API_KEY)
 npm run eval:quiz        # score the AI's quizzes with a checklist and a grader model (needs ANTHROPIC_API_KEY)
 ```
@@ -279,18 +289,20 @@ The main interface is React and TypeScript, built with Vite into `dist/`. The se
 | Study workspace colours and fonts in the new design | `public/redesign.css` |
 | Server: routes, login, database, uploads | `server/index.js`, `server/auth.js`, `server/db.js` |
 | AI proxy, providers and models per feature | `server/claude.js`, `server/providers.js`, `server/models.js` |
+| SSRF and cloud-metadata guard for custom AI servers | `server/netguard.js` |
 | MCP server: read/add tools, study views, change log and undo | `server/mcp.js`, `server/study.js`, `server/edits.js` |
 | The study workspace (single page) | `legacy/library-studies.html` |
-| Build step that turns it into `public/app.html` and `public/app.js` | `scripts/build-client.mjs` |
+| Build step that turns it into `public/app.html`, `public/app.js` and `public/vendor/` | `scripts/build-client.mjs` |
+| Live backup script (`VACUUM INTO` + `assets/` + `secret.key`) | `scripts/backup.mjs` |
 | Bridge between the app and the server | `public/shim.js` |
 | Timetable and study program import | `public/personal.js` |
-| Account, Models, Usage and Connect an AI windows | `public/account.js` |
+| Account, Models, Usage, AI apps (MCP) and Connect an AI windows | `public/account.js` |
 | Sign-in page | `public/login.html`, `public/login.js`, `public/login.css` |
 | Tests | `test/` |
 | AI evaluations (timetable import, quiz) | `evals/timetable/`, `evals/quiz/` |
 | Profession cards (system prompts per AI feature) | `server/prompts.js` |
 
-`public/app.html` and `public/app.js` are generated by the build. Don't edit them; change the source or the build step instead.
+`public/app.html`, `public/app.js` and `public/vendor/` are generated by the build. Don't edit them; change the source or the build step instead.
 
 To add an AI feature, add a task to `TASKS` in `server/models.js` and call it by that name from the app. The server, not the browser, decides which model runs.
 

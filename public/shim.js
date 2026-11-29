@@ -90,26 +90,46 @@
     if (!m || m.tab === TAB) return;
     const cols = m.col === "*" ? [...subs.keys()] : subs.has(m.col) ? [m.col] : [];
     for (const col of cols) load(col).then(() => emit(col)).catch(() => {});
+    try { window.dispatchEvent(new CustomEvent("ls-col-change", { detail: m })); } catch (e) {}
   }
   // Inside the main interface (src/), that page holds the tab's one connection and passes each message on,
   // so a tab never uses two of the browser's few connections per site.
   const inShell = (() => { try { return window.top !== window && window.top.location.origin === location.origin; } catch (e) { return false; } })();
-  function listen() {
-    let lost = false;
-    const open = () => {
-      const es = new EventSource("/api/events");
-      es.onopen = () => { if (lost) { lost = false; onChange({ col: "*" }); } };
-      es.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } onChange(m); };
-      es.onerror = () => { es.close(); lost = true; setTimeout(open, 5000); };
+  let sse = null, sseTimer = 0, sseLost = false;
+  function openSse() {
+    clearTimeout(sseTimer); sseTimer = 0;
+    if (sse) { try { sse.close(); } catch (e) {} sse = null; }
+    const es = new EventSource("/api/events");
+    sse = es;
+    es.onopen = () => { if (sseLost) { sseLost = false; onChange({ col: "*" }); } };
+    es.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (x) { return; } onChange(m); };
+    es.onerror = () => {
+      if (sse !== es) return;
+      es.close(); sse = null; sseLost = true;
+      fetch("/api/me", { credentials: "same-origin" }).then(r => { if (r.status === 401) toLogin(); }).catch(() => {});
+      sseTimer = setTimeout(openSse, 5000);
     };
-    open();
+  }
+  function reconnectSse() {
+    if (inShell) return;
+    sseLost = false;
+    openSse();
+  }
+  function setCsrf(csrf) {
+    if (!csrf || typeof csrf !== "string") return;
+    if (me) me.csrf = csrf;
+    if (inShell) {
+      try { window.parent.postMessage({ type: "ls-csrf", csrf }, location.origin); } catch (e) {}
+    } else {
+      reconnectSse();
+    }
   }
   if (inShell) {
     window.addEventListener("message", e => {
       if (e.origin !== location.origin || e.source !== window.top || !e.data || e.data.type !== "ls-change") return;
       onChange(e.data.msg);
     });
-  } else meReady.then(listen).catch(() => {});
+  } else meReady.then(openSse).catch(() => {});
 
   // ---------- assets ----------
   // the server takes two uploads at a time per account, so queue the rest here
@@ -290,9 +310,9 @@
   // Sites allowed to send slides to the app (ELEARNING_ORIGINS in .env)
   Object.defineProperty(window, "lsImportOrigins", { get: () => (me && me.importOrigins) || [] });
 
-  window.lsAccount = { toLogin, me: () => meReady, api, getText, putText, stopAll, activeCount: () => active.size };
+  window.lsAccount = { toLogin, me: () => meReady, api, setCsrf, getText, putText, stopAll, activeCount: () => active.size };
 
-  // Start the app once your account and synced settings are loaded
+  // Start the app once your account, synced settings, and self-hosted PDF.js are loaded
   // This browser's stored app data (chats, unsent records, last opened course…) belongs to one account.
   // When a different account signs in here, clear it first, so nothing of the previous person's is shown
   // or uploaded into the new account. The theme choice stays (the sign-in page uses it too).
@@ -305,7 +325,12 @@
       localStorage.setItem("ls.owner", me.userId);
     } catch (e) { /* storage blocked: nothing stored to leak */ }
   }
-  meReady.then(() => { adoptBrowserStorage(); return Promise.all([pullSynced(), window.lsPersonal ? window.lsPersonal.load() : null]); }).catch(() => {}).finally(() => {
+  const pdfReady = window.pdfjsLib ? Promise.resolve() : new Promise(res => {
+    const done = () => { clearTimeout(t); res(); };
+    window.addEventListener("ls-pdfjs-ready", done, { once: true });
+    const t = setTimeout(done, 5000);
+  });
+  meReady.then(() => { adoptBrowserStorage(); return Promise.all([pullSynced(), window.lsPersonal ? window.lsPersonal.load() : null, pdfReady]); }).catch(() => {}).finally(() => {
     const s = document.createElement("script"); s.src = "/app.js"; document.body.appendChild(s);
   });
 })();

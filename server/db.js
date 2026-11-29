@@ -12,6 +12,7 @@ export const db = new DatabaseSync(path.join(DATA_DIR, "library.db"));
 db.exec(`
   PRAGMA journal_mode = WAL;
   PRAGMA foreign_keys = ON;
+  PRAGMA busy_timeout = 5000;
   CREATE TABLE IF NOT EXISTS users (
     id          TEXT PRIMARY KEY,
     email       TEXT NOT NULL UNIQUE COLLATE NOCASE,
@@ -35,12 +36,13 @@ db.exec(`
     PRIMARY KEY (user_id, collection, id)
   );
   CREATE TABLE IF NOT EXISTS assets (
-    id      TEXT PRIMARY KEY,
+    id      TEXT NOT NULL,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     type    TEXT NOT NULL,
     size    INTEGER NOT NULL,
     sha256  TEXT NOT NULL,
-    created INTEGER NOT NULL
+    created INTEGER NOT NULL,
+    PRIMARY KEY (user_id, id)
   );
   CREATE INDEX IF NOT EXISTS assets_user ON assets(user_id);
   CREATE TABLE IF NOT EXISTS prefs (
@@ -95,6 +97,36 @@ db.exec(`
 // tokens made before access levels existed stay read-only
 if (!db.prepare("PRAGMA table_info(tokens)").all().some(c => c.name === "scope"))
   db.exec("ALTER TABLE tokens ADD COLUMN scope TEXT NOT NULL DEFAULT 'read'");
+
+// migrate assets table from global PRIMARY KEY (id) to per-user PRIMARY KEY (user_id, id)
+{
+  const assetPk = db.prepare("PRAGMA table_info(assets)").all().filter(c => c.pk > 0).sort((a, b) => a.pk - b.pk).map(c => c.name);
+  if (assetPk.length === 1 && assetPk[0] === "id") {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      db.exec(`
+        CREATE TABLE assets_new (
+          id      TEXT NOT NULL,
+          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          type    TEXT NOT NULL,
+          size    INTEGER NOT NULL,
+          sha256  TEXT NOT NULL,
+          created INTEGER NOT NULL,
+          PRIMARY KEY (user_id, id)
+        );
+        INSERT INTO assets_new (id, user_id, type, size, sha256, created)
+          SELECT id, user_id, type, size, sha256, created FROM assets;
+        DROP TABLE assets;
+        ALTER TABLE assets_new RENAME TO assets;
+        CREATE INDEX IF NOT EXISTS assets_user ON assets(user_id);
+      `);
+      db.exec("COMMIT");
+    } catch (e) {
+      try { db.exec("ROLLBACK"); } catch {}
+      throw e;
+    }
+  }
+}
 
 export function getPrefs(userId) {
   const r = db.prepare("SELECT data FROM prefs WHERE user_id = ?").get(userId);

@@ -31,7 +31,7 @@ function mainFile(r) {
 export function listCourses(userId) {
   const all = library(userId);
   const items = all.filter(r => COURSE_ITEM.has(r.kind) && !isMerged(r));
-  const itemView = i => ({ id: i.id, kind: KIND_LABEL[i.kind] || i.kind, title: i.title || "Untitled", ...(i.number != null && i.number !== "" ? { number: i.number } : {}),
+  const itemView = i => ({ id: i.id, kind: Object.hasOwn(KIND_LABEL, i.kind) ? KIND_LABEL[i.kind] : i.kind, title: i.title || "Untitled", ...(i.number != null && i.number !== "" ? { number: i.number } : {}),
     ...(i.pages ? { pages: i.pages, pagesRead: Math.min(pagesRead(i), i.pages) } : {}), readable: !!mainFile(i) });
   const byOrder = (a, b) => (Number(a.number) || 0) - (Number(b.number) || 0) || String(a.title).localeCompare(String(b.title));
   const courseIds = new Set(all.filter(r => r.kind === "course").map(c => c.id));
@@ -56,16 +56,20 @@ export function findItem(userId, itemId) {
 // Records copied from the original artifact can name old asset ids; the workspace maps them (ASSET_REMAP).
 let remap = null;
 function assetId(id) {
+  if (typeof id !== "string") return null;
   if (!remap) {
-    remap = {};
-    try { const m = fs.readFileSync(path.join(ROOT, "legacy/library-studies.html"), "utf8").match(/const ASSET_REMAP = (\{[^}]*\})/); if (m) remap = JSON.parse(m[1]); } catch {}
+    remap = Object.create(null);
+    try {
+      const m = fs.readFileSync(path.join(ROOT, "legacy/library-studies.html"), "utf8").match(/const ASSET_REMAP = (\{[^}]*\})/);
+      if (m) Object.assign(remap, JSON.parse(m[1]));
+    } catch {}
   }
-  return remap[id] || id;
+  return Object.hasOwn(remap, id) && typeof remap[id] === "string" ? remap[id] : id;
 }
 const PART_TAG = Buffer.from("%TBR-PART\n");
 function readAsset(userId, id) {
   const real = assetId(id);
-  if (!db.prepare("SELECT 1 FROM assets WHERE id = ? AND user_id = ?").get(real, userId)) return null;
+  if (!real || !db.prepare("SELECT 1 FROM assets WHERE id = ? AND user_id = ?").get(real, userId)) return null;
   try { return fs.readFileSync(assetPath(userId, real)); } catch { return null; }
 }
 function fileBytes(userId, f) {
@@ -85,35 +89,80 @@ async function loadPdfjs() {
   return pdfjs;
 }
 const MAX_PAGES = 3000;
+const MAX_PDF_CONCURRENCY = 2;
+let pdfActive = 0;
+const pdfQueue = [];
+async function withPdfSlot(fn) {
+  if (pdfActive >= MAX_PDF_CONCURRENCY) await new Promise(res => pdfQueue.push(res));
+  pdfActive++;
+  try { return await fn(); }
+  finally {
+    pdfActive--;
+    const next = pdfQueue.shift();
+    if (next) next();
+  }
+}
+const isMarkdownFile = f => /markdown/.test(f?.type || "") || /\.md$/i.test(f?.name || "");
 const fileKey = f => String(f.key || "") + ":" + (f.assetId || f.parts.join(","));
+const inFlightPageTexts = new Map();
 
 // Text of every page of a record's main file, as an array (page 1 first). Extracted once, then cached.
 export async function pageTexts(userId, f) {
   const key = fileKey(f);
   const hit = db.prepare("SELECT pages FROM page_text WHERE user_id = ? AND file_key = ?").get(userId, key);
   if (hit) return JSON.parse(hit.pages);
+  const dedupKey = userId + "\0" + key;
+  const existing = inFlightPageTexts.get(dedupKey);
+  if (existing) return existing;
+  const p = (async () => {
+    const bytes = fileBytes(userId, f);
+    if (!bytes) return null;
+    let pages;
+    if (isMarkdownFile(f)) pages = [bytes.toString("utf8")];
+    else {
+      pages = await withPdfSlot(async () => {
+        const { getDocument } = await loadPdfjs();
+        const task = getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, stopAtErrors: false, verbosity: 0 });
+        try {
+          const pdf = await task.promise;
+          const out = [];
+          for (let n = 1; n <= Math.min(pdf.numPages, MAX_PAGES); n++) {
+            let t = "";
+            try {
+              const tc = await (await pdf.getPage(n)).getTextContent();
+              t = tc.items.map(i => (i.str || "") + (i.hasEOL ? "\n" : " ")).join("").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+            } catch {}
+            out.push(t);
+          }
+          return out;
+        } finally { await task.destroy().catch(() => {}); }
+      });
+    }
+    db.prepare("INSERT OR REPLACE INTO page_text (user_id, file_key, pages) VALUES (?, ?, ?)").run(userId, key, JSON.stringify(pages));
+    return pages;
+  })();
+  inFlightPageTexts.set(dedupKey, p);
+  try { return await p; }
+  finally { inFlightPageTexts.delete(dedupKey); }
+}
+
+// Actual page count for a file (1 for Markdown; cached page_text or PDF numPages).
+export async function filePageCount(userId, f) {
+  if (!f) return null;
+  if (isMarkdownFile(f)) return 1;
+  const key = fileKey(f);
+  const hit = db.prepare("SELECT pages FROM page_text WHERE user_id = ? AND file_key = ?").get(userId, key);
+  if (hit) { try { return JSON.parse(hit.pages).length; } catch {} }
   const bytes = fileBytes(userId, f);
   if (!bytes) return null;
-  let pages;
-  if (/markdown/.test(f.type || "") || /\.md$/i.test(f.name || "")) pages = [bytes.toString("utf8")];
-  else {
+  return withPdfSlot(async () => {
     const { getDocument } = await loadPdfjs();
     const task = getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, stopAtErrors: false, verbosity: 0 });
-    const pdf = await task.promise;
     try {
-      pages = [];
-      for (let n = 1; n <= Math.min(pdf.numPages, MAX_PAGES); n++) {
-        let t = "";
-        try {
-          const tc = await (await pdf.getPage(n)).getTextContent();
-          t = tc.items.map(i => (i.str || "") + (i.hasEOL ? "\n" : " ")).join("").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
-        } catch {}
-        pages.push(t);
-      }
-    } finally { await task.destroy(); }
-  }
-  db.prepare("INSERT OR REPLACE INTO page_text (user_id, file_key, pages) VALUES (?, ?, ?)").run(userId, key, JSON.stringify(pages));
-  return pages;
+      const pdf = await task.promise;
+      return pdf.numPages;
+    } finally { await task.destroy().catch(() => {}); }
+  });
 }
 
 // Where a quote sits on a PDF page, as a box in page fractions (x, y from the top-left), like a mark drawn in the
@@ -121,32 +170,38 @@ export async function pageTexts(userId, f) {
 const squash = s => fold(s).replace(/[^\p{L}\p{N}]+/gu, "");
 export async function locateQuote(userId, f, pageNo, quote) {
   const want = squash(quote).slice(0, 200);
-  if (want.length < 4 || /markdown/.test(f.type || "") || /\.md$/i.test(f.name || "")) return null;
+  if (want.length < 4 || isMarkdownFile(f)) return null;
   const bytes = fileBytes(userId, f);
   if (!bytes) return null;
-  const { getDocument } = await loadPdfjs();
-  const task = getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, stopAtErrors: false, verbosity: 0 });
-  try {
-    const pdf = await task.promise;
-    if (pageNo < 1 || pageNo > pdf.numPages) return null;
-    const page = await pdf.getPage(pageNo);
-    const vp = page.getViewport({ scale: 1 });
-    const items = (await page.getTextContent()).items.filter(i => i.str);
-    let all = ""; const owner = [];
-    items.forEach((it, k) => { const t = squash(it.str); all += t; for (let i = 0; i < t.length; i++) owner.push(k); });
-    const at = all.indexOf(want);
-    if (at < 0) return null;
-    let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
-    for (const k of new Set(owner.slice(at, at + want.length))) {
-      const it = items[k], [a, b, c, d, e, fy] = pdfjs.Util.transform(vp.transform, it.transform);
-      const h = Math.hypot(c, d) || Math.hypot(a, b) || 10, w = it.width * vp.scale;
-      x0 = Math.min(x0, e / vp.width); x1 = Math.max(x1, (e + w) / vp.width);
-      y0 = Math.min(y0, (fy - h) / vp.height); y1 = Math.max(y1, (fy + h * 0.25) / vp.height);
-    }
-    const r4 = n => Math.round(Math.min(1, Math.max(0, n)) * 1e4) / 1e4;
-    const box = { x: r4(x0 - 0.005), y: r4(y0 - 0.005), w: r4(x1 - x0 + 0.01), h: r4(y1 - y0 + 0.01) };
-    return box.w > 0 && box.h > 0 ? box : null;
-  } finally { await task.destroy(); }
+  return withPdfSlot(async () => {
+    const { getDocument } = await loadPdfjs();
+    const task = getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, stopAtErrors: false, verbosity: 0 });
+    try {
+      const pdf = await task.promise;
+      if (pageNo < 1 || pageNo > pdf.numPages) return null;
+      const page = await pdf.getPage(pageNo);
+      const vp = page.getViewport({ scale: 1 });
+      if (!vp.width || !vp.height) return null;
+      const items = (await page.getTextContent()).items.filter(i => i.str);
+      let all = ""; const owner = [];
+      items.forEach((it, k) => { const t = squash(it.str); all += t; for (let i = 0; i < t.length; i++) owner.push(k); });
+      const at = all.indexOf(want);
+      if (at < 0) return null;
+      let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+      for (const k of new Set(owner.slice(at, at + want.length))) {
+        const it = items[k], [a, b, c, d, e, fy] = pdfjs.Util.transform(vp.transform, it.transform);
+        const h = Math.hypot(c, d) || Math.hypot(a, b) || 10, w = Math.abs(it.width * vp.scale);
+        x0 = Math.min(x0, e / vp.width); x1 = Math.max(x1, (e + w) / vp.width);
+        y0 = Math.min(y0, (fy - h) / vp.height); y1 = Math.max(y1, (fy + h * 0.25) / vp.height);
+      }
+      const clamp01 = n => Math.min(1, Math.max(0, n));
+      const r4 = n => Math.round(n * 1e4) / 1e4;
+      const left = r4(clamp01(x0 - 0.005)), right = r4(clamp01(x1 + 0.005));
+      const top = r4(clamp01(y0 - 0.005)), bottom = r4(clamp01(y1 + 0.005));
+      const box = { x: left, y: top, w: r4(Math.max(0, right - left)), h: r4(Math.max(0, bottom - top)) };
+      return box.w > 0 && box.h > 0 ? box : null;
+    } finally { await task.destroy().catch(() => {}); }
+  });
 }
 
 // ---------- Search ----------
@@ -193,7 +248,7 @@ const keyOf = k => String(k ?? "").toLowerCase().replace(/[^a-z0-9_]/g, "").slic
 
 function cleanSchedule(d) {
   const src = d && typeof d === "object" ? d : {};
-  const out = { courses: {}, slots: [] };
+  const out = { courses: Object.create(null), slots: [] };
   for (const [k0, c] of Object.entries(src.courses && typeof src.courses === "object" ? src.courses : {}).slice(0, 40)) {
     const k = keyOf(k0), name = str(c && c.name, 120);
     if (k && name && !out.courses[k]) out.courses[k] = { name };
@@ -254,7 +309,7 @@ export function timetable(userId, from, days) {
     const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i);
     const classes = occurrencesOn(sched, changes, d).map(o => ({
       course: sched.courses[o.slot.c]?.name || o.slot.c, start: hhmm(o.slot.s), end: hhmm(o.slot.e), what: o.slot.what,
-      ...(o.slot.room ? { room: o.slot.room } : {}), ...(o.status ? { status: STATUS[o.status] || o.status } : {}), ...(o.note ? { note: o.note } : {})
+      ...(o.slot.room ? { room: o.slot.room } : {}), ...(o.status ? { status: Object.hasOwn(STATUS, o.status) ? STATUS[o.status] : o.status } : {}), ...(o.note ? { note: o.note } : {})
     }));
     out.push({ date: isoDate(d), day: DAY[d.getDay()], classes });
   }
@@ -286,8 +341,9 @@ export function marks(userId, { kind = null, courseId = null, itemId = null, lim
   };
 }
 
+const isLearnCard = m => m && (!m.color || m.color === "yellow" || m.color === "green") && typeof m.ai === "string" && m.ai.trim().length > 0;
 export function dueFlashcards(userId, { courseId = null, limit = 20 } = {}) {
-  const rows = markRows(userId).filter(({ m, courseId: cid }) => kindOf(m) === "learn" && m.ai && isDue(m) && (!courseId || cid === courseId))
+  const rows = markRows(userId).filter(({ m, courseId: cid }) => isLearnCard(m) && isDue(m) && (!courseId || cid === courseId))
     .sort((a, b) => ((a.m.srs && a.m.srs.due) || 0) - ((b.m.srs && b.m.srs.due) || 0));
   return {
     due: rows.length,

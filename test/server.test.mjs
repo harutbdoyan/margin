@@ -100,14 +100,15 @@ async function freshServer(extraEnv = {}) {
   const port = await freePort();
   const srv = spawn(process.execPath, ["--no-warnings", "server/index.js"], { cwd: root, env: { ...env(), DATA_DIR: dir, PORT: String(port), ...extraEnv } });
   await waitFor(srv, "is running at");
-  const call = (method, p, body, extra = {}) => new Promise((res, rej) => {
-    const data = body ? Buffer.from(JSON.stringify(body)) : null;
-    const r = http.request({ host: "127.0.0.1", port, method, path: p, headers: { host: `127.0.0.1:${port}`, origin: `http://127.0.0.1:${port}`, ...extra, ...(data ? { "content-type": "application/json", "content-length": data.length } : {}) } }, resp => {
+  const call = (method, p, body, extra = {}, { raw = false } = {}) => new Promise((res, rej) => {
+    const data = body == null ? null : raw ? body : Buffer.from(JSON.stringify(body));
+    const h = { host: `127.0.0.1:${port}`, origin: `http://127.0.0.1:${port}`, ...extra, ...(data ? (raw ? { "content-length": data.length } : { "content-type": "application/json", "content-length": data.length }) : {}) };
+    const r = http.request({ host: "127.0.0.1", port, method, path: p, headers: h }, resp => {
       let t = ""; resp.on("data", d => t += d); resp.on("end", () => { let json = null; try { json = JSON.parse(t || "null"); } catch { /* a stream, not JSON */ } res({ status: resp.statusCode, headers: resp.headers, json, text: t }); });
     });
     r.on("error", rej); if (data) r.write(data); r.end();
   });
-  return { call, stop: () => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); } };
+  return { port, dir, call, stop: () => { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); } };
 }
 
 test("fresh install: the first account is created in the browser", async () => {
@@ -390,9 +391,9 @@ test("the monthly Claude limit stops requests once it's reached, and 0 means no 
 });
 
 // Opens a live-update stream; resolves once the server answers, with a promise for when it closes.
-function openStream(cookie) {
+function openStream(cookie, port = PORT) {
   return new Promise((res, rej) => {
-    const r = http.request({ host: "127.0.0.1", port: PORT, path: "/api/events", headers: { host: `127.0.0.1:${PORT}`, cookie } }, resp => {
+    const r = http.request({ host: "127.0.0.1", port, path: "/api/events", headers: { host: `127.0.0.1:${port}`, cookie } }, resp => {
       const closed = new Promise(done => { resp.on("end", done); resp.on("close", done); resp.resume(); });
       res({ status: resp.statusCode, closed, stop: () => r.destroy() });
     });
@@ -440,4 +441,135 @@ test("uploads: too large or too many at once are refused before the file is read
   await new Promise(r => setTimeout(r, 200));
   const ok = await req("POST", "/api/assets", { ...authed(s, { "content-type": "image/png" }), body: Buffer.from("png-bytes"), raw: true });
   assert.equal(ok.status, 200, "slots are freed when uploads end");
+});
+
+test("signed out: URL-encoded or normalized paths cannot bypass auth for app.html or app.js", async () => {
+  for (const p of ["/%61pp.html", "//app.html", "/./app.html", "/%61pp.js", "//app.js", "/./app.js", "/shim.js"]) {
+    const r = await req("GET", p);
+    assert.notEqual(r.status, 200, `${p} must not be served unauthenticated`);
+    assert.ok([302, 401, 403, 404].includes(r.status), `${p} returned ${r.status}`);
+  }
+  assert.equal((await req("GET", "/login.css")).status, 200, "login assets stay reachable");
+  assert.equal((await req("GET", "/login.js")).status, 200);
+});
+
+test("files: missing disk file on /_blob/:id returns 404 without crashing the server", async () => {
+  const up = await req("POST", "/api/assets", { body: Buffer.from("%PDF-1.4\n%gone\n"), raw: true, ...authed(A, { "content-type": "application/pdf" }) });
+  assert.equal(up.status, 200);
+  const id = up.json.id;
+  fs.unlinkSync(path.join(DATA, "assets", A.me.userId, id));
+  const missing = await req("GET", "/_blob/" + id, { cookie: A.cookie });
+  assert.equal(missing.status, 404);
+  assert.equal((await req("GET", "/api/me", { cookie: A.cookie })).status, 200, "server stays healthy after missing blob");
+});
+
+test("files: missing Content-Length (411), empty upload (400), owner delete and QUOTA_GB enforcement", async () => {
+  // Missing Content-Length (chunked transfer) -> 411
+  const noLen = await new Promise((res, rej) => {
+    const r = http.request({
+      host: "127.0.0.1", port: PORT, method: "POST", path: "/api/assets",
+      headers: { host: `127.0.0.1:${PORT}`, cookie: A.cookie, "x-csrf-token": A.csrf, origin: `http://127.0.0.1:${PORT}`, "content-type": "image/png", "transfer-encoding": "chunked" }
+    }, resp => { resp.resume(); resp.on("end", () => res(resp.statusCode)); });
+    r.on("error", rej); r.write("hello"); r.end();
+  });
+  assert.equal(noLen, 411);
+
+  // Empty upload -> 400
+  const empty = await req("POST", "/api/assets", { body: Buffer.alloc(0), raw: true, ...authed(A, { "content-type": "image/png" }) });
+  assert.equal(empty.status, 400);
+
+  // Owner asset delete removes both DB record and disk file
+  const up = await req("POST", "/api/assets", { body: Buffer.from("png-owner-del"), raw: true, ...authed(A, { "content-type": "image/png" }) });
+  assert.equal(up.status, 200);
+  const fileOnDisk = path.join(DATA, "assets", A.me.userId, up.json.id);
+  assert.equal(fs.existsSync(fileOnDisk), true);
+  assert.equal((await req("DELETE", "/api/assets/" + up.json.id, authed(A))).status, 200);
+  assert.equal((await req("GET", "/_blob/" + up.json.id, { cookie: A.cookie })).status, 404);
+  assert.equal(fs.existsSync(fileOnDisk), false);
+
+  // QUOTA_GB enforcement on a fresh server (~1073 bytes quota)
+  const s = await freshServer({ QUOTA_GB: "0.000001" });
+  try {
+    const su = await s.call("POST", "/api/auth/signup", { email: "quota@example.com", password: PW });
+    const cookie = su.headers["set-cookie"][0].split(";")[0];
+    const me = (await s.call("GET", "/api/me", null, { cookie })).json;
+    const H = { cookie, "x-csrf-token": me.csrf, "content-type": "image/png" };
+    const first = await s.call("POST", "/api/assets", Buffer.alloc(600, 1), H, { raw: true });
+    assert.equal(first.status, 200);
+    const second = await s.call("POST", "/api/assets", Buffer.alloc(600, 2), H, { raw: true });
+    assert.equal(second.status, 413); assert.equal(second.json.code, "quota_exceeded");
+    assert.equal((await s.call("DELETE", "/api/assets/" + first.json.id, null, { cookie, "x-csrf-token": me.csrf })).status, 200);
+    const again = await s.call("POST", "/api/assets", Buffer.alloc(600, 3), H, { raw: true });
+    assert.equal(again.status, 200, "deleting frees quota");
+  } finally { s.stop(); }
+});
+
+test("password change returns a working new csrf token, closes active SSE streams, and is rate-limited", async () => {
+  const s = await freshServer({ LOGIN_RATE_LIMIT: "4" });
+  try {
+    const su = await s.call("POST", "/api/auth/signup", { email: "pw@example.com", password: PW });
+    assert.equal(su.status, 200);
+    const cookie1 = su.headers["set-cookie"][0].split(";")[0];
+    const me1 = (await s.call("GET", "/api/me", null, { cookie: cookie1 })).json;
+    const stream = await openStream(cookie1, s.port);
+    assert.equal(stream.status, 200);
+
+    const nextPw = PW + "-rotated";
+    const changed = await s.call("POST", "/api/settings/password", { current: PW, next: nextPw }, { cookie: cookie1, "x-csrf-token": me1.csrf });
+    assert.equal(changed.status, 200, changed.text);
+    assert.equal(changed.json.ok, true);
+    assert.ok(typeof changed.json.csrf === "string" && changed.json.csrf.length > 10 && changed.json.csrf !== me1.csrf, "returns a fresh CSRF token");
+    assert.equal(await settle(stream.closed), true, "active SSE stream closes on password change");
+
+    const cookie2 = changed.headers["set-cookie"][0].split(";")[0];
+    assert.equal((await s.call("PUT", "/api/db/notes/pw-check", { ok: 1 }, { cookie: cookie2, "x-csrf-token": me1.csrf })).status, 403, "old CSRF is rejected");
+    assert.equal((await s.call("PUT", "/api/db/notes/pw-check", { ok: 1 }, { cookie: cookie2, "x-csrf-token": changed.json.csrf })).status, 200, "new CSRF works immediately");
+
+    let limited = false;
+    for (let i = 0; i < 6; i++) {
+      const r = await s.call("POST", "/api/settings/password", { current: "wrong-password-123", next: PW + "-nope" }, { cookie: cookie2, "x-csrf-token": changed.json.csrf });
+      if (r.status === 429) { limited = true; break; }
+    }
+    assert.equal(limited, true, "password changes are rate-limited");
+  } finally { s.stop(); }
+});
+
+test("AI routing: prototype-property task and model names are rejected safely", async () => {
+  const r = await req("POST", "/api/claude", { body: { prompt: "hi", task: "toString" }, ...authed(A) });
+  assert.equal(r.status, 200);
+  assert.match(r.text, /"type":"done"/, "toString task falls back cleanly without crashing");
+  assert.equal((await req("PUT", "/api/models", { body: { tasks: {
+    chat: { provider: "anthropic", model: "constructor", effort: "high" },
+    toString: { provider: "anthropic", model: "claude-opus-5-5" }
+  } }, ...authed(A) })).status, 200);
+  const models = await req("GET", "/api/models", { cookie: A.cookie });
+  const chat = models.json.tasks.find(t => t.task === "chat");
+  assert.notEqual(chat.current.model, "constructor", "prototype key cannot be saved as an Anthropic model");
+  assert.ok(!models.json.tasks.some(t => t.task === "toString"));
+});
+
+test("tokens: PATCH returns 404 on unknown token id and 400 on invalid scope", async () => {
+  assert.equal((await req("PATCH", "/api/settings/tokens/0000000000000000", { body: { scope: "write" }, ...authed(A) })).status, 404);
+  const created = await req("POST", "/api/settings/tokens", { body: { name: "scope-check" }, ...authed(A) });
+  assert.equal(created.status, 200);
+  assert.equal((await req("PATCH", "/api/settings/tokens/" + created.json.id, { body: { scope: "superuser" }, ...authed(A) })).status, 400);
+  assert.equal((await req("DELETE", "/api/settings/tokens/" + created.json.id, authed(A))).status, 200);
+});
+
+test("backup script creates a consistent standalone backup while the server is running", async () => {
+  const out = execFileSync(process.execPath, ["--no-warnings", "scripts/backup.mjs"], { cwd: root, env: { ...env(), DATA_DIR: DATA }, encoding: "utf8" });
+  assert.match(out, /Backup written to/);
+  const backupsDir = path.join(DATA, "backups");
+  const entries = fs.readdirSync(backupsDir);
+  assert.equal(entries.length, 1);
+  const snap = path.join(backupsDir, entries[0]);
+  assert.equal(fs.statSync(snap).mode & 0o777, 0o700);
+  assert.equal(fs.statSync(path.join(snap, "library.db")).mode & 0o777, 0o600);
+  assert.equal(fs.statSync(path.join(snap, "secret.key")).mode & 0o777, 0o600);
+  const { DatabaseSync } = await import("node:sqlite");
+  const copy = new DatabaseSync(path.join(snap, "library.db"));
+  try {
+    assert.equal(copy.prepare("PRAGMA integrity_check").get().integrity_check, "ok");
+    assert.ok(copy.prepare("SELECT email FROM users WHERE email = ?").get("alice@example.com"));
+  } finally { copy.close(); }
 });

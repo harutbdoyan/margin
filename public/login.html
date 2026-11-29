@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..700&amp;family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..700&amp;display=swap">
 <link rel="stylesheet" href="/login.css">
+<script src="/login.js"></script>
 </head>
 <body>
 <main class="card">
@@ -16,8 +17,8 @@
   <h1>Your space <em>to grow.</em></h1>
   <p class="sub" id="sub">Sign in to open your courses.</p>
   <div class="tabs" role="tablist" aria-label="Sign in or sign up" id="tabs" hidden>
-    <button type="button" role="tab" id="tabIn" aria-selected="true">Sign in</button>
-    <button type="button" role="tab" id="tabUp" aria-selected="false">Sign up</button>
+    <button type="button" role="tab" id="tabIn" aria-selected="true" tabindex="0">Sign in</button>
+    <button type="button" role="tab" id="tabUp" aria-selected="false" tabindex="-1">Sign up</button>
   </div>
   <form id="form" novalidate>
     <label>Email<input id="email" type="email" autocomplete="username" required autofocus></label>
@@ -28,6 +29,5 @@
     <button type="submit" id="go">Sign in</button>
   </form>
 </main>
-<script src="/login.js"></script>
 </body>
 </html>

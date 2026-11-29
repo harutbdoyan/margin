@@ -7,17 +7,18 @@ import rateLimit from "express-rate-limit";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { pipeline } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { db, assetPath, getPrefs, setPrefs, monthStart } from "./db.js";
-import { PROVIDERS, TIERS, TIER_LABEL, ANTHROPIC_KEY_RE, KEY_RE, cleanBaseURL, customAllowed, LOCAL_ONLY, aiSettings, saveAiSettings, keyFor, aiStatus, listModels, guessTiers, providerReady, connectedProviders, resolveRoute, modelsFor, rememberModels } from "./providers.js";
+import { PROVIDERS, TIERS, TIER_LABEL, ANTHROPIC_KEY_RE, KEY_RE, cleanBaseURL, customAllowed, LOCAL_ONLY, parseTrustProxy, aiSettings, saveAiSettings, keyFor, aiStatus, listModels, guessTiers, providerReady, connectedProviders, resolveRoute, modelsFor, rememberModels } from "./providers.js";
 import { MODELS, EFFORTS, TASKS } from "./models.js";
 import {
-  createToken, listTokens, revokeToken, setTokenScope,
+  createToken, listTokens, revokeToken, setTokenScope, TOKEN_SCOPES,
   COOKIE, checkLogin, createSession, readSession, destroySession, cookieOptions, parseCookies, safeEqual,
   createUser, signupAllowed, hasUsers, setPassword, setUserApiKey, MIN_PASSWORD
 } from "./auth.js";
-import { monthlyCap, claudeRoute, MAX_IMAGES } from "./claude.js";
+import { monthlyCap, claudeRoute, MAX_IMAGES, evictAnthropicClient } from "./claude.js";
 import { mcpRouter } from "./mcp.js";
 import { listChanges, undoChange } from "./edits.js";
 
@@ -26,7 +27,8 @@ const PUBLIC = path.join(here, "..", "public");
 const DIST = path.join(here, "..", "dist"); // the main interface, built from src/ by Vite
 const HOST = process.env.HOST || "127.0.0.1";
 const PORT = Number(process.env.PORT || 5178);
-const ALLOWED_HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`, ...String(process.env.ALLOWED_HOSTS || "").split(",").map(s => s.trim()).filter(Boolean)]);
+const defaultHosts = [`localhost:${PORT}`, `127.0.0.1:${PORT}`, ...(HOST === "::1" ? [`[::1]:${PORT}`] : [])];
+const ALLOWED_HOSTS = new Set([...defaultHosts, ...String(process.env.ALLOWED_HOSTS || "").split(",").map(s => s.trim().toLowerCase()).filter(Boolean)]);
 const QUOTA_BYTES = Number(process.env.QUOTA_GB || 20) * 1024 ** 3;
 // Sites (e.g. your university eLearning) that may send slides to the app with postMessage
 const IMPORT_ORIGINS = String(process.env.ELEARNING_ORIGINS || "").split(",").map(s => { try { const u = new URL(s.trim()); return u.protocol === "https:" ? u.origin : null; } catch { return null; } }).filter(Boolean);
@@ -41,10 +43,9 @@ for (const f of [path.join(PUBLIC, "app.html"), path.join(DIST, "index.html")]) 
 
 const app = express();
 app.disable("x-powered-by");
-// TRUST_PROXY: a number of proxy hops ("1"), or addresses/subnets ("loopback", "10.0.0.0/8"). A number must be
-// passed as a number: Express reads the string "1" as the address 0.0.0.1 and would trust no real proxy.
-const trustProxy = v => /^\d+$/.test(v) ? Number(v) : v === "true" ? true : v;
-if (process.env.TRUST_PROXY) app.set("trust proxy", trustProxy(String(process.env.TRUST_PROXY).trim()));
+// TRUST_PROXY: a number of proxy hops ("1"), or addresses/subnets ("loopback", "10.0.0.0/8"). "false"/"0" disables it.
+const tp = parseTrustProxy(process.env.TRUST_PROXY);
+if (tp !== false) app.set("trust proxy", tp);
 
 // ---------- Host check (blocks DNS-rebinding attacks against a localhost server) ----------
 app.use((req, res, next) => {
@@ -85,11 +86,19 @@ app.use((req, res, next) => {
 });
 const needUser = (req, res, next) => req.user ? next() : res.status(401).json({ code: "signed_out" });
 
+function isAllowedOrigin(origin, req) {
+  let u;
+  try { u = new URL(origin); } catch { return false; }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+  if ((process.env.COOKIE_SECURE === "1" || req?.secure) && u.protocol !== "https:") return false;
+  return ALLOWED_HOSTS.has(u.host.toLowerCase());
+}
+
 // State-changing API calls must come from this origin and carry the session's CSRF token.
 function csrf(req, res, next) {
   if (req.method === "GET" || req.method === "HEAD") return next();
   const origin = req.headers.origin;
-  if (origin && !ALLOWED_HOSTS.has(origin.replace(/^https?:\/\//, "").toLowerCase())) return res.status(403).json({ code: "bad_origin" });
+  if (origin && !isAllowedOrigin(origin, req)) return res.status(403).json({ code: "bad_origin" });
   if (req.user && !safeEqual(req.headers["x-csrf-token"], req.user.csrf)) return res.status(403).json({ code: "bad_csrf" });
   next();
 }
@@ -107,7 +116,7 @@ const json = (limit = "64kb") => express.json({ limit });
 // - otherwise anyone, but only while the server is reachable from this computer alone: loopback HOST, no extra
 //   ALLOWED_HOSTS and no TRUST_PROXY (a reverse proxy or tunnel on this machine also connects from 127.0.0.1),
 //   and the request itself is addressed to localhost. (LOCAL_ONLY is in providers.js.)
-const LOCAL_HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
+const LOCAL_HOSTS = new Set(defaultHosts);
 const allowList = () => String(process.env.ALLOWED_EMAILS || "").split(",").map(s => s.trim()).filter(Boolean);
 const openSignup = req => !allowList().length && LOCAL_ONLY && LOCAL_HOSTS.has(String(req.headers.host || "").toLowerCase());
 const cleanUni = v => String(v || "").replace(/[\u0000-\u001f<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 120);
@@ -122,12 +131,18 @@ app.post("/api/auth/login", loginLimiter, json(), async (req, res) => {
   if (f && f.until > Date.now()) return res.status(429).json({ code: "locked", message: "Too many wrong passwords for this account. Try again in a few minutes." });
   const u = await checkLogin(email, req.body?.password);
   if (!u) {
+    const now = Date.now();
     const n = (f?.n || 0) + 1;
-    if (failures.size > 10000) failures.clear(); // bounded: the per-IP limiter still applies
-    failures.set(email, { n, last: Date.now(), until: n >= 5 ? Date.now() + Math.min(60, 2 ** (n - 5)) * 60e3 : 0 });
+    if (!failures.has(email) && failures.size >= 10000) {
+      for (const [k, v] of failures) if (v.last < now - 3600e3 && v.until < now) failures.delete(k);
+      while (failures.size >= 10000) failures.delete(failures.keys().next().value);
+    }
+    failures.delete(email);
+    failures.set(email, { n, last: now, until: n >= 5 ? now + Math.min(60, 2 ** (n - 5)) * 60e3 : 0 });
     return res.status(401).json({ code: "bad_login", message: "That email and password don't match." });
   }
   failures.delete(email);
+  if (req.user) closeStreams(req.user.userId, req.sessionToken);
   destroySession(req.sessionToken);
   const s = createSession(u.id);
   res.cookie(COOKIE, s.token, cookieOptions(req));
@@ -143,6 +158,8 @@ app.post("/api/auth/signup", loginLimiter, json(), async (req, res) => {
     const u = await createUser(email, req.body?.password, { firstOnly: firstRun });
     const uni = cleanUni(req.body?.university);
     if (uni) setPrefs(u.id, { ...getPrefs(u.id), university: uni });
+    if (req.user) closeStreams(req.user.userId, req.sessionToken);
+    destroySession(req.sessionToken);
     const s = createSession(u.id);
     res.cookie(COOKIE, s.token, cookieOptions(req));
     res.json({ ok: true });
@@ -152,7 +169,8 @@ app.post("/api/auth/signup", loginLimiter, json(), async (req, res) => {
 app.post("/api/auth/logout", (req, res) => {
   destroySession(req.sessionToken);
   if (req.user) closeStreams(req.user.userId, req.sessionToken);
-  res.clearCookie(COOKIE, { path: "/" });
+  const { maxAge, ...clearOpts } = cookieOptions(req);
+  res.clearCookie(COOKIE, clearOpts);
   res.json({ ok: true });
 });
 
@@ -169,7 +187,7 @@ app.post("/api/settings/password", needUser, loginLimiter, json(), async (req, r
     closeStreams(req.user.userId); // every session just ended
     const s = createSession(req.user.userId);
     res.cookie(COOKIE, s.token, cookieOptions(req));
-    res.json({ ok: true });
+    res.json({ ok: true, csrf: s.csrf });
   } catch (e) { res.status(400).json({ code: "bad_password", message: e.message }); }
 });
 
@@ -214,7 +232,10 @@ async function connectProvider(req, res) {
     if (typed) patch.keyBase = baseURL;
     else if (prev.keyBase !== baseURL) { setUserApiKey(userId, null, provider); patch.keyBase = undefined; } // new address, no key typed: forget the old server's key
   }
-  if (typed) setUserApiKey(userId, typed, provider);
+  if (typed) {
+    if (provider === "anthropic") evictAnthropicClient(keyFor(userId, "anthropic").key);
+    setUserApiKey(userId, typed, provider);
+  }
   if (provider !== "anthropic") {
     const old = prev.tiersBy[provider];
     const keep = old && (!info.needsBase || prev.baseURL === baseURL) && TIERS.every(t => old[t]) ? old : null;
@@ -255,6 +276,7 @@ app.put("/api/settings/ai/default", needUser, json(), (req, res) => {
 app.delete("/api/settings/ai/:provider", needUser, (req, res) => {
   const userId = req.user.userId, provider = req.params.provider;
   if (!Object.hasOwn(PROVIDERS, provider)) return res.status(400).json({ code: "bad_provider", message: "Unknown AI provider." });
+  if (provider === "anthropic") evictAnthropicClient(keyFor(userId, "anthropic").key);
   setUserApiKey(userId, null, provider);
   if (provider === "custom") saveAiSettings(userId, { baseURL: undefined, keyBase: undefined });
   res.json({ ok: true, ai: aiStatus(userId) });
@@ -267,7 +289,7 @@ app.get("/api/models", needUser, async (req, res) => {
   const connected = connectedProviders(userId);
   const groups = await Promise.all(connected.map(async p => ({
     provider: p, label: PROVIDERS[p].label,
-    models: (await modelsFor(userId, p)).map(id => ({ id, label: p === "anthropic" && MODELS[id] ? MODELS[id].label : id }))
+    models: (await modelsFor(userId, p)).map(id => ({ id, label: p === "anthropic" && Object.hasOwn(MODELS, id) ? MODELS[id].label : id }))
   })));
   const tasks = Object.entries(TASKS).filter(([t]) => t !== "jsonRepair").map(([task, d]) => {
     const cur = resolveRoute(userId, task, prefs), def = resolveRoute(userId, task, {});
@@ -288,10 +310,10 @@ app.put("/api/models", needUser, json(), (req, res) => {
   // keep everything that isn't a per-task model choice (AI provider settings, monthly limit, ...)
   const next = Object.fromEntries(Object.entries(prefs).filter(([k]) => !Object.hasOwn(TASKS, k)));
   for (const [task, v] of Object.entries(req.body?.tasks || {})) {
-    if (!Object.hasOwn(TASKS, task) || !v || typeof v !== "object") continue;
+    if (!Object.hasOwn(TASKS, task) || task === "jsonRepair" || !v || typeof v !== "object") continue;
     const def = resolveRoute(userId, task, {}), r = {};
     const model = typeof v.model === "string" ? v.model.trim() : "";
-    const okModel = model && model.length <= 200 && !/[\s"<>]/.test(model) && (v.provider !== "anthropic" || MODELS[model]);
+    const okModel = model && model.length <= 200 && !/[\s"<>]/.test(model) && (v.provider !== "anthropic" || Object.hasOwn(MODELS, model));
     if (connected.has(v.provider) && okModel && (v.provider !== def.provider || model !== def.model)) { r.provider = v.provider; r.model = model; }
     if (EFFORTS.includes(v.effort) && v.effort !== TASKS[task].effort) r.effort = v.effort;
     if (Object.keys(r).length) next[task] = r;
@@ -307,7 +329,7 @@ app.get("/api/usage", needUser, (req, res) => {
   const since = monthStart();
   const rows = db.prepare(`SELECT task, model, COUNT(*) AS calls, SUM(input_tokens) AS input, SUM(output_tokens) AS output, SUM(cost_usd) AS cost
                            FROM usage WHERE user_id = ? AND ts >= ? GROUP BY task, model ORDER BY cost DESC`).all(req.user.userId, since);
-  res.set("Cache-Control", "no-store").json({ since, total: rows.reduce((s, r) => s + r.cost, 0), rows: rows.map(r => ({ ...r, label: (TASKS[r.task] || TASKS.other).label })) });
+  res.set("Cache-Control", "no-store").json({ since, total: rows.reduce((s, r) => s + r.cost, 0), rows: rows.map(r => ({ ...r, label: (Object.hasOwn(TASKS, r.task) ? TASKS[r.task] : TASKS.other).label })) });
 });
 
 // ---------- Claude ----------
@@ -315,7 +337,7 @@ const claudeLimiter = rateLimit({ windowMs: 60e3, limit: 60, keyGenerator: req =
 app.post("/api/claude", needUser, claudeLimiter, json("60mb"), claudeRoute);
 
 // ---------- MCP: AI apps read (and, if allowed, add to) your study data with a personal access token ----------
-app.use("/mcp", mcpRouter({ allowedOrigin: o => ALLOWED_HOSTS.has(o.replace(/^https?:\/\//, "").toLowerCase()), onChange: (userId, msg) => broadcast(userId, { ...msg, tab: null }) }));
+app.use("/mcp", mcpRouter({ allowedOrigin: (o, req) => isAllowedOrigin(o, req), onChange: (userId, msg) => broadcast(userId, { ...msg, tab: null }) }));
 app.get("/api/settings/tokens", needUser, (req, res) => res.set("Cache-Control", "no-store").json({ tokens: listTokens(req.user.userId) }));
 app.post("/api/settings/tokens", needUser, json(), (req, res) => {
   try { res.set("Cache-Control", "no-store").json(createToken(req.user.userId, req.body?.name, req.body?.scope)); }
@@ -323,13 +345,19 @@ app.post("/api/settings/tokens", needUser, json(), (req, res) => {
 });
 app.delete("/api/settings/tokens/:id", needUser, (req, res) =>
   revokeToken(req.user.userId, req.params.id) ? res.json({ ok: true }) : res.status(404).json({ code: "not_found" }));
-app.patch("/api/settings/tokens/:id", needUser, json(), (req, res) =>
-  setTokenScope(req.user.userId, req.params.id, req.body?.scope) ? res.json({ ok: true }) : res.status(400).json({ code: "bad_token" }));
+app.patch("/api/settings/tokens/:id", needUser, json(), (req, res) => {
+  if (!TOKEN_SCOPES.includes(req.body?.scope)) return res.status(400).json({ code: "bad_scope", message: "Scope must be 'read' or 'write'." });
+  return setTokenScope(req.user.userId, req.params.id, req.body.scope) ? res.json({ ok: true }) : res.status(404).json({ code: "not_found" });
+});
 // what AI apps changed, and undo
 app.get("/api/settings/ai-changes", needUser, (req, res) => res.set("Cache-Control", "no-store").json({ changes: listChanges(req.user.userId) }));
 app.post("/api/settings/ai-changes/:id/undo", needUser, (req, res) => {
   try { res.json(undoChange(req.user.userId, req.params.id, { onChange: (userId, msg) => broadcast(userId, { ...msg, tab: null }) })); }
-  catch (e) { res.status(409).json({ code: "cant_undo", message: e.friendly ? e.message : "Something went wrong. Try again." }); }
+  catch (e) {
+    if (e?.friendly) return res.status(409).json({ code: "cant_undo", message: e.message });
+    console.error("[undo]", e);
+    res.status(500).json({ code: "server_error", message: "Something went wrong. Try again." });
+  }
 });
 
 // ---------- Live updates (other tabs and devices see your changes) ----------
@@ -342,22 +370,28 @@ app.get("/api/events", needUser, (req, res) => {
   res.write(": hi\n\n");
   res.sessionToken = req.sessionToken;
   listeners.set(req.user.userId, set); set.add(res);
-  // a stream only lives as long as its session: checked on every ping, and closed at once on sign-out
-  const ping = setInterval(() => readSession(res.sessionToken) ? res.write(": ping\n\n") : res.end(), 25e3);
+  // a stream only lives as long as its session: checked on every ping (without extending expiry), and closed at once on sign-out
+  const ping = setInterval(() => {
+    if (res.writableEnded || res.destroyed) return;
+    if (readSession(res.sessionToken, { touch: false })) res.write(": ping\n\n");
+    else res.end();
+  }, 25e3);
   res.on("close", () => { clearInterval(ping); set.delete(res); if (!set.size) listeners.delete(req.user.userId); });
 });
 // close a user's live-update streams: those of one session, or all of them
 function closeStreams(userId, token) {
-  for (const r of listeners.get(userId) || []) if (!token || r.sessionToken === token) r.end();
+  for (const r of listeners.get(userId) || []) if ((!token || r.sessionToken === token) && !r.writableEnded && !r.destroyed) r.end();
 }
 function broadcast(userId, msg, except) {
-  for (const r of listeners.get(userId) || []) if (r !== except) r.write("data: " + JSON.stringify(msg) + "\n\n");
+  for (const r of listeners.get(userId) || []) if (r !== except && !r.writableEnded && !r.destroyed) r.write("data: " + JSON.stringify(msg) + "\n\n");
 }
 
 // ---------- Documents ----------
 const COL_RE = /^[a-z][a-z0-9_-]{0,40}$/;
 const ID_RE = /^[A-Za-z0-9._:@-]{1,200}$/;
 const MAX_DOC = 8 * 1024 * 1024;
+const MAX_DOCS_COUNT = 50000;
+const MAX_DOCS_BYTES = 100 * 1024 * 1024;
 function checkColId(req, res) {
   if (!COL_RE.test(req.params.col) || (req.params.id != null && !ID_RE.test(req.params.id))) { res.status(400).json({ code: "bad_path" }); return false; }
   return true;
@@ -375,6 +409,12 @@ app.put("/api/db/:col/:id", needUser, express.json({ limit: MAX_DOC }), (req, re
   const data = req.body;
   if (!data || typeof data !== "object" || Array.isArray(data)) return res.status(400).json({ code: "bad_doc" });
   const text = JSON.stringify(data);
+  const newBytes = Buffer.byteLength(text);
+  const prev = db.prepare("SELECT LENGTH(CAST(data AS BLOB)) AS b FROM docs WHERE user_id = ? AND collection = ? AND id = ?").get(req.user.userId, req.params.col, req.params.id);
+  const stats = db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(CAST(data AS BLOB))), 0) AS b FROM docs WHERE user_id = ?").get(req.user.userId);
+  if ((!prev && stats.n >= MAX_DOCS_COUNT) || stats.b - (prev?.b || 0) + newBytes > MAX_DOCS_BYTES) {
+    return res.status(413).json({ code: "quota_exceeded", message: "Document storage limit reached." });
+  }
   db.prepare(`INSERT INTO docs (user_id, collection, id, data, updated) VALUES (?, ?, ?, ?, ?)
               ON CONFLICT(user_id, collection, id) DO UPDATE SET data = excluded.data, updated = excluded.updated`)
     .run(req.user.userId, req.params.col, req.params.id, text, Date.now());
@@ -402,8 +442,13 @@ app.get("/api/db/:col/:id", needUser, (req, res) => {
 const MAX_UPLOAD = 200 * 1024 * 1024, PARALLEL_UPLOADS = 2;
 const uploading = new Map(); // userId -> uploads in progress
 function uploadGate(req, res, next) {
-  const userId = req.user.userId, declared = Number(req.headers["content-length"]);
-  if (!Number.isFinite(declared)) return res.status(411).json({ code: "length_required", message: "Upload the file again." });
+  const type = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+  if (!ASSET_TYPES.has(type)) return res.status(415).json({ code: "bad_type", message: "Only PDFs, images, Markdown and JSON can be stored." });
+  const userId = req.user.userId;
+  const rawLen = req.headers["content-length"];
+  const declared = rawLen != null && /^\d+$/.test(String(rawLen).trim()) ? Number(rawLen) : NaN;
+  if (!Number.isSafeInteger(declared)) return res.status(411).json({ code: "length_required", message: "Upload the file again." });
+  if (declared <= 0) return res.status(400).json({ code: "empty" });
   if (declared > MAX_UPLOAD) return res.status(413).json({ code: "too_large", message: "That file is over 200 MB." });
   const used = db.prepare("SELECT COALESCE(SUM(size), 0) AS s FROM assets WHERE user_id = ?").get(userId).s;
   if (used + declared > QUOTA_BYTES) return res.status(413).json({ code: "quota_exceeded" });
@@ -415,7 +460,7 @@ function uploadGate(req, res, next) {
   res.on("finish", release); res.on("close", release);
   next();
 }
-app.post("/api/assets", needUser, uploadGate, express.raw({ type: () => true, limit: MAX_UPLOAD }), (req, res) => {
+app.post("/api/assets", needUser, uploadGate, express.raw({ type: () => true, limit: MAX_UPLOAD, inflate: false }), (req, res) => {
   const type = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
   if (!ASSET_TYPES.has(type)) return res.status(415).json({ code: "bad_type", message: "Only PDFs, images, Markdown and JSON can be stored." });
   const buf = req.body;
@@ -428,7 +473,12 @@ app.post("/api/assets", needUser, uploadGate, express.raw({ type: () => true, li
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   fs.writeFileSync(file, buf, { mode: 0o600 });
   const sha256 = crypto.createHash("sha256").update(buf).digest("hex");
-  db.prepare("INSERT INTO assets (id, user_id, type, size, sha256, created) VALUES (?, ?, ?, ?, ?, ?)").run(id, req.user.userId, type, buf.length, sha256, Date.now());
+  try {
+    db.prepare("INSERT INTO assets (id, user_id, type, size, sha256, created) VALUES (?, ?, ?, ?, ?, ?)").run(id, req.user.userId, type, buf.length, sha256, Date.now());
+  } catch (e) {
+    fs.rmSync(file, { force: true });
+    throw e;
+  }
   res.json({ id, size: buf.length, sha256 });
 });
 
@@ -443,14 +493,23 @@ app.delete("/api/assets/:id", needUser, (req, res) => {
 app.get("/_blob/:id", needUser, (req, res) => {
   const r = /^[a-f0-9]{32}$/.test(req.params.id) && db.prepare("SELECT id, type, size FROM assets WHERE id = ? AND user_id = ?").get(req.params.id, req.user.userId);
   if (!r) return res.status(404).end();
+  const file = assetPath(req.user.userId, r.id);
+  let st;
+  try { st = fs.statSync(file); } catch { return res.status(404).end(); }
+  if (!st.isFile()) return res.status(404).end();
   res.set({
     "Content-Type": r.type === "text/markdown" || r.type === "text/plain" ? r.type + "; charset=utf-8" : r.type,
-    "Content-Length": r.size,
+    "Content-Length": st.size,
     "Content-Security-Policy": "sandbox; default-src 'none'", // a stored file can never run script on this origin
     "Content-Disposition": "inline",
     "Cache-Control": "private, max-age=31536000, immutable"
   });
-  fs.createReadStream(assetPath(req.user.userId, r.id)).pipe(res);
+  pipeline(fs.createReadStream(file), res, err => {
+    if (err && err.code !== "ERR_STREAM_PREMATURE_CLOSE") {
+      if (!res.headersSent) res.status(404).end();
+      else if (!res.destroyed) res.destroy();
+    }
+  });
 });
 
 // ---------- Pages ----------
@@ -462,9 +521,24 @@ app.get(["/", "/index.html"], (req, res) => { if (!req.user) return res.redirect
 // the main interface's scripts and styles (file names carry a content hash, so they can be cached for good)
 app.use("/assets", (req, res, next) => req.user ? next() : res.status(401).type("text").send("Sign in first."),
   express.static(path.join(DIST, "assets"), { index: false, fallthrough: false, immutable: true, maxAge: "1y" }));
-// the app itself (it carries your course list and timetable) is only served once you're signed in
-app.get("/app.html", (req, res, next) => req.user ? next() : res.redirect("/login"));
-app.get("/app.js", (req, res, next) => req.user ? next() : res.status(401).type("text").send("Sign in first."));
+// Everything in PUBLIC except the login page's own assets requires a signed-in session (normalized path prevents
+// /%61pp.html, //app.html, /./app.html, and case-variant bypasses on case-insensitive filesystems).
+const PUBLIC_UNAUTH = new Set(["/login.html", "/login.css", "/login.js", "/favicon.svg"]);
+function normalizedPublicPath(p) {
+  let decoded;
+  try { decoded = decodeURIComponent(p); } catch { return null; }
+  if (decoded.includes("\0") || decoded.includes("\\")) return null;
+  return path.posix.normalize("/" + decoded);
+}
+app.use((req, res, next) => {
+  if (req.user) return next();
+  if (req.method !== "GET" && req.method !== "HEAD") return next();
+  const norm = normalizedPublicPath(req.path);
+  if (norm && PUBLIC_UNAUTH.has(norm)) return next();
+  if (norm && norm.toLowerCase() === "/app.html") return res.redirect("/login");
+  if (norm && (norm === "/api" || norm.startsWith("/api/") || norm === "/mcp" || norm.startsWith("/mcp/"))) return next();
+  return res.status(401).type("text").send("Sign in first.");
+});
 app.use(express.static(PUBLIC, { index: false, extensions: false, setHeaders: r => r.setHeader("Cache-Control", "no-cache") }));
 app.use("/api", (req, res) => res.status(404).json({ code: "not_found" }));
 

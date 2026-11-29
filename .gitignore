@@ -4,14 +4,19 @@ dist/
 *.tsbuildinfo
 *.log
 .env
+.env.*
+!.env.example
 .DS_Store
 
-# build output (npm run build makes these from legacy/library-studies.html)
+# build output (npm run build makes these from legacy/library-studies.html and node_modules)
 public/app.html
 public/app.js
+public/vendor/
 
-# runtime data: your database, files and encryption key
+# runtime data: your database, files, backups and encryption key
 data/
+data/backups/
 
-# Notes for Claude Code (kept local)
+# Local AI agent notes and worktrees
 CLAUDE.md
+.claude/

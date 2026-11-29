@@ -8,18 +8,38 @@ import { Agent, fetch as undiciFetch } from "undici";
 
 const BLOCKED_NAMES = new Set(["metadata", "metadata.google.internal", "metadata.goog", "instance-data", "instance-data.ec2.internal"]);
 
-function v4Parts(ip) { const p = ip.split(".").map(Number); return p.length === 4 && p.every(n => Number.isInteger(n) && n >= 0 && n <= 255) ? p : null; }
+function v4Parts(ip) {
+  const parts = String(ip).split(".");
+  if (parts.length !== 4 || !parts.every(s => /^(?:0|[1-9]\d{0,2})$/.test(s))) return null;
+  const nums = parts.map(Number);
+  return nums.every(n => n >= 0 && n <= 255) ? nums : null;
+}
 
 // IPv6 as eight 16-bit groups (handles "::" and an embedded IPv4 tail)
 function v6Groups(ip) {
-  let s = ip.toLowerCase().replace(/^\[|\]$/g, "").split("%")[0];
+  let s = String(ip).toLowerCase().replace(/^\[|\]$/g, "").split("%")[0];
   const tail = s.match(/(\d+\.\d+\.\d+\.\d+)$/);
-  if (tail) { const p = v4Parts(tail[1]); if (!p) return null; s = s.slice(0, -tail[1].length) + ((p[0] << 8) | p[1]).toString(16) + ":" + ((p[2] << 8) | p[3]).toString(16); }
-  const [head, rest] = s.split("::");
-  const a = head ? head.split(":") : [], b = rest !== undefined && rest ? rest.split(":") : [];
-  const groups = rest === undefined ? a : [...a, ...Array(8 - a.length - b.length).fill("0"), ...b];
+  if (tail) {
+    const p = v4Parts(tail[1]);
+    if (!p) return null;
+    s = s.slice(0, -tail[1].length) + ((p[0] << 8) | p[1]).toString(16) + ":" + ((p[2] << 8) | p[3]).toString(16);
+  }
+  const halves = s.split("::");
+  if (halves.length > 2) return null;
+  let groups;
+  if (halves.length === 2) {
+    const a = halves[0] ? halves[0].split(":") : [];
+    const b = halves[1] ? halves[1].split(":") : [];
+    const missing = 8 - a.length - b.length;
+    if (missing < 1) return null;
+    groups = [...a, ...Array(missing).fill("0"), ...b];
+  } else {
+    groups = s ? s.split(":") : [];
+  }
   return groups.length === 8 && groups.every(g => /^[0-9a-f]{1,4}$/.test(g)) ? groups.map(g => parseInt(g, 16)) : null;
 }
+
+const embeddedV4 = (hi, lo) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
 
 export function blockedIp(ip) {
   const v4 = v4Parts(ip);
@@ -28,8 +48,12 @@ export function blockedIp(ip) {
     || v4[0] === 0;                                       // "this network"
   const g = v6Groups(ip);
   if (!g) return true; // not an address we understand: refuse
-  if (g.slice(0, 5).every(x => x === 0) && (g[5] === 0xffff || g[5] === 0)) // IPv4-mapped / -compatible
-    return g[5] === 0 && g[6] === 0 && g[7] <= 1 ? false /* :: and ::1 */ : blockedIp(`${g[6] >> 8}.${g[6] & 255}.${g[7] >> 8}.${g[7] & 255}`);
+  if (g.slice(0, 5).every(x => x === 0) && (g[5] === 0xffff || g[5] === 0)) // IPv4-mapped (::ffff:0:0/96) / -compatible (::/96)
+    return g[5] === 0 && g[6] === 0 && g[7] <= 1 ? false /* :: and ::1 */ : blockedIp(embeddedV4(g[6], g[7]));
+  if (g.slice(0, 4).every(x => x === 0) && g[4] === 0xffff && g[5] === 0) // IPv4-translated (::ffff:0:0:0/96)
+    return blockedIp(embeddedV4(g[6], g[7]));
+  if (g[0] === 0x0064 && g[1] === 0xff9b && (g[2] === 0 || g[2] === 1) && g[3] === 0 && g[4] === 0 && g[5] === 0) // NAT64 (64:ff9b::/96, 64:ff9b:1::/96)
+    return blockedIp(embeddedV4(g[6], g[7]));
   if ((g[0] & 0xffc0) === 0xfe80) return true;           // link-local
   if (g[0] === 0xfd00 && g[1] === 0x0ec2 && g.slice(2, 7).every(x => x === 0) && g[7] === 0x254) return true; // AWS IPv6 metadata
   return false;
@@ -60,6 +84,8 @@ export async function assertSafeUrl(u) {
 // Only the address is pinned; TLS still checks the certificate against the hostname.
 export function safeLookup(hostname, options, cb) {
   if (typeof options === "function") { cb = options; options = {}; }
+  else if (typeof options === "number") { options = { family: options }; }
+  else if (!options || typeof options !== "object") { options = {}; }
   dnsLookup(hostname, { ...options, all: true }, (err, addrs) => {
     if (err) return cb(err);
     if (!addrs.length || addrs.some(a => blockedIp(a.address))) return cb(Object.assign(new Error("That server address isn't allowed."), { code: "blocked_address" }));

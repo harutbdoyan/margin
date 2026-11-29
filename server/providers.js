@@ -41,16 +41,25 @@ export function cleanBaseURL(u) {
 function rawAi(userId) { const a = getPrefs(userId).ai; return a && typeof a === "object" ? a : {}; }
 // A custom server address makes this server send requests wherever it points, so only the owner may set one
 // (or everyone, with ALLOW_CUSTOM_AI=1 in .env).
+// TRUST_PROXY: a number of proxy hops ("1"), or addresses/subnets ("loopback", "10.0.0.0/8").
+// "false", "0", and empty string mean no proxy.
+export function parseTrustProxy(raw) {
+  const v = String(raw ?? "").trim();
+  if (!v || v === "0" || v.toLowerCase() === "false") return false;
+  if (/^\d+$/.test(v)) return Number(v);
+  if (v.toLowerCase() === "true") return true;
+  return v;
+}
 // True while the server can only be reached from this computer: loopback HOST, no extra ALLOWED_HOSTS and no
 // TRUST_PROXY (a reverse proxy or tunnel on this machine also connects from 127.0.0.1).
-export const LOCAL_ONLY = ["127.0.0.1", "localhost", "::1"].includes(process.env.HOST || "127.0.0.1") && !String(process.env.ALLOWED_HOSTS || "").trim() && !process.env.TRUST_PROXY;
+export const LOCAL_ONLY = ["127.0.0.1", "localhost", "::1"].includes(process.env.HOST || "127.0.0.1") && !String(process.env.ALLOWED_HOSTS || "").trim() && parseTrustProxy(process.env.TRUST_PROXY) === false;
 // The custom provider makes the server fetch any address. Everyone using a local-only app is on this computer
 // anyway, so they may all use it; once the app is reachable from elsewhere, only the first account (or everyone
 // with ALLOW_CUSTOM_AI=1).
 export const customAllowed = userId => LOCAL_ONLY || process.env.ALLOW_CUSTOM_AI === "1" || isOwner(userId);
 const okProvider = (userId, p) => typeof p === "string" && Object.hasOwn(PROVIDERS, p) && (p !== "custom" || customAllowed(userId));
 function tiersOf(a, p) {
-  const t = (a.tiersBy && typeof a.tiersBy === "object" && a.tiersBy[p]) || (a.provider === p && a.tiers) || {};
+  const t = (a.tiersBy && typeof a.tiersBy === "object" && Object.hasOwn(a.tiersBy, p) && a.tiersBy[p]) || (a.provider === p && a.tiers) || {};
   return t && typeof t === "object" ? t : {};
 }
 export const baseFor = (a, p) => (p === "custom" ? (typeof a.baseURL === "string" ? a.baseURL : "") : PROVIDERS[p].base || "");
@@ -101,13 +110,14 @@ export function keyFor(userId, provider, baseURL) {
 export function resolveRoute(userId, task, prefs) {
   const base = routeFor(task, prefs); // { task, model (Claude id), effort }
   const s = aiSettings(userId);
-  const tier = TIER_OF[TASKS[base.task].model] || "balanced";
-  const o = (prefs && prefs[base.task]) || {};
+  const taskModel = TASKS[base.task].model;
+  const tier = Object.hasOwn(TIER_OF, taskModel) ? TIER_OF[taskModel] : "balanced";
+  const o = (prefs && typeof prefs === "object" && Object.hasOwn(prefs, base.task) && prefs[base.task]) || {};
   const def = s.provider === "anthropic"
-    ? { provider: "anthropic", model: o.provider ? TASKS[base.task].model : base.model } // older overrides: a Claude model
+    ? { provider: "anthropic", model: o.provider ? taskModel : base.model } // older overrides: a Claude model
     : { provider: s.provider, model: s.tiers[tier] };
   let r = def;
-  if (typeof o.provider === "string" && typeof o.model === "string" && providerReady(userId, o.provider) && (o.provider !== "anthropic" || MODELS[o.model]))
+  if (typeof o.provider === "string" && typeof o.model === "string" && providerReady(userId, o.provider) && (o.provider !== "anthropic" || Object.hasOwn(MODELS, o.model)))
     r = { provider: o.provider, model: o.model };
   return { task: base.task, provider: r.provider, model: r.model, effort: base.effort, tier, isDefault: r === def };
 }
@@ -132,6 +142,11 @@ export function aiStatus(userId) {
 
 // The models a connected provider offers (cached for 10 minutes); Claude: the models this app knows prices for
 const listCache = new Map();
+function cacheModels(ck, ids) {
+  if (listCache.has(ck)) listCache.delete(ck);
+  else if (listCache.size >= 500) listCache.delete(listCache.keys().next().value);
+  listCache.set(ck, { at: Date.now(), ids });
+}
 export async function modelsFor(userId, p, fresh) {
   if (p === "anthropic") return Object.keys(MODELS);
   const a = rawAi(userId), baseURL = baseFor(a, p), ck = userId + "|" + p + "|" + baseURL;
@@ -139,12 +154,22 @@ export async function modelsFor(userId, p, fresh) {
   if (!fresh && c && Date.now() - c.at < 10 * 60e3) return c.ids;
   try {
     const ids = await listModels({ provider: p, key: keyFor(userId, p).key, baseURL });
-    if (listCache.size > 500) listCache.clear();
-    listCache.set(ck, { at: Date.now(), ids });
+    cacheModels(ck, ids);
     return ids;
   } catch { return [...new Set(Object.values(tiersOf(a, p)).filter(x => typeof x === "string"))]; }
 }
-export function rememberModels(userId, p, baseURL, ids) { listCache.set(userId + "|" + p + "|" + baseURL, { at: Date.now(), ids }); }
+export function rememberModels(userId, p, baseURL, ids) { cacheModels(userId + "|" + p + "|" + baseURL, ids); }
+
+async function readJsonBounded(r, maxBytes) {
+  if (!r.body) return {};
+  const chunks = []; let total = 0;
+  for await (const chunk of r.body) {
+    total += chunk.byteLength;
+    if (total > maxBytes) { await r.body.cancel().catch(() => {}); throw new Error("Response too large"); }
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { return {}; }
+}
 
 // ---------- Listing models (also checks the key) ----------
 // Whole words of the model's own name (after any "vendor/"), so "nousresearch/hermes" isn't a search model.
@@ -162,11 +187,12 @@ export async function listModels({ provider, key, baseURL }) {
   // OpenRouter's model list is public, so check the key itself first
   if (provider === "openrouter") {
     const k = await safeFetch(baseURL + "/key", { headers: { Authorization: "Bearer " + key }, signal: AbortSignal.timeout(10e3), redirect: "error" });
+    await k.body?.cancel().catch(() => {});
     if (!k.ok) throw Object.assign(new Error("key check failed"), { status: k.status });
   }
   const r = await safeFetch(baseURL + "/models", { headers: key ? { Authorization: "Bearer " + key } : {}, signal: AbortSignal.timeout(10e3), redirect: "error" });
-  if (!r.ok) throw Object.assign(new Error("models list failed"), { status: r.status });
-  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { await r.body?.cancel().catch(() => {}); throw Object.assign(new Error("models list failed"), { status: r.status }); }
+  const d = await readJsonBounded(r, 5 * 1024 * 1024).catch(() => ({}));
   const list = Array.isArray(d.data) ? d.data : Array.isArray(d.models) ? d.models : [];
   return [...new Set(list.map(m => String(m.id || m.name || "").replace(/^models\//, "")).filter(id => id && id.length <= 200 && isChat(id, provider)))].sort();
 }
@@ -192,7 +218,7 @@ export function guessTiers(ids, provider) {
   let pool = ids;
   if (provider === "openai") pool = pool.filter(i => !/-pro\b/i.test(i)); // OpenAI's -pro models don't use Chat Completions
   // OpenRouter lists hundreds of models: suggest from the best-known families (Claude, then GPT, then Gemini)
-  const fams = provider === "openrouter" ? [/^anthropic\/claude-/i, /^openai\/(gpt-\d|o\d)/i, /^google\/gemini-\d/i] : [FAMILY[provider]].filter(Boolean);
+  const fams = provider === "openrouter" ? [/^anthropic\/claude-/i, /^openai\/(gpt-\d|o\d)/i, /^google\/gemini-\d/i] : [Object.hasOwn(FAMILY, provider) ? FAMILY[provider] : null].filter(Boolean);
   const fam = fams.find(f => pool.some(i => f.test(i) && !/:/.test(i)));
   if (fam) pool = pool.filter(i => fam.test(i) && !/:/.test(i)); // skip ":free", ":thinking" and other variants
   if (!pool.length) pool = ids;

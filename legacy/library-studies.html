@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Study Manager</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<meta name="description" content="Your books, courses, slides, lecture notes and exercise sheets: read with Claude beside you, mark passages, review your vocabulary with flashcards, and make quizzes, notes and practice exercises.">
+<meta name="description" content="Your courses, slides, lecture notes and exercise sheets: read with Claude beside you, mark passages, review flashcards, and make quizzes, notes and practice exercises.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,500;0,8..60,600;1,8..60,400&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
@@ -1463,9 +1463,8 @@ body.inking-on .hl { pointer-events: none; }
 @media (max-width: 1960px) { #penBtn .lbl { display: none; } }
 @media (max-width: 820px) { .inkbar { bottom: calc(14px + env(safe-area-inset-bottom)); gap: 3px; padding: 5px 6px; } .inkbar .ib, .inkbar .is { width: 32px; height: 32px; } }
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script type="module" src="/vendor/pdf-bridge.mjs"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
 <link rel="stylesheet" href="/features.css">
 <link rel="stylesheet" href="/polish.css">
 </head>
@@ -1511,63 +1510,30 @@ body.inking-on .hl { pointer-events: none; }
   <header class="bar">
     <div class="brand"><b>Study Manager</b><span>Your courses, slides and timetable</span></div>
     <div class="seg libnav" role="tablist" aria-label="Library sections">
-      <button data-lv="shelf" role="tab" aria-selected="true">Shelf</button>
-      <button data-lv="courses" role="tab" aria-selected="false"><span class="lvl-long" data-uni>University</span><span class="lvl-short">Uni</span></button>
+      <button data-lv="courses" role="tab" aria-selected="true"><span class="lvl-long" data-uni>University</span><span class="lvl-short">Uni</span></button>
       <button data-lv="mycourses" role="tab" aria-selected="false">My courses</button>
     </div>
     <div class="spacer"></div>
     <button class="btn outline searchbtn" id="cmdkBtn" type="button" aria-label="Search and commands"><svg class="i"><use href="#i-search"/></svg><span class="lbl2">Search</span><kbd>Ctrl K</kbd></button>
     <button class="btn outline vocabnav" id="schedNav" aria-pressed="false" title="Your timetable" hidden><svg class="i"><use href="#i-cal"/></svg>Schedule</button>
     <button class="btn outline vocabnav" id="progNav" aria-pressed="false" title="Your study program: plan, credits and documents" hidden><svg class="i"><use href="#i-note"/></svg>Program</button>
-    <button class="btn outline vocabnav" id="vocabNav" aria-pressed="false" title="All your words from every book, lecture and slide deck"><svg class="i"><use href="#i-words"/></svg>Vocabulary <span class="count" id="allWordsN">0</span></button>
-    <button class="btn solid" id="addBookBtn"><svg class="i"><use href="#i-add"/></svg><span id="addBookLbl">Add book</span></button>
+    <button class="btn solid" id="addBookBtn"><svg class="i"><use href="#i-add"/></svg><span id="addBookLbl">Add course</span></button>
     <button class="btn icon" data-skin-btn aria-label="Background" aria-haspopup="true"><svg class="i"><use href="#i-theme"/></svg></button>
   </header>
   <div class="lib">
     <div class="lib-inner">
       <div class="lib-title" id="shelfHead">
         <div>
-          <h1 id="shelfTitle">Your shelf</h1>
-          <p id="libSummary">Add a book to begin.</p>
+          <h1 id="shelfTitle" data-uni>University</h1>
+          <p id="libSummary">Add a course to begin.</p>
         </div>
         <div class="lib-tools">
-          <input class="field" id="libSearch" type="search" placeholder="Search title, author, theme" aria-label="Search books">
-          <div class="seg" role="group" aria-label="Group books by" id="groupSeg">
-            <button data-g="author" aria-pressed="true" id="grpAuthor">Author</button>
-            <button data-g="period" aria-pressed="false">Period</button>
-            <button data-g="theme" aria-pressed="false">Theme</button>
-            <button data-g="all" aria-pressed="false">All</button>
-          </div>
+          <input class="field" id="libSearch" type="search" placeholder="Search courses, slides, lecture notes" aria-label="Search courses">
         </div>
       </div>
       <div id="shelves"></div>
       <section id="schedView" class="sched" hidden></section>
       <section id="progView" class="sched studyprog" hidden></section>
-
-      <section id="wordsView" hidden>
-        <div class="lib-title">
-          <div>
-            <h1>Your vocabulary</h1>
-            <p id="allWordsSummary">Words you look up in any book collect here.</p>
-          </div>
-          <div class="lib-tools">
-            <input class="field" id="awSearch" type="search" placeholder="Search words, meanings, Armenian" aria-label="Search all words">
-            <select class="btn" id="awBook" aria-label="Show words from"><option value="">All books</option></select>
-            <select class="btn" id="awSort" aria-label="Sort words"><option value="new">Newest first</option><option value="az">A to Z</option><option value="book">By book</option></select>
-            <button class="btn outline" id="awCopy" type="button">Copy list</button>
-            <button class="btn outline" id="awAnki" type="button" title="Copy as a tab-separated file that Anki can import">Copy for Anki</button>
-            <button class="btn solid" id="awReview" type="button" title="Flashcards with spaced repetition">Review</button>
-          </div>
-        </div>
-        <div class="status" id="awStatus" aria-live="polite"></div>
-        <div class="awwrap">
-          <table class="vtable awtable">
-            <thead><tr><th scope="col">Word</th><th scope="col">Meaning</th><th scope="col" lang="hy">Հայերեն</th><th scope="col">Book</th><th scope="col"><span class="sr">Remove</span></th></tr></thead>
-            <tbody id="awBody"></tbody>
-          </table>
-          <p class="hint" id="awEmpty">No words yet. Open a book, pick blue and drag over a word, or type it in the Vocabulary panel. Every word you look up appears here with its meaning and Armenian translation.</p>
-        </div>
-      </section>
     </div>
   </div>
 </div>
@@ -1575,8 +1541,8 @@ body.inking-on .hl { pointer-events: none; }
 <!-- ================= READER ================= -->
 <div class="view" id="readView" hidden>
   <header class="bar">
-    <button class="btn" id="toLib" title="Back to your shelf"><svg class="i"><use href="#i-shelf"/></svg><span class="lbl">Library</span></button>
-    <div class="brand"><b id="bookTitle">Book</b><span id="where"></span></div>
+    <button class="btn" id="toLib" title="Back to courses"><svg class="i"><use href="#i-shelf"/></svg><span class="lbl">Courses</span></button>
+    <div class="brand"><b id="bookTitle">Course file</b><span id="where"></span></div>
     <div class="seqnav" id="seqNav" hidden>
       <select class="btn seqsel" id="seqSel" aria-label="Switch to another file of this course"></select>
       <span class="seqcnt" id="seqCnt" aria-hidden="true"></span>
@@ -1606,16 +1572,15 @@ body.inking-on .hl { pointer-events: none; }
       <button class="btn" id="markBtn" aria-pressed="false" disabled title="Box an area to mark it (M)"><svg class="i"><use href="#i-mark"/></svg><span class="lbl">Mark</span></button>
       <button class="btn" id="penBtn" aria-pressed="false" disabled title="Write by hand on the page with a pen, mouse or finger (P)"><svg class="i"><use href="#i-pen"/></svg><span class="lbl">Write</span></button>
       <span class="swatches" role="radiogroup" aria-label="Mark type">
-        <button class="sw c-blue" data-c="blue" role="radio" title="Blue: a word for your Vocabulary"></button>
-        <button class="sw c-green" data-c="green" role="radio" title="Green: a name or one-word idea"></button>
-        <button class="sw c-pink" data-c="pink" role="radio" title="Pink: a phrase to remember"></button>
+        <button class="sw c-blue" data-c="blue" role="radio" title="Unclear: something you don't understand yet"></button>
+        <button class="sw c-green" data-c="green" role="radio" title="Learn: a definition, theorem, formula or method to learn"></button>
+        <button class="sw c-pink" data-c="pink" role="radio" title="Exam: something likely to come up in the exam"></button>
       </span>
       <span class="catlabel" id="catLabel"></span>
       <span class="sep"></span>
-      <button class="btn" id="wordsBtn" aria-pressed="false"><svg class="i"><use href="#i-words"/></svg><span class="lbl">Vocabulary</span> <span class="count" id="vCountBtn">0</span></button>
       <button class="btn" id="marksBtn" aria-pressed="false"><svg class="i"><use href="#i-marks"/></svg><span class="lbl">Marks</span> <span class="count" id="mCountBtn">0</span></button>
       <button class="btn" id="studyBtn" aria-pressed="false" hidden title="Quizzes, notes, visuals and examples"><svg class="i"><use href="#i-spark"/></svg><span class="lbl">Study</span> <span class="count" id="stCountBtn">0</span></button>
-      <button class="btn" id="matBtn" aria-pressed="false" title="PDFs, graphs and study guides for this book"><svg class="i"><use href="#i-note"/></svg><span class="lbl">Materials</span> <span class="count" id="matCountBtn">0</span></button>
+      <button class="btn" id="matBtn" aria-pressed="false" title="PDFs, graphs and study guides for this file"><svg class="i"><use href="#i-note"/></svg><span class="lbl">Materials</span> <span class="count" id="matCountBtn">0</span></button>
       <span class="sep"></span>
       <button class="btn timer" id="timerBtn" type="button" aria-pressed="false"><svg class="i"><use href="#i-timer"/></svg><span class="tm"></span></button>
       <button class="btn icon tstop" id="timerStop" type="button" hidden aria-label="Stop the timer" title="Stop the timer"><svg class="i" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg></button>
@@ -1760,15 +1725,14 @@ body.inking-on .hl { pointer-events: none; }
       </div>
     </div>
 
-    <aside class="side" id="side" aria-label="Vocabulary and marks">
+    <aside class="side" id="side" aria-label="Study tools">
       <div class="resizer" id="resizer" role="separator" aria-orientation="vertical" aria-label="Drag to resize the panel" tabindex="0"></div>
       <div class="side-head">
         <div class="tabs" role="tablist">
-          <button class="tab on" role="tab" id="tabVocab" aria-selected="true" aria-controls="vocabPanel">Vocabulary <span class="n" id="vCount"></span></button>
           <button class="tab" role="tab" id="tabSprac" aria-selected="false" aria-controls="studyPanel" hidden>Practice <span class="n" id="spracCount"></span></button>
           <button class="tab" role="tab" id="tabSquiz" aria-selected="false" aria-controls="studyPanel" hidden>Quizzes <span class="n" id="squizCount"></span></button>
           <button class="tab" role="tab" id="tabSnotes" aria-selected="false" aria-controls="studyPanel" hidden>Notes <span class="n" id="snotesCount"></span></button>
-          <button class="tab" role="tab" id="tabMarks" aria-selected="false" aria-controls="marksPanel">Marks <span class="n" id="mCount"></span></button>
+          <button class="tab on" role="tab" id="tabMarks" aria-selected="true" aria-controls="marksPanel">Marks <span class="n" id="mCount"></span></button>
           <button class="tab" role="tab" id="tabMat" aria-selected="false" aria-controls="matPanel">Materials <span class="n" id="matCount"></span></button>
           <button class="tab" role="tab" id="tabSvis" aria-selected="false" aria-controls="studyPanel" hidden>Visuals <span class="n" id="svisCount"></span></button>
           <button class="tab" role="tab" id="tabSex" aria-selected="false" aria-controls="studyPanel" hidden>Examples <span class="n" id="sexCount"></span></button>
@@ -1778,31 +1742,10 @@ body.inking-on .hl { pointer-events: none; }
       </div>
       <div class="subtabs" id="noteSub" role="tablist" aria-label="Notes" hidden></div>
 
-      <div class="panel vocab" id="vocabPanel" role="tabpanel">
-        <form class="vform" id="vForm">
-          <input class="field" id="vWord" type="text" autocomplete="off" spellcheck="true" placeholder="Type a word, or mark it in blue…" aria-label="Word to look up">
-          <button class="btn solid" type="submit">Look up</button>
-        </form>
-        <div class="vtools">
-          <input class="field" id="vFilter" type="search" placeholder="Search my words" aria-label="Search my words">
-          <label class="toggle"><input type="checkbox" id="vShow" checked> Show on page</label>
-          <button class="linkbtn" id="vCopy" type="button">Copy</button>
-          <button class="linkbtn" id="vReview" type="button" title="Flashcards for the words from this book">Review</button>
-        </div>
-        <div class="vstatus" id="vStatus" aria-live="polite"></div>
-        <div class="scroll">
-          <table class="vtable">
-            <thead><tr><th scope="col">Word</th><th scope="col">Meaning</th><th scope="col" lang="hy">Հայերեն</th><th scope="col"><span class="sr">Remove</span></th></tr></thead>
-            <tbody id="vBody"></tbody>
-          </table>
-          <div class="hint" id="vEmpty" style="padding-top:14px">Pick blue in the top bar and drag over a word on the page, or type it above. You'll get what it means in this book plus the Armenian translation, and the word stays highlighted in blue wherever it appears.</div>
-        </div>
-      </div>
-
       <div class="panel marks" id="marksPanel" role="tabpanel" hidden>
         <div class="vtools" style="padding-top:14px">
           <select class="btn" id="mScope" aria-label="Which marks to show">
-            <option value="book">This book</option>
+            <option value="book">This file</option>
             <option value="page">This page</option>
             <option value="all">All books</option>
           </select>
@@ -1883,7 +1826,7 @@ body.inking-on .hl { pointer-events: none; }
       <p class="sub" id="dlgSub">Choose the book's PDF, plus any summaries or graphs that go with it. They're saved to your account so they open on any device.</p>
 
       <div class="fl">
-        <span id="fMainLbl">Book PDF</span>
+        <span id="fMainLbl">PDF file</span>
         <div class="filepick">
           <button class="btn outline" type="button" id="pickMain">Choose PDF…</button>
           <span class="name" id="mainName">No file chosen</span>
@@ -1897,23 +1840,21 @@ body.inking-on .hl { pointer-events: none; }
         <button class="btn outline" type="button" id="suggestBtn">Fill in with Claude</button>
       </div>
 
-      <div class="two" id="courseRow" hidden>
+      <div class="two" id="courseRow">
         <label class="fl"><span>Course</span><select class="field" id="fCourse"></select></label>
         <label class="fl"><span>Type</span><select class="field" id="fKind"><option value="slides">Slides</option><option value="exslides">Exercise slides</option><option value="lecture">Lecture notes</option><option value="doc">Document</option><option value="exercise">Exercise sheet</option></select></label>
       </div>
       <div class="two">
-        <label class="fl"><span id="fTitleLbl">Title</span><input class="field" id="fTitle" required maxlength="160"></label>
-        <label class="fl"><span id="fAuthorLbl">Author</span><input class="field" id="fAuthor" maxlength="120" placeholder="e.g. Niccolò Machiavelli"></label>
+        <label class="fl"><span id="fTitleLbl">Title or topic</span><input class="field" id="fTitle" required maxlength="160"></label>
+        <label class="fl"><span id="fAuthorLbl">Lecturer</span><input class="field" id="fAuthor" maxlength="120"></label>
       </div>
       <div class="two">
-        <label class="fl"><span id="fYearLbl">Written</span><input class="field" id="fYear" maxlength="60" placeholder="e.g. 1513"></label>
-        <label class="fl" id="rowPeriod"><span>Period</span><select class="field" id="fPeriod"></select></label>
-        <label class="fl" id="rowNum" hidden><span>Lecture no.</span><input class="field" id="fNum" type="number" min="0" max="999" inputmode="numeric"></label>
-        <label class="fl" id="rowPart" hidden><span>Part of the course</span><input class="field" id="fPart" maxlength="16" list="partList" placeholder="e.g. A, B, C" autocomplete="off"><datalist id="partList"><option value="A"><option value="B"><option value="C"><option value="D"><option value="E"><option value="F"></datalist></label>
+        <label class="fl"><span id="fYearLbl">Date</span><input class="field" id="fYear" maxlength="60"></label>
+        <label class="fl" id="rowNum"><span>Lecture no.</span><input class="field" id="fNum" type="number" min="0" max="999" inputmode="numeric"></label>
+        <label class="fl" id="rowPart"><span>Part of the course</span><input class="field" id="fPart" maxlength="16" list="partList" placeholder="e.g. A, B, C" autocomplete="off"><datalist id="partList"><option value="A"><option value="B"><option value="C"><option value="D"><option value="E"><option value="F"></datalist></label>
       </div>
-      <label class="fl"><span id="fThemesLbl">Themes</span><input class="field" id="fThemes" maxlength="300" placeholder="e.g. Political philosophy, Power, Renaissance Italy"><small id="fThemesHint">Separate themes with commas. Books are grouped by these on your shelf.</small></label>
+      <label class="fl"><span id="fThemesLbl">Topics</span><input class="field" id="fThemes" maxlength="300"><small id="fThemesHint">Separate topics with commas.</small></label>
       <label class="fl" id="rowTopics" hidden><span>Topics on the page slider</span><textarea class="field" id="fTopics" rows="6" spellcheck="false" style="font-family:var(--font-ui);font-size:13px;line-height:1.5;resize:vertical"></textarea><small>One per line: the page a topic starts on, then its name. Start a line with “-” for a section inside a topic.</small></label>
-      <label class="fl" id="rowEdition"><span>Edition or translation</span><input class="field" id="fEdition" maxlength="160" placeholder="e.g. tr. George Bull, Penguin 1961"></label>
 
       <div class="fl">
         <span>Materials</span>
@@ -1930,7 +1871,7 @@ body.inking-on .hl { pointer-events: none; }
         <button class="btn danger" type="button" id="removeBook" hidden>Remove from library</button>
         <div class="right">
           <button class="btn outline" type="button" id="cancelDlg">Cancel</button>
-          <button class="btn solid" type="submit" id="saveBook">Add to shelf</button>
+          <button class="btn solid" type="submit" id="saveBook">Add</button>
         </div>
       </div>
     </form>
@@ -1988,28 +1929,13 @@ body.inking-on .hl { pointer-events: none; }
   const isPhone = () => window.matchMedia("(max-width: 820px)").matches;
   const rid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-  const PERIODS = [
-    "Ancient (before 500)", "Medieval (500–1400)", "Renaissance (1400–1600)", "Early modern (1600–1750)",
-    "Enlightenment & Romantic (1750–1850)", "Modern (1850–1945)", "Contemporary (1945–today)"
-  ];
-  const CATS = {
-    blue: { label: "Vocabulary", hint: "a word for your Vocabulary" },
-    green: { label: "Names & ideas", hint: "a name or one-word idea" },
-    yellow: { label: "Passages", hint: "a long passage" },
-    pink: { label: "To remember", hint: "a phrase to remember" }
-  };
-  // Course material (slides, lecture notes, exercise sheets) has its own kinds of marks
+  // Course material (slides, lecture notes, exercise sheets) mark kinds
   const CCATS = {
     blue: { label: "Unclear", short: "?", hint: "something you don't understand yet: Claude explains it", key: "1" },
     green: { label: "Learn", short: "Learn", hint: "a definition, theorem, formula or method to learn", key: "2" },
     pink: { label: "Exam", short: "Exam", hint: "something likely to come up in the exam", key: "3" },
     yellow: { label: "Learn", short: "Learn", hint: "a definition, theorem, formula or method to learn", alias: "green" }
   };
-  const BOOK_SW_TITLES = { blue: "Blue: a word for your Vocabulary", green: "Green: a name or one-word idea", yellow: "Yellow: a long passage", pink: "Pink: a phrase to remember" };
-  const THEBAN_SECTIONS = [
-    { name: "Introduction", start: 19 }, { name: "Antigone", start: 25 }, { name: "Oedipus the King", start: 63 },
-    { name: "Oedipus at Colonus", start: 109 }, { name: "Notes", start: 159 }
-  ];
   const COVER_COLORS = ["#7a3b2e", "#2f4a4f", "#4a3f6b", "#6b4f2a", "#2d4a6b", "#5a2d3c", "#3d5a3a", "#8a6a2f", "#3b3b4f", "#6b2f2f"];
 
   // ---------- Storage helpers ----------
@@ -2029,8 +1955,21 @@ body.inking-on .hl { pointer-events: none; }
       } catch (e) { rej(e); }
     });
   }
-  async function idbPut(key, val) { try { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction("files", "readwrite"); t.objectStore("files").put(val, key); t.oncomplete = res; t.onerror = () => rej(t.error); }); } catch (e) {} }
-  async function idbGet(key) { try { const db = await idb(); return await new Promise((res, rej) => { const r = db.transaction("files").objectStore("files").get(key); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); } catch (e) { return undefined; } }
+  async function idbPutLocal(key, val) { try { const db = await idb(); await new Promise((res, rej) => { const t = db.transaction("files", "readwrite"); t.objectStore("files").put(val, key); t.oncomplete = res; t.onerror = () => rej(t.error); }); } catch (e) {} }
+  async function idbPut(key, val) {
+    if (typeof key === "string" && key.startsWith("tx:") && typeof val === "string" && window.lsAccount) lsAccount.putText(key, val);
+    return idbPutLocal(key, val);
+  }
+  async function idbGet(key) {
+    let localVal;
+    try { const db = await idb(); localVal = await new Promise((res, rej) => { const r = db.transaction("files").objectStore("files").get(key); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); } catch (e) { localVal = undefined; }
+    if (localVal != null) return localVal;
+    if (typeof key === "string" && key.startsWith("tx:") && window.lsAccount) {
+      const v = await lsAccount.getText(key);
+      if (v != null) { idbPutLocal(key, v); return v; }
+    }
+    return undefined;
+  }
   async function idbDel(key) { try { const db = await idb(); await new Promise(res => { const t = db.transaction("files", "readwrite"); t.objectStore("files").delete(key); t.oncomplete = res; t.onerror = res; }); } catch (e) {} }
 
   const use = name => (window.claude && typeof window.claude.use === "function") ? window.claude.use(name).catch(() => null) : Promise.resolve(null);
@@ -2149,42 +2088,24 @@ body.inking-on .hl { pointer-events: none; }
 
   // ---------- Library state ----------
   let books = [], libStore = null, libLoaded = false;
-  let book = null;           // open book
+  let book = null;           // open file
   let doc = null;            // open file record
-  let groupBy = LS.get("tbr.group2", "author");
 
   const libReady = makeStore("library", "tbr.library", (items, definitive) => {
     books = items;
     if (inboxPending) setTimeout(runImports, 300);
     if (book) { const fresh = books.find(b => b.id === book.id); if (fresh) { book = Object.assign({}, fresh, { progress: Object.assign({}, fresh.progress || {}, book.progress || {}) }); refreshBookChrome(); } }
     try { if (typeof renderP2Rail === "function" && p2 && p2.pdf) renderP2Rail(); } catch (e) {}
-    renderLibrary(); renderAllWords();
+    renderLibrary();
     if (definitive && !libLoaded) { libLoaded = true; afterLibraryLoaded(); }
   }).then(s => (libStore = s));
 
   async function afterLibraryLoaded() {
     await libReady;
-    await migrateTheban();
     syncUploads();
     renderLibrary();
     await migrateNotes();
     runImports();
-  }
-
-  async function migrateTheban() {
-    if (books.some(b => b.id === "theban") || LS.get("tbr.migrated", false)) return;
-    const blob = await idbGet("book");
-    if (!blob) return;
-    await idbPut("blob:theban-main", blob);
-    const rec = {
-      id: "theban", title: "Three Theban Plays", author: "Sophocles", year: "c. 441–401 BC", period: PERIODS[0],
-      themes: ["Greek tragedy", "Fate", "Family", "Law and conscience"], edition: "tr. Theodore Howard Banks (Oxford University Press, 1956)",
-      files: [{ key: "theban-main", name: "Three Theban Plays.pdf", type: "application/pdf", size: blob.size || 0, role: "main", assetId: null }],
-      sections: THEBAN_SECTIONS, printedOffset: 24, progress: { "theban-main": LS.get("tbr.page", 19) }, pages: 176,
-      added: Date.now(), lastOpened: Date.now()
-    };
-    await libReady;
-    try { await libStore.save(rec); LS.set("tbr.migrated", true); } catch (e) {}
   }
 
   let syncing = false;
@@ -2206,13 +2127,11 @@ body.inking-on .hl { pointer-events: none; }
     } finally { syncing = false; }
   }
 
-  // ---------- Kinds of items: books, lecture notes, slides ----------
+  // ---------- Kinds of items: lecture notes, slides, exercise sheets, documents ----------
   const KINDS = {
-    book: { sec: "shelf", one: "book", many: "books", noun: "book", heading: "Your shelf", add: "Add book", empty: "Start your shelf", emptyText: "Add a book as a PDF, with any summaries or graphs you made for it. Then read it here with Claude beside you, mark passages by colour and build your vocabulary with Armenian translations.",
-      author: "Author", authorPh: "e.g. Niccolò Machiavelli", year: "Written", yearPh: "e.g. 1513", main: "Book PDF", page: "Page", tag: "Book" },
-    lecture: { sec: "lectures", one: "lecture", many: "lectures", noun: "lecture notes", heading: "Lecture notes", add: "Add lecture notes", empty: "No lecture notes yet", emptyText: "Add lecture notes as a PDF, with any handouts or graphs that go with them. Read them with Claude beside you, mark what matters by colour and build your vocabulary.",
+    lecture: { sec: "lectures", one: "lecture", many: "lectures", noun: "lecture notes", heading: "Lecture notes", add: "Add lecture notes", empty: "No lecture notes yet", emptyText: "Add lecture notes as a PDF, with any handouts or graphs that go with them. Read them with Claude beside you and mark what matters by colour.",
       author: "Lecturer or course", authorPh: "e.g. Prof. Müller, Political Theory", year: "Date", yearPh: "e.g. 14 Oct 2026", main: "Lecture notes PDF", page: "Page", tag: "Lecture" },
-    slides: { sec: "slides", one: "slide deck", many: "slide decks", noun: "slide deck", heading: "Slides", add: "Add slides", empty: "No slides yet", emptyText: "Add a slide deck as a PDF, with any notes or handouts. Go through it slide by slide with Claude beside you, mark key points and build your vocabulary.",
+    slides: { sec: "slides", one: "slide deck", many: "slide decks", noun: "slide deck", heading: "Slides", add: "Add slides", empty: "No slides yet", emptyText: "Add a slide deck as a PDF, with any notes or handouts. Go through it slide by slide with Claude beside you and mark key points.",
       author: "Presenter or course", authorPh: "e.g. Dr. Petrosyan, Week 3", year: "Date", yearPh: "e.g. 21 Oct 2026", main: "Slides PDF", page: "Slide", tag: "Slides" },
     exslides: { sec: "exslides", one: "exercise slide deck", many: "exercise slide decks", noun: "exercise slides", heading: "Exercise slides", add: "Add exercise slides", empty: "No exercise slides yet", emptyText: "Add the slides from an exercise class or tutorial as a PDF. Go through the solutions with Claude beside you and practise with similar exercises.",
       author: "Tutor or course", authorPh: "e.g. Tutorial group 2", year: "Date", yearPh: "e.g. 4 Nov 2026", main: "Exercise slides PDF", page: "Slide", tag: "Exercise slides" },
@@ -2233,7 +2152,6 @@ body.inking-on .hl { pointer-events: none; }
   }
   // University courses and the ones you design yourself
   const courseOrigin = c => (c && c.origin) || (c && c.elearningId ? "uni" : "own");
-  const SEC_KIND = { shelf: "book" };
   const isCourse = b => !!b && b.kind === "course";
   // One "+ Add" button that opens a small menu with the kinds of file you can add
   function addMenu(items) {
@@ -2265,40 +2183,39 @@ body.inking-on .hl { pointer-events: none; }
   }
   const isCourseItem = b => !!b && (b.kind === "lecture" || b.kind === "slides" || b.kind === "exslides" || b.kind === "exercise" || b.kind === "doc");
   const isSlideish = k => k === "slides" || k === "exslides";
-  const kindOf = b => isCourse(b) ? "course" : (b && KINDS[b.kind]) ? b.kind : "book";
+  const kindOf = b => isCourse(b) ? "course" : (b && KINDS[b.kind]) ? b.kind : "doc";
   const courseOf = b => b && b.courseId ? books.find(c => c.id === b.courseId && isCourse(c)) : null;
-  let curKind = "book";
 
   // ---------- Views ----------
-  let libSection = LS.get("tbr.libSection", "shelf");
+  let libSection = LS.get("tbr.libSection", "courses");
+  if (!["courses", "mycourses", "schedule", "program"].includes(libSection)) libSection = "courses";
   function showLibSection(sec) {
-    if (sec !== "words" && libSection !== "words") LS.set("tbr.lastLibSection", sec);
-    libSection = ["shelf", "courses", "mycourses", "words", "schedule", "program"].includes(sec) ? sec : "shelf"; LS.set("tbr.libSection", libSection);
-    // Vocabulary belongs to the shelf, the schedule to the courses
-    const tab = libSection === "schedule" || libSection === "program" ? "courses" : libSection === "words" ? (LS.get("tbr.lastLibSection", "shelf") === "courses" ? "shelf" : LS.get("tbr.lastLibSection", "shelf")) : libSection;
+    libSection = ["courses", "mycourses", "schedule", "program"].includes(sec) ? sec : "courses";
+    LS.set("tbr.libSection", libSection);
+    const tab = libSection === "schedule" || libSection === "program" ? "courses" : libSection;
     document.querySelectorAll(".libnav button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.lv === tab)));
-    $("vocabNav").setAttribute("aria-pressed", String(libSection === "words"));
-    $("vocabNav").hidden = !(libSection === "shelf" || libSection === "words");
     $("schedNav").hidden = !(libSection === "courses" || libSection === "schedule" || libSection === "program");
     $("schedNav").setAttribute("aria-pressed", String(libSection === "schedule"));
     $("progNav").hidden = $("schedNav").hidden;
     $("progNav").setAttribute("aria-pressed", String(libSection === "program"));
-    const w = libSection === "words", cs = libSection === "courses" || libSection === "mycourses", own = libSection === "mycourses";
-    curKind = "book";
-    $("shelfTitle").textContent = cs ? (own ? "My courses" : lsUniName()) : "Your shelf";
-    $("addBookLbl").textContent = cs ? (own ? "Create my own course" : "Add course") : "Add book";
-    $("groupSeg").hidden = cs;
-    $("libSearch").placeholder = cs ? "Search courses, slides, lecture notes" : "Search title, author, theme";
+    const own = libSection === "mycourses";
+    $("shelfTitle").textContent = own ? "My courses" : lsUniName();
+    $("addBookLbl").textContent = own ? "Create my own course" : "Add course";
+    $("libSearch").placeholder = "Search courses, slides, lecture notes";
     const sc = libSection === "schedule", pg = libSection === "program";
-    $("wordsView").hidden = !w; $("shelves").hidden = w || sc || pg; $("shelfHead").hidden = w || sc || pg; $("schedView").hidden = !sc; $("progView").hidden = !pg;
-    $("addBookBtn").hidden = w || sc || pg;
-    if (w) renderAllWords(); else if (sc) renderSchedule(); else if (pg) renderProgram(); else renderLibrary();
+    $("shelves").hidden = sc || pg; $("shelfHead").hidden = sc || pg; $("schedView").hidden = !sc; $("progView").hidden = !pg;
+    $("addBookBtn").hidden = sc || pg;
+    if (sc) renderSchedule(); else if (pg) renderProgram(); else renderLibrary();
   }
   document.querySelectorAll(".libnav button").forEach(b => b.onclick = () => { if ((b.dataset.lv === "courses" || b.dataset.lv === "mycourses") && libSection === b.dataset.lv && openCourse) { setOpenCourse(null); return; } showLibSection(b.dataset.lv); });
-  if (libSection === "words" && LS.get("tbr.lastLibSection", "shelf") === "courses") libSection = "shelf";
-  $("vocabNav").onclick = () => showLibSection(libSection === "words" ? "shelf" : "words");
   $("schedNav").onclick = () => showLibSection(libSection === "schedule" ? "courses" : "schedule");
   $("progNav").onclick = () => showLibSection(libSection === "program" ? "courses" : "program");
+  window.addEventListener("ls-personal-updated", () => {
+    if ($("libView").hidden) return;
+    if (libSection === "schedule") renderSchedule();
+    else if (libSection === "program") renderProgram();
+    else renderLibrary();
+  });
   function showView(v) {
     if (v !== "read") { setFocusMode(false); if (typeof closeSecond === "function" && p2) closeSecond(); }
     $("libView").hidden = v !== "lib"; $("readView").hidden = v !== "read";
@@ -2680,10 +2597,6 @@ body.inking-on .hl { pointer-events: none; }
 
   // ---------- Library rendering ----------
   const libSearch = $("libSearch"), shelves = $("shelves");
-  document.querySelectorAll(".lib-tools .seg button").forEach(b => {
-    b.setAttribute("aria-pressed", String(b.dataset.g === groupBy));
-    b.onclick = () => { groupBy = b.dataset.g; LS.set("tbr.group2", groupBy); document.querySelectorAll(".lib-tools .seg button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); renderLibrary(); };
-  });
   libSearch.addEventListener("input", renderLibrary);
 
   // Parts of a course: "b" or "part b" -> "B"; longer names are kept as typed
@@ -2722,7 +2635,7 @@ body.inking-on .hl { pointer-events: none; }
     const a = document.createElement("div"); a.className = "a"; a.textContent = b.author || "";
     mid.append(t, a);
     const p = document.createElement("div"); p.className = "p";
-    p.textContent = isCourseItem(b) ? (b.year || " ") : [b.year, (b.period || "").replace(/\s*\(.*\)$/, "")].filter(Boolean).join(" · ") || " ";
+    p.textContent = b.year || " ";
     cover.append(top, mid, p, kt);
     const extras = Math.max(0, (b.files || []).length - 1);
     const papers = [];
@@ -2742,11 +2655,6 @@ body.inking-on .hl { pointer-events: none; }
     const sp = document.createElement("span");
     sp.textContent = pg ? K.page + " " + pg + (b.pages ? " of " + b.pages : "") : "Not started";
     meta.appendChild(sp);
-    if ((b.themes || []).length && !isCourseItem(b)) {
-      const tags = document.createElement("div"); tags.className = "tags";
-      b.themes.slice(0, 4).forEach(th => { const x = document.createElement("button"); x.type = "button"; x.className = "tag"; x.textContent = th; x.onclick = () => { libSearch.value = th; renderLibrary(); }; tags.appendChild(x); });
-      meta.appendChild(tags);
-    }
     const row = document.createElement("div"); row.className = "row";
     const ed = document.createElement("button"); ed.className = "linkbtn"; ed.type = "button"; ed.textContent = "Details & materials";
     ed.onclick = () => openDialog(b);
@@ -2759,48 +2667,9 @@ body.inking-on .hl { pointer-events: none; }
 
   function renderLibrary() {
     if ($("libView").hidden) return;
-    if (libSection === "courses" || libSection === "mycourses") return renderCourses();
     if (libSection === "schedule") return renderSchedule();
     if (libSection === "program") return renderProgram();
-    const q = libSearch.value.trim().toLowerCase();
-    const K = KINDS[curKind];
-    const items = books.filter(b => kindOf(b) === curKind);
-    const list = items.filter(b => !q || [b.title, b.author, b.year, b.period, (b.themes || []).join(" "), b.edition].join(" ").toLowerCase().includes(q))
-      .sort((a, b) => (b.lastOpened || b.added || 0) - (a.lastOpened || a.added || 0));
-    const authors = new Set(items.map(b => b.author).filter(Boolean));
-    const aw = K.author.split(" ")[0].toLowerCase();
-    $("libSummary").textContent = items.length
-      ? items.length + " " + (items.length === 1 ? K.one : K.many) + (authors.size ? " by " + authors.size + " " + (authors.size === 1 ? aw : aw + "s") : "")
-      : K.add + " to begin.";
-    shelves.textContent = "";
-    if (!items.length) {
-      const w = document.createElement("div"); w.className = "welcome";
-      const h2 = document.createElement("h2"); h2.textContent = K.empty;
-      const pp = document.createElement("p"); pp.className = "hint"; pp.textContent = K.emptyText;
-      const b = document.createElement("button"); b.className = "btn solid"; b.style.justifySelf = "start"; b.innerHTML = '<svg class="i"><use href="#i-add"/></svg>'; b.appendChild(document.createTextNode(K.add)); b.onclick = () => openDialog(null);
-      w.append(h2, pp, b); shelves.appendChild(w); return;
-    }
-    const groups = new Map();
-    const put = (k, b) => { if (!groups.has(k)) groups.set(k, []); groups.get(k).push(b); };
-    for (const b of list) {
-      if (groupBy === "theme") { const th = (b.themes || []).filter(Boolean); if (th.length) th.forEach(t => put(t, b)); else put("No theme yet", b); }
-      else if (groupBy === "author") put(b.author || "Unknown " + aw, b);
-      else if (groupBy === "period") put(b.period || "Period not set", b);
-      else put("All " + K.many, b);
-    }
-    let keys = Array.from(groups.keys());
-    if (groupBy === "period") keys.sort((a, b) => (PERIODS.indexOf(a) + 1 || 99) - (PERIODS.indexOf(b) + 1 || 99));
-    else if (groupBy !== "all") keys.sort((a, b) => (/^(No theme|Unknown|Period not)/.test(a) ? 1 : 0) - (/^(No theme|Unknown|Period not)/.test(b) ? 1 : 0) || a.localeCompare(b));
-    if (!keys.length) { const p = document.createElement("p"); p.className = "hint"; p.textContent = "Nothing matches your search."; shelves.appendChild(p); return; }
-    keys.forEach((k, i) => {
-      const sec = document.createElement("section"); sec.className = "shelf-sec";
-      const h = document.createElement("h2"); h.textContent = k;
-      const n = document.createElement("small"); n.textContent = groups.get(k).length + " " + (groups.get(k).length === 1 ? K.one : K.many); h.appendChild(n);
-      const sh = document.createElement("div"); sh.className = "shelf k-" + curKind;
-      groups.get(k).forEach(b => sh.appendChild(bookCard(b)));
-      sec.append(h, sh); shelves.appendChild(sec);
-    });
-    shelves.style.display = "grid"; shelves.style.gap = "34px";
+    return renderCourses();
   }
 
   // ---------- Compression: smaller PDFs that keep their text ----------
@@ -3517,7 +3386,7 @@ body.inking-on .hl { pointer-events: none; }
     if (!courses.length && !items.length) {
       const w = document.createElement("div"); w.className = "welcome";
       const h2 = document.createElement("h2"); h2.textContent = "Create your first course";
-      const pp = document.createElement("p"); pp.className = "hint"; pp.textContent = "A course keeps its slides and lecture notes together, in lecture order. Read them with Claude beside you, mark what matters and build your vocabulary.";
+      const pp = document.createElement("p"); pp.className = "hint"; pp.textContent = "A course keeps its slides and lecture notes together, in lecture order. Read them with Claude beside you and mark what matters.";
       const b = document.createElement("button"); b.className = "btn solid"; b.style.justifySelf = "start"; b.innerHTML = '<svg class="i"><use href="#i-add"/></svg>Create course'; b.onclick = () => openCourseDialog(null);
       w.append(h2, pp, b); shelves.appendChild(w); return;
     }
@@ -3822,11 +3691,9 @@ body.inking-on .hl { pointer-events: none; }
     try { if (openCourse === cEditing.id) { openCourse = null; LS.set("tbr.openCourse", null); } await libStore.remove(cEditing.id); cdlg.hidden = true; renderLibrary(); } catch (e) { $("cStatus").textContent = "Couldn't delete the course. Try again."; }
   };
 
-  // ---------- Book dialog ----------
+  // ---------- Course item dialog ----------
   const dlg = $("dlg"), bookForm = $("bookForm"), dlgStatus = $("dlgStatus");
-  PERIODS.forEach(p => { const o = document.createElement("option"); o.value = p; o.textContent = p; $("fPeriod").appendChild(o); });
-  const noP = document.createElement("option"); noP.value = ""; noP.textContent = "Not set"; $("fPeriod").prepend(noP);
-  let editing = null, newMain = null, newExtras = [], removedKeys = [], keptExtras = [], removeArmed = false, dlgKind = "book";
+  let editing = null, newMain = null, newExtras = [], removedKeys = [], keptExtras = [], removeArmed = false, dlgKind = "slides";
 
   function setDlgStatus(t, err) { dlgStatus.textContent = t || ""; dlgStatus.classList.toggle("err", !!err); }
   function fmtSize(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
@@ -3839,27 +3706,26 @@ body.inking-on .hl { pointer-events: none; }
     $("fCourse").value = sel && cs.some(c => c.id === sel) ? sel : (cs[0] ? cs[0].id : "");
   }
   function applyDialogKind() {
-    const K = KINDS[dlgKind], ci = dlgKind !== "book";
-    $("courseRow").hidden = !ci; $("rowPeriod").hidden = ci; $("rowEdition").hidden = ci; $("rowNum").hidden = !ci; $("rowPart").hidden = !ci;
-    $("fAuthorLbl").textContent = ci ? "Lecturer" : K.author; $("fAuthor").placeholder = ci ? "" : K.authorPh;
-    $("fYearLbl").textContent = ci ? "Date" : K.year; $("fYear").placeholder = ci ? "" : K.yearPh;
-    $("fTitleLbl").textContent = ci ? "Title or topic" : "Title";
+    const K = KINDS[dlgKind] || KINDS.doc;
+    $("fAuthorLbl").textContent = "Lecturer"; $("fAuthor").placeholder = "";
+    $("fYearLbl").textContent = "Date"; $("fYear").placeholder = "";
+    $("fTitleLbl").textContent = "Title or topic";
     $("fTitle").placeholder = "";
-    $("fThemesLbl").textContent = ci ? "Topics" : "Themes";
-    $("fThemes").placeholder = ci ? "" : "e.g. Political philosophy, Power, Renaissance Italy";
+    $("fThemesLbl").textContent = "Topics";
+    $("fThemes").placeholder = "";
     $("fNum").placeholder = "";
-    $("fThemesHint").textContent = ci ? "Separate topics with commas." : "Separate themes with commas. Books are grouped by these on your shelf.";
+    $("fThemesHint").textContent = "Separate topics with commas.";
     $("fMainLbl").textContent = K.main;
     $("pickMain").textContent = editing ? "Replace PDF…" : "Choose PDF…";
-    if (!editing) { $("dlgTitle").textContent = K.add; $("saveBook").textContent = ci ? K.add : "Add to shelf"; }
+    if (!editing) { $("dlgTitle").textContent = K.add; $("saveBook").textContent = K.add; }
   }
   $("fKind").onchange = () => { dlgKind = $("fKind").value; applyDialogKind(); };
   $("fCourse").onchange = () => { const c = books.find(x => x.id === $("fCourse").value); if (c && !$("fAuthor").value.trim()) $("fAuthor").value = c.author || ""; };
   function openDialog(b, opts) {
     opts = opts || {};
     editing = b; newMain = null; newExtras = []; removedKeys = []; removeArmed = false;
-    dlgKind = b ? kindOf(b) : (opts.kind || curKind);
-    const K = KINDS[dlgKind];
+    dlgKind = b ? kindOf(b) : (opts.kind && KINDS[opts.kind] ? opts.kind : "slides");
+    const K = KINDS[dlgKind] || KINDS.doc;
     keptExtras = b ? (b.files || []).filter(f => f.role !== "main") : [];
     $("dlgTitle").textContent = b ? "Details" : K.add;
     $("dlgSub").textContent = b ? "Change the details, add materials such as summaries or graphs, or replace the PDF." : "Choose the PDF, plus any summaries or graphs that go with it. They're saved to your account so they open on any device.";
@@ -3869,16 +3735,16 @@ body.inking-on .hl { pointer-events: none; }
     $("fMainLbl").textContent = K.main;
     $("removeBook").hidden = !b; $("removeBook").textContent = "Remove from library";
     $("fTitle").value = b ? b.title || "" : ""; $("fAuthor").value = b ? b.author || "" : "";
-    $("fYear").value = b ? b.year || "" : ""; $("fPeriod").value = b ? b.period || "" : "";
-    $("fThemes").value = b ? (b.themes || []).join(", ") : ""; $("fEdition").value = b ? b.edition || "" : "";
+    $("fYear").value = b ? b.year || "" : "";
+    $("fThemes").value = b ? (b.themes || []).join(", ") : "";
     $("fNum").value = b && b.number != null ? b.number : "";
     $("fPart").value = b && b.part ? b.part : "";
     $("rowTopics").hidden = !(b && isMerged(b)); $("fTopics").value = b && isMerged(b) ? topicsToText(b) : "";
-    if (dlgKind !== "book") {
-      $("fKind").value = dlgKind; fillCourseSelect(b ? b.courseId : opts.courseId);
-      if (!b) { const c = books.find(x => x.id === $("fCourse").value); if (c) $("fAuthor").value = c.author || "";
-        const n = books.filter(x => isCourseItem(x) && x.courseId === $("fCourse").value && x.kind === dlgKind).length; $("fNum").value = n + 1;
-        $("fPart").value = lastPartOf($("fCourse").value, dlgKind); }
+    $("fKind").value = dlgKind; fillCourseSelect(b ? b.courseId : opts.courseId);
+    if (!b) {
+      const c = books.find(x => x.id === $("fCourse").value); if (c) $("fAuthor").value = c.author || "";
+      const n = books.filter(x => isCourseItem(x) && x.courseId === $("fCourse").value && x.kind === dlgKind).length; $("fNum").value = n + 1;
+      $("fPart").value = lastPartOf($("fCourse").value, dlgKind);
     }
     applyDialogKind();
     const mf = b && mainFile(b);
@@ -3914,12 +3780,12 @@ body.inking-on .hl { pointer-events: none; }
   $("mainFile").onchange = () => {
     const f = $("mainFile").files[0]; $("mainFile").value = "";
     if (!f) return;
-    if (!/pdf/i.test(f.type) && !/\.pdf$/i.test(f.name)) { setDlgStatus("Choose a PDF file for the book itself. Images can go under companion files.", true); return; }
+    if (!/pdf/i.test(f.type) && !/\.pdf$/i.test(f.name)) { setDlgStatus("Choose a PDF file for the main file. Images can go under materials.", true); return; }
     if (f.size > 19 * 1048576) setDlgStatus("This is a large file (" + fmtSize(f.size) + "). It will be saved to your account in parts, which can take a little longer.");
     else setDlgStatus("");
     newMain = f; $("mainName").textContent = f.name + " · " + fmtSize(f.size) + ((/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)) && f.size >= 1.5 * 1048576 ? " · will be compressed automatically when you add it" : "");
     if (!$("fTitle").value) $("fTitle").value = f.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
-    $("suggestBox").hidden = false; $("suggestText").textContent = "Claude can read the first pages and fill in the title, author, period and themes.";
+    $("suggestBox").hidden = false; $("suggestText").textContent = "Claude can read the first pages and fill in the title, lecturer, date and topics.";
   };
   $("extraFile").onchange = () => {
     Array.from($("extraFile").files).forEach(f => { if (fileType(f)) newExtras.push(f); });
@@ -3972,22 +3838,13 @@ body.inking-on .hl { pointer-events: none; }
     $("suggestBtn").disabled = true; $("suggestText").textContent = "Reading the first pages…";
     const { text } = await firstPagesText(f, 12);
     let firstImg = null;
-    const ci = dlgKind !== "book";
-    const cName = ci ? ((books.find(x => x.id === $("fCourse").value) || {}).title || "") : "";
-    const prompt = ci ?
-      "A student is adding " + (dlgKind === "slides" ? "lecture slides" : dlgKind === "exslides" ? "slides of an exercise class" : dlgKind === "exercise" ? "an exercise sheet" : "lecture notes") + (cName ? " for the course \"" + cName + "\"" : "") + " to their study library. From the file name and the text of the first pages, read off the details.\n" +
+    const cName = (books.find(x => x.id === $("fCourse").value) || {}).title || "";
+    const prompt =
+      "A student is adding " + (dlgKind === "slides" ? "lecture slides" : dlgKind === "exslides" ? "slides of an exercise class" : dlgKind === "exercise" ? "an exercise sheet" : dlgKind === "doc" ? "a course document" : "lecture notes") + (cName ? " for the course \"" + cName + "\"" : "") + " to their study library. From the file name and the text of the first pages, read off the details.\n" +
       "File name: " + f.name + "\n\nFirst pages:\n\"\"\"\n" + (text || "(no text could be extracted)") + "\n\"\"\"\n\n" +
       "Return ONLY a JSON object with keys:\n" +
       "\"title\" (the topic of this lecture or deck, short, in the language of the slides; not the course name unless that is all there is), \"author\" (the lecturer's name as shown, or \"\"), \"year\" (the date of this lecture if shown, else the semester, else \"\"), " +
-      "\"number\" (the lecture or chapter number as an integer if the file name or pages show it, else null), \"themes\" (array of 3 to 5 short topics covered)" + (firstImg ? ", " + STYLE_ASK + ". An image of the first page is attached." : ".")
-      :
-      "A reader is adding " + (dlgKind === "book" ? "a book" : dlgKind === "lecture" ? "a set of lecture notes" : dlgKind === "exercise" ? "an exercise sheet" : "a slide deck") + " to their personal reading library. From the file name and the OCR text of its first pages, identify it." + (dlgKind === "book" ? "" : " For \"author\", give the lecturer or presenter if shown, otherwise the course name; for \"year\", the date or semester if shown.") + "\n" +
-      "File name: " + f.name + "\n\nFirst pages:\n\"\"\"\n" + (text || "(no text could be extracted)") + "\n\"\"\"\n\n" +
-      "Return ONLY a JSON object with keys:\n" +
-      "\"title\" (the work's usual English title), \"author\" (full name as usually written in English), \"year\" (when the work was written or first published, short, e.g. \"1513\" or \"c. 441 BC\"), " +
-      "\"period\" (exactly one of: " + PERIODS.map(p => JSON.stringify(p)).join(", ") + "), " +
-      "\"themes\" (array of 3 to 5 short themes a reader would group this book by, e.g. \"Political philosophy\", \"Power\", \"Greek tragedy\"), " +
-      "\"edition\" (translator, publisher and year of this particular edition if the pages show it, else \"\")" + (firstImg ? ", " + STYLE_ASK + ". An image of the first page is attached." : ".");
+      "\"number\" (the lecture or chapter number as an integer if the file name or pages show it, else null), \"themes\" (array of 3 to 5 short topics covered)" + (firstImg ? ", " + STYLE_ASK + ". An image of the first page is attached." : ".");
     try {
       let d;
       const so = Object.assign({ task: "fileDetails", cache: false }, firstImg ? { images: [firstImg] } : {});
@@ -3997,10 +3854,8 @@ body.inking-on .hl { pointer-events: none; }
       if (d.title && (!editing || newMain)) $("fTitle").value = String(d.title).slice(0, 160);
       if (d.author) $("fAuthor").value = String(d.author).slice(0, 120);
       if (d.year) $("fYear").value = String(d.year).slice(0, 60);
-      if (d.period && PERIODS.includes(d.period)) $("fPeriod").value = d.period;
       if (Array.isArray(d.themes)) $("fThemes").value = d.themes.slice(0, 6).map(String).join(", ");
-      if (d.edition && !ci) $("fEdition").value = String(d.edition).slice(0, 160);
-      if (ci && d.number != null && d.number !== "" && !isNaN(+d.number)) $("fNum").value = +d.number;
+      if (d.number != null && d.number !== "" && !isNaN(+d.number)) $("fNum").value = +d.number;
       $("suggestText").textContent = (editing && !newMain ? "Done." : "Filled in. Check the details and change anything you like.");
     } catch (e) {
       $("suggestText").textContent = e && e.code === "not_granted" ? "Claude wasn't given permission. Allow it when prompted, or fill in the details yourself." : "Couldn't fill in the details this time. Fill them in yourself or try again.";
@@ -4029,8 +3884,8 @@ body.inking-on .hl { pointer-events: none; }
   bookForm.addEventListener("submit", async e => {
     e.preventDefault();
     const title = $("fTitle").value.trim();
-    if (!editing && !newMain) { setDlgStatus("Choose the book's PDF first.", true); return; }
-    if (!title) { setDlgStatus("Give the book a title.", true); $("fTitle").focus(); return; }
+    if (!editing && !newMain) { setDlgStatus("Choose the PDF file first.", true); return; }
+    if (!title) { setDlgStatus("Give this file a title.", true); $("fTitle").focus(); return; }
     await libReady;
     $("saveBook").disabled = true;
     try {
@@ -4052,13 +3907,14 @@ body.inking-on .hl { pointer-events: none; }
       for (const f of newExtras) { files.push(await storeFile(f, "extra", t => setDlgStatus(t))); done++; step(); }
       const themes = $("fThemes").value.split(",").map(s => s.trim()).filter(Boolean).slice(0, 12);
       const base = editing ? Object.assign({}, editing) : { id: rid("b-"), added: Date.now(), progress: {} };
-      const ci = dlgKind !== "book";
       const rec = Object.assign(base, { kind: dlgKind,
-        title, author: $("fAuthor").value.trim(), year: $("fYear").value.trim(), period: ci ? "" : $("fPeriod").value,
-        themes, edition: ci ? "" : $("fEdition").value.trim(), files, pages
+        title, author: $("fAuthor").value.trim(), year: $("fYear").value.trim(),
+        themes, files, pages
       });
       delete rec.coverStyle;
-      if (ci) { rec.courseId = $("fCourse").value || null; const nn = parseInt($("fNum").value, 10); rec.number = isNaN(nn) ? null : nn; const pt = normPart($("fPart").value); if (pt) rec.part = pt; else delete rec.part; }
+      rec.courseId = $("fCourse").value || null;
+      const nn = parseInt($("fNum").value, 10); rec.number = isNaN(nn) ? null : nn;
+      const pt = normPart($("fPart").value); if (pt) rec.part = pt; else delete rec.part;
       if (editing && isMerged(editing) && !$("rowTopics").hidden) { const tp = topicsFromText($("fTopics").value, pages || editing.pages || 1e6); rec.sections = tp.sections; rec.subsections = tp.subsections; }
       // delete the stored copies of files the reader removed
       if (removedKeys.length && editing) {
@@ -4070,10 +3926,10 @@ body.inking-on .hl { pointer-events: none; }
       closeDialog();
       if (book && book.id === rec.id) { book = rec; refreshBookChrome(); }
       renderLibrary();
-      if (!editing) { const crs0 = rec.courseId && books.find(x => x.id === rec.courseId); const want = dlgKind === "book" ? "shelf" : crs0 && courseOrigin(crs0) === "own" ? "mycourses" : "courses"; if (want !== libSection) showLibSection(want); toastLib("“" + rec.title + "” has been added."); }
+      if (!editing) { const crs0 = rec.courseId && books.find(x => x.id === rec.courseId); const want = crs0 && courseOrigin(crs0) === "own" ? "mycourses" : "courses"; if (want !== libSection) showLibSection(want); toastLib("“" + rec.title + "” has been added."); }
       runImports();
     } catch (er) {
-      setDlgStatus(er && er.code === "quota_exceeded" ? "Your library is full. Remove a book to add more." : "Something went wrong saving the book. Try again.", true);
+      setDlgStatus(er && er.code === "quota_exceeded" ? "Your library is full. Remove a file to add more." : "Something went wrong saving the file. Try again.", true);
     }
     $("saveBook").disabled = false;
   });
@@ -4086,7 +3942,6 @@ body.inking-on .hl { pointer-events: none; }
     for (const f of b.files || []) if (!keptKeys.has(f.key)) await deleteStored(f, assets);
     for (const m of marks.filter(m => m.bookId === b.id)) { try { await markStore.remove(m.id); } catch (e) {} }
     try { await libStore.remove(b.id); } catch (e) {}
-    if (b.id === "theban") LS.set("tbr.migrated", true);
     closeDialog();
     if (book && book.id === b.id) { book = null; showView("lib"); }
     renderLibrary();
@@ -4105,7 +3960,7 @@ body.inking-on .hl { pointer-events: none; }
   // Slides built up step by step (Beamer overlays): show every step, or only the final, complete slide of each frame
   let finalOnly = false, finals = null, frameEnd = null, fIdx = null, framesFor = null;
   const textCache = new Map();
-  if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = "/vendor/pdf.worker.min.mjs";
 
   // A language version of the main file (lang + its own sections) gets the slider, topics and outline like the main file
   function topicDoc() { return !!doc && (doc.role === "main" || !!(doc.lang && Array.isArray(doc.sections) && doc.sections.length)); }
@@ -4189,7 +4044,7 @@ body.inking-on .hl { pointer-events: none; }
     showView("read");
     const f = (key && (book.files || []).find(x => x.key === key)) || mainFile(book);
     await openDoc(f, page);
-    renderWords(); renderMarkList(); updateCounts();
+    renderMarkList(); updateCounts();
     // remember when it was opened (one write)
     try { await libStore.save(Object.assign({}, b, { lastOpened: Date.now(), progress: book.progress })); } catch (e) {}
   }
@@ -4760,7 +4615,7 @@ body.inking-on .hl { pointer-events: none; }
     }
     const seen = new Set();
     for (const m of marks) {
-      if ((m.bookId || "theban") !== (book && book.id) || (m.docKey || "theban-main") !== (doc && doc.key)) continue;
+      if (m.bookId !== (book && book.id) || m.docKey !== (doc && doc.key)) continue;
       const k = m.page + (m.color || "yellow"); if (seen.has(k)) continue; seen.add(k);
       const d = document.createElement("i"); d.className = "dot c-" + (m.color || "yellow"); d.style.top = sliderPct(sliderVal(m.page)) + "%"; ticks.appendChild(d);
     }
@@ -4902,7 +4757,7 @@ body.inking-on .hl { pointer-events: none; }
   function olThumbs(a, b, flat) {
     const box = document.createElement("div"); box.className = "ol-thumbs" + (flat ? " flat" : "");
     const mk = new Map();
-    for (const m of marks) { if ((m.bookId || "theban") !== (book && book.id) || (m.docKey || "theban-main") !== (doc && doc.key)) continue; if (!mk.has(m.page)) mk.set(m.page, m.color || "yellow"); }
+    for (const m of marks) { if (m.bookId !== (book && book.id) || m.docKey !== (doc && doc.key)) continue; if (!mk.has(m.page)) mk.set(m.page, m.color || "yellow"); }
     for (const p of olPages(a, b)) {
       const t = document.createElement("button"); t.type = "button"; t.className = "ol-th"; t.dataset.p = p; t.setAttribute("aria-label", "Page " + p);
       const pv = document.createElement("span"); pv.className = "pv"; t.appendChild(pv);
@@ -4943,7 +4798,7 @@ body.inking-on .hl { pointer-events: none; }
     const sub = lastAt(tsubs, current);
     if (sub) { const nx = tsubs.find(x => x.start > sub.start); gA = sub.start; gB = nx ? nx.start - 1 : gB; }
     else if (tsubs.length && tsubs[0].start > gA) gB = tsubs[0].start - 1;
-    const nMarks = marks.filter(m => (m.docKey || "theban-main") === doc.key && (m.bookId || "theban") === book.id).length;
+    const nMarks = marks.filter(m => m.docKey === doc.key && m.bookId === book.id).length;
     const key = [book.id, doc.key, numPages, vis() ? vis().length : 0, secs.map(x => x.start + x.name).join("|"), tsubs.map(x => x.start + x.name).join("|"), gA, gB, nMarks].join("#");
     if (key !== olGroupKey) {
       olGroupKey = key; olCur = 0;
@@ -5217,15 +5072,15 @@ body.inking-on .hl { pointer-events: none; }
   document.addEventListener("pointerdown", e => { if (!splitMenu.hidden && !splitMenu.contains(e.target) && !e.target.closest("#splitBtn, #p2Pick, #p2Layout")) closeSplitMenu(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !splitMenu.hidden) closeSplitMenu(); });
   function closeSecond() {
-    if (p2) { try { if (p2.obs) p2.obs.disconnect(); if (p2.pdf) p2.pdf.destroy(); } catch (e) {} }
+    if (p2) { try { if (p2.obs) p2.obs.disconnect(); if (p2.pdf) p2.pdf.destroy(); if (p2.imgUrl) URL.revokeObjectURL(p2.imgUrl); } catch (e) {} }
     p2 = null; p2Body.textContent = ""; try { renderP2Rail(); } catch (e) {} applySplitLayout(); relayout(true);
   }
   async function openSecond(bookId, key, page) {
     const b = books.find(x => x.id === bookId), f = b && (b.files || []).find(x => x.key === key);
     if (!f) return;
-    if (p2) { try { if (p2.obs) p2.obs.disconnect(); if (p2.pdf) p2.pdf.destroy(); } catch (e) {} }
+    if (p2) { try { if (p2.obs) p2.obs.disconnect(); if (p2.pdf) p2.pdf.destroy(); if (p2.imgUrl) URL.revokeObjectURL(p2.imgUrl); } catch (e) {} }
     const startAt = page || (book && book.id === bookId && book.progress && book.progress[key]) || (b.progress || {})[key] || 1;
-    p2 = { bookId, key, pdf: null, pages: [], obs: null, w: 0, startAt };
+    p2 = { bookId, key, pdf: null, pages: [], obs: null, w: 0, startAt, imgUrl: null };
     const mine = p2;
     $("p2Title").textContent = f.role === "main" ? b.title : docLabel(f); $("p2Page").textContent = "";
     p2Body.innerHTML = '<p class="hint" style="padding:16px">Opening…</p>'; try { renderP2Rail(); } catch (e) {}
@@ -5239,7 +5094,7 @@ body.inking-on .hl { pointer-events: none; }
       if (isQuiz(f)) { let data = null; try { data = JSON.parse(t); } catch (e) {} renderQuiz(data, d, { book: b, file: f }); } else d.innerHTML = md(t);
       p2Body.appendChild(d); return;
     }
-    if (!isPdf(f)) { const im = document.createElement("img"); im.className = "p2img"; im.alt = docLabel(f); im.src = URL.createObjectURL(blob); p2Body.appendChild(im); return; }
+    if (!isPdf(f)) { const im = document.createElement("img"); im.className = "p2img"; im.alt = docLabel(f); mine.imgUrl = URL.createObjectURL(blob); im.src = mine.imgUrl; p2Body.appendChild(im); return; }
     try { mine.pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise; } catch (e) { p2Body.innerHTML = '<p class="hint" style="padding:16px">This PDF couldn\'t be opened.</p>'; return; }
     if (p2 !== mine) { try { mine.pdf.destroy(); } catch (e) {} return; }
     layoutP2();
@@ -5290,10 +5145,10 @@ body.inking-on .hl { pointer-events: none; }
     pg.mk.textContent = "";
     const b = books.find(x => x.id === mine.bookId), cm = !!b && isCourseItem(b);
     for (const m of marks) {
-      if ((m.bookId || "theban") !== mine.bookId || (m.docKey || "theban-main") !== mine.key || m.page !== pg.n) continue;
-      const c = m.color || "yellow";
-      const d = addHl((cm ? "cm " : "") + "c-" + c, m, null, (cm ? CCATS[c].label : CATS[c].label) + (m.note ? " · " + m.note : ""), null, pg.mk);
-      if (cm) { const tg = document.createElement("span"); tg.className = "ctag"; tg.textContent = CCATS[c].short + (m.note ? " ✎" : ""); d.appendChild(tg); }
+      if (m.bookId !== mine.bookId || m.docKey !== mine.key || m.page !== pg.n) continue;
+      const c = m.color || "green";
+      const d = addHl("cm c-" + c, m, null, (CCATS[c] || CCATS.green).label + (m.note ? " · " + m.note : ""), null, pg.mk);
+      const tg = document.createElement("span"); tg.className = "ctag"; tg.textContent = (CCATS[c] || CCATS.green).short + (m.note ? " ✎" : ""); d.appendChild(tg);
     }
     try {
       const r = inks.find(x => x.id === inkId(mine.bookId, mine.key, pg.n)), cv = pg.ink;
@@ -5417,14 +5272,14 @@ body.inking-on .hl { pointer-events: none; }
     const tsubs = subs.filter(x => x.start >= gA && x.start <= gB), sub = lastAt(tsubs, n);
     if (sub) { const nx = tsubs.find(x => x.start > sub.start); gA = sub.start; gB = nx ? nx.start - 1 : gB; }
     else if (tsubs.length && tsubs[0].start > gA) gB = tsubs[0].start - 1;
-    const nMarks = marks.filter(m => (m.bookId || "theban") === p2.bookId && (m.docKey || "theban-main") === p2.key).length;
+    const nMarks = marks.filter(m => m.bookId === p2.bookId && m.docKey === p2.key).length;
     const key = [p2.bookId, p2.key, N, fin ? fin.length : 0, secs.map(x => x.start + x.name).join("|"), tsubs.map(x => x.start + x.name).join("|"), gA, gB, nMarks].join("#");
     if (key !== p2OlKey) {
       p2OlKey = key; p2OlCur = 0;
       if (p2ThObs) p2ThObs.disconnect(); p2ThQ = [];
       list.textContent = "";
       const mk = new Map();
-      for (const m of marks) { if ((m.bookId || "theban") !== p2.bookId || (m.docKey || "theban-main") !== p2.key) continue; if (!mk.has(m.page)) mk.set(m.page, m.color || "yellow"); }
+      for (const m of marks) { if (m.bookId !== p2.bookId || m.docKey !== p2.key) continue; if (!mk.has(m.page)) mk.set(m.page, m.color || "green"); }
       const thumbs = (a, b) => {
         const box = document.createElement("div"); box.className = "ol-thumbs";
         const pages = fin ? fin.filter(x => x >= a && x <= b) : Array.from({ length: Math.max(0, b - a + 1) }, (_, i) => a + i);
@@ -5651,7 +5506,7 @@ body.inking-on .hl { pointer-events: none; }
     thumbs = st;
     const sp1 = spages[0], ar = sp1 ? sp1.h / sp1.w : 0.75;
     const marked = new Map();
-    (marks || []).filter(m => (m.docKey || "theban-main") === doc.key && (m.bookId || "theban") === book.id && m.page).forEach(m => { const k = shown(m.page); if (!marked.has(k)) marked.set(k, new Set()); marked.get(k).add(m.color || "yellow"); });
+    (marks || []).filter(m => m.docKey === doc.key && m.bookId === book.id && m.page).forEach(m => { const k = shown(m.page); if (!marked.has(k)) marked.set(k, new Set()); marked.get(k).add(m.color || "green"); });
     const tools = document.createElement("div"); tools.className = "th-tools";
     const fAll = document.createElement("button"), fMk = document.createElement("button"), fHit = document.createElement("button");
     [fAll, fMk, fHit].forEach(x => (x.type = "button"));
@@ -5967,7 +5822,7 @@ body.inking-on .hl { pointer-events: none; }
     toast("Sharing isn't available here.");
   };
   $("toLib").onclick = () => { setImm(false); closeFind(); closeThumbs(); showView("lib"); };
-  $("addBookBtn").onclick = () => (libSection === "courses" ? openCourseDialog(null, "uni") : libSection === "mycourses" ? openCourseDialog(null, "own") : openDialog(null));
+  $("addBookBtn").onclick = () => openCourseDialog(null, libSection === "mycourses" ? "own" : "uni");
 
   async function pageText(n) {
     if (!pdf || n < 1 || n > numPages) return "";
@@ -6199,7 +6054,6 @@ body.inking-on .hl { pointer-events: none; }
       context = "WHAT THEY ARE READING: " + bookLine(ab) + "." + (book.themes && book.themes.length ? " Themes: " + book.themes.join(", ") + "." : "") + "\n";
       if (!isMain) context += "Right now they are looking at one of their study materials for this book, \"" + doc.name + "\" (a summary, graph or guide), not the book itself.\n";
       if (!isMain && isMd(doc)) context += "\nTHE MATERIAL THEY ARE READING:\n\"\"\"\n" + mdText.replace(/!\[[^\]]*\]\([^)]*\)/g, "[graph]").slice(0, 14000) + "\n\"\"\"\n";
-      if (book.id === "theban" && isMain) context += "The book prints the plays in this order: Antigone, Oedipus the King, Oedipus at Colonus. Layout (PDF pages): Introduction 19, Antigone 25-62, Oedipus the King 63-108, Oedipus at Colonus 109-158, Notes keyed to line numbers 159 onward.\n";
       context += "WHERE: " + (s ? s.name + ", " : "") + "page " + n + (pp ? " (printed page " + pp + ")" : "") + (numPages ? " of " + numPages : "") + ".\n";
       if (doc && isMd(doc)) { /* text already included */ }
       else if (pdf) {
@@ -6300,23 +6154,22 @@ body.inking-on .hl { pointer-events: none; }
   });
 
   // ---------- Side panel ----------
-  const wordsBtn = $("wordsBtn"), marksBtn = $("marksBtn"), resizer = $("resizer");
-  const tabVocab = $("tabVocab"), tabMarks = $("tabMarks"), tabMat = $("tabMat"), vocabPanel = $("vocabPanel"), marksPanel = $("marksPanel"), matPanel = $("matPanel"), matBtn = $("matBtn");
+  const marksBtn = $("marksBtn"), resizer = $("resizer");
+  const tabMarks = $("tabMarks"), tabMat = $("tabMat"), marksPanel = $("marksPanel"), matPanel = $("matPanel"), matBtn = $("matBtn");
   const studyPanel = $("studyPanel"), studyBtn = $("studyBtn");
   const STUDY_TABS = ["sprac", "squiz", "snotes", "svis", "sex"];
   const STUDY_TAB_EL = { squiz: $("tabSquiz"), snotes: $("tabSnotes"), svis: $("tabSvis"), sex: $("tabSex"), sprac: $("tabSprac") };
   const studyTabShown = k => !!book && isCourseItem(book) && (k === "sprac" ? (book.kind === "exercise" || book.kind === "exslides") : k === "sex" ? false : true);
   const defaultStudyTab = () => { if (book && book.kind === "exercise") return "sprac"; const t = LS.get("tbr.studyTab", "snotes"); return studyTabShown(t) ? t : "snotes"; };
-  let sideTab = LS.get("tbr.tab", "vocab"); if (!["vocab", "marks", "mat"].concat(STUDY_TABS).includes(sideTab)) sideTab = "vocab";
+  let sideTab = LS.get("tbr.tab", "marks"); if (!["marks", "mat"].concat(STUDY_TABS).includes(sideTab)) sideTab = "marks";
   function setSideWidth(w) { const max = Math.max(300, Math.min(900, window.innerWidth - 360)); w = Math.max(280, Math.min(max, Math.round(w))); document.documentElement.style.setProperty("--side-w", w + "px"); return w; }
   let sideW = setSideWidth(LS.get("tbr.sideW", 380));
   // In study mode, Notes is one tab whose sub-row holds Notes, Quizzes, Marks and Visuals
-  // In study mode the Notes tab shows your notes, with Quizzes, Marks and Visuals as options under it
   const NOTE_SUBS = ["squiz", "marks", "svis"], NOTE_GROUP = ["snotes"].concat(NOTE_SUBS);
   const noteSub = $("noteSub");
   const tabEl = k => (k === "marks" ? tabMarks : STUDY_TAB_EL[k]);
   function arrangeTabs(st) {
-    const tabs = tabVocab.parentNode;
+    const tabs = tabMat.parentNode;
     if (st) NOTE_SUBS.forEach(k => noteSub.appendChild(tabEl(k)));
     else {
       tabs.insertBefore(STUDY_TAB_EL.squiz, STUDY_TAB_EL.snotes);
@@ -6325,9 +6178,10 @@ body.inking-on .hl { pointer-events: none; }
     }
   }
   function showTab(which) {
+    if (!["marks", "mat"].concat(STUDY_TABS).includes(which)) which = "marks";
     sideTab = which;
     const isStudy = STUDY_TABS.includes(which);
-    [["vocab", tabVocab, vocabPanel], ["marks", tabMarks, marksPanel], ["mat", tabMat, matPanel]].forEach(([k, t, p]) => {
+    [["marks", tabMarks, marksPanel], ["mat", tabMat, matPanel]].forEach(([k, t, p]) => {
       t.classList.toggle("on", k === which); t.setAttribute("aria-selected", String(k === which)); p.hidden = k !== which;
     });
     STUDY_TABS.forEach(k => { const t = STUDY_TAB_EL[k]; t.classList.toggle("on", k === which); t.setAttribute("aria-selected", String(k === which)); });
@@ -6340,26 +6194,20 @@ body.inking-on .hl { pointer-events: none; }
     if (which === "mat") { const sec = $("genSec"); if (sec.parentNode !== $("matBody")) $("matBody").appendChild(sec); renderMaterials(); }
     if (isStudy) renderStudy();
   }
-  // Books use Vocabulary · Marks · Materials; slides and lecture notes use Quizzes · Notes · Marks · Visuals · Examples
   function applyPanelMode() {
     const st = !!book && isCourseItem(book);
     if (st && sideW < 420 && !isPhone()) setSideWidth(Math.min(420, window.innerWidth - 360)); else if (!st) setSideWidth(sideW);
-    tabVocab.hidden = false; tabMat.hidden = st; STUDY_TABS.forEach(k => (STUDY_TAB_EL[k].hidden = !studyTabShown(k)));
-    wordsBtn.hidden = false; matBtn.hidden = st; studyBtn.hidden = !st;
-    // course material calls the word list "Terms": you add one with the Term choice after drawing a box (blue means Unclear there)
-    tabVocab.firstChild.nodeValue = st ? "Terms " : "Vocabulary "; wordsBtn.querySelector(".lbl").textContent = st ? "Terms" : "Vocabulary";
-    $("vWord").placeholder = st ? "Type a term, or box it and choose Term…" : "Type a word, or mark it in blue…";
-    $("vEmpty").textContent = st ? "Box a word on the slide and choose Term (or press 4), or type it above. You get its meaning in this course, the English or German equivalent and the Armenian term." : "Pick blue in the top bar and drag over a word on the page, or type it above. You'll get what it means in this book plus the Armenian translation, and the word stays highlighted in blue wherever it appears.";
+    tabMat.hidden = st; STUDY_TABS.forEach(k => (STUDY_TAB_EL[k].hidden = !studyTabShown(k)));
+    matBtn.hidden = st; studyBtn.hidden = !st;
     side.classList.toggle("studymode", st); arrangeTabs(st);
-    side.setAttribute("aria-label", st ? "Study tools" : "Vocabulary, marks and materials");
+    side.setAttribute("aria-label", st ? "Study tools" : "Marks and materials");
     setColor(markColor);
     if (st && (sideTab === "mat" || (STUDY_TABS.includes(sideTab) && !studyTabShown(sideTab)) || (book.kind === "exercise" && side.dataset.forBook !== book.id))) { side.dataset.forBook = book.id; showTab(studyTabShown(LS.get("tbr.studyTab", "snotes")) && book.kind !== "exercise" ? LS.get("tbr.studyTab", "snotes") : defaultStudyTab()); }
-    else if (!st && STUDY_TABS.includes(sideTab)) showTab("vocab");
+    else if (!st && STUDY_TABS.includes(sideTab)) showTab("marks");
     else showTab(sideTab);
   }
   function syncSideButtons() {
     const open = side.classList.contains("open");
-    wordsBtn.setAttribute("aria-pressed", String(open && sideTab === "vocab"));
     marksBtn.setAttribute("aria-pressed", String(open && sideTab === "marks"));
     matBtn.setAttribute("aria-pressed", String(open && sideTab === "mat"));
     studyBtn.setAttribute("aria-pressed", String(open && STUDY_TABS.includes(sideTab)));
@@ -6370,13 +6218,12 @@ body.inking-on .hl { pointer-events: none; }
     try { syncMargin(); } catch (e) {}
     if (!isPhone() && !$("readView").hidden) render();
   }
-  function toggleSide(tab) { const open = side.classList.contains("open"); if (open && sideTab === tab) openSide(false); else { openSide(true, tab); if (tab === "vocab" && !isPhone()) $("vWord").focus(); } }
-  wordsBtn.onclick = () => toggleSide("vocab");
+  function toggleSide(tab) { const open = side.classList.contains("open"); if (open && sideTab === tab) openSide(false); else openSide(true, tab); }
   marksBtn.onclick = () => toggleSide("marks");
   matBtn.onclick = () => toggleSide("mat");
   studyBtn.onclick = () => { const open = side.classList.contains("open"); if (open && STUDY_TABS.includes(sideTab)) openSide(false); else openSide(true, STUDY_TABS.includes(sideTab) && studyTabShown(sideTab) ? sideTab : defaultStudyTab()); };
   STUDY_TABS.forEach(k => (STUDY_TAB_EL[k].onclick = () => showTab(k)));
-  tabVocab.onclick = () => showTab("vocab"); tabMarks.onclick = () => showTab("marks"); tabMat.onclick = () => showTab("mat");
+  tabMarks.onclick = () => showTab("marks"); tabMat.onclick = () => showTab("mat");
   $("widenSide").onclick = () => {
     const wide = Math.min(900, window.innerWidth - 360);
     sideW = setSideWidth(sideW < wide - 40 ? wide : 380); LS.set("tbr.sideW", sideW); render();
@@ -6387,11 +6234,10 @@ body.inking-on .hl { pointer-events: none; }
 
   function updateCounts() {
     const bid = book ? book.id : null;
-    const nv = words.filter(w => (w.bookId || "theban") === bid).length;
-    const nm = marks.filter(m => (m.bookId || "theban") === bid).length;
+    const nm = marks.filter(m => m.bookId === bid).length;
     const nn = book ? Math.max(0, (book.files || []).length - 1) : 0;
-    $("vCountBtn").textContent = nv; $("mCountBtn").textContent = nm; $("matCountBtn").textContent = nn;
-    $("vCount").textContent = nv ? "(" + nv + ")" : ""; $("mCount").textContent = nm ? "(" + nm + ")" : ""; $("matCount").textContent = nn ? "(" + nn + ")" : "";
+    $("mCountBtn").textContent = nm; $("matCountBtn").textContent = nn;
+    $("mCount").textContent = nm ? "(" + nm + ")" : ""; $("matCount").textContent = nn ? "(" + nn + ")" : "";
     if (book && isCourseItem(book) && typeof STYPES !== "undefined") {
       let tot = 0;
       STUDY_TABS.forEach(k => { const c = (book.files || []).filter(f => f.role !== "main" && STYPES[k].match(f)).length; tot += c; $(k + "Count").textContent = c ? "(" + c + ")" : ""; });
@@ -6399,251 +6245,25 @@ body.inking-on .hl { pointer-events: none; }
     }
   }
 
-  // ---------- Vocabulary ----------
-  const vForm = $("vForm"), vWord = $("vWord"), vBody = $("vBody"), vEmpty = $("vEmpty"), vStatus = $("vStatus"), vFilter = $("vFilter"), vShow = $("vShow");
-  let words = [], store = null;
-  const loadingRows = new Set();
-  const setStatus = (t, err) => { vStatus.textContent = t || ""; vStatus.classList.toggle("err", !!err); };
-  vShow.checked = LS.get("tbr.vShow", true);
-  vShow.onchange = () => { LS.set("tbr.vShow", vShow.checked); renderMarks(); };
-  vFilter.addEventListener("input", renderWords);
-
-  function slug(w) {
-    const s = w.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
-    return s ? "w-" + s : rid("w-");
-  }
-  function renderWords() {
-    const f = vFilter.value.trim().toLowerCase(), bid = book ? book.id : null, all = false;
-    const list = words.filter(w => all || (w.bookId || "theban") === bid)
-      .filter(w => !f || [w.word, w.meaning, w.armenian, w.armenianAlt].join(" ").toLowerCase().includes(f))
-      .sort((a, b) => (b.added || 0) - (a.added || 0));
-    vBody.textContent = "";
-    loadingRows.forEach(word => {
-      const tr = document.createElement("tr"); tr.className = "loading";
-      const td1 = document.createElement("td"); td1.className = "w"; td1.textContent = word;
-      const td2 = document.createElement("td"); td2.colSpan = 3; td2.textContent = "Looking it up…";
-      tr.append(td1, td2); vBody.appendChild(tr);
-    });
-    for (const w of list) {
-      const tr = document.createElement("tr"); tr.dataset.id = w.id;
-      const t1 = document.createElement("td"); t1.className = "w";
-      const mk = document.createElement("span"); mk.className = "mk"; t1.appendChild(mk);
-      t1.appendChild(document.createTextNode(w.word));
-      if (w.pos) { const s = document.createElement("span"); s.className = "pos"; s.textContent = w.pos; t1.appendChild(s); }
-      try { t1.appendChild(levelDots(w)); } catch (e) {}
-      if (w.page) {
-        const b = document.createElement("button"); b.className = "pg"; b.type = "button";
-        b.textContent = "p. " + w.page + (all && w.bookTitle ? " · " + w.bookTitle : w.section ? " · " + w.section : "");
-        b.title = "Go to this page"; b.onclick = () => goTo(w.bookId || "theban", w.docKey || "theban-main", w.page);
-        t1.appendChild(b);
-      }
-      const t2 = document.createElement("td"); t2.className = "m"; t2.textContent = w.meaning || "";
-      if (w.context) { const s = document.createElement("span"); s.className = "ctx"; s.textContent = w.context; t2.appendChild(s); }
-      const t3 = document.createElement("td"); t3.className = "hy"; t3.lang = "hy"; t3.textContent = w.armenian || "";
-      if (w.armenianAlt) { const s = document.createElement("span"); s.className = "alt"; s.textContent = w.armenianAlt; t3.appendChild(s); }
-      const t4 = document.createElement("td");
-      const del = document.createElement("button"); del.className = "del"; del.type = "button"; del.textContent = "×";
-      del.setAttribute("aria-label", "Remove " + w.word);
-      del.onclick = async () => { try { await store.remove(w.id); } catch (e) { setStatus("That word couldn't be removed. Try again.", true); } };
-      t4.appendChild(del);
-      tr.append(t1, t2, t3, t4); vBody.appendChild(tr);
-    }
-    vEmpty.hidden = list.length > 0 || loadingRows.size > 0;
-    updateCounts();
-  }
-
-  const storeReady = makeStore("vocab", "tbr.vocab", items => { words = items; renderWords(); renderMarks(); renderAllWords(); try { syncReviewButtons(); refreshHome(); } catch (e) {} },
-    () => setStatus("Your saved words couldn't be loaded right now. New words are kept in this browser.", true)).then(s => (store = s));
-
-  function flashWord(id) {
-    openSide(true, "vocab"); vFilter.value = ""; renderWords();
-    const tr = vBody.querySelector('tr[data-id="' + id + '"]');
-    if (tr) { tr.scrollIntoView({ block: "nearest" }); tr.classList.add("flash"); setTimeout(() => tr.classList.remove("flash"), 1500); }
-  }
-
-  async function lookUp(raw, box, pageOverride) {
-    const word = raw.trim().replace(/\s+/g, " ").replace(/^[\s"'“”‘’.,;:!?()\[\]—–-]+|[\s"'“”‘’.,;:!?()\[\]—–-]+$/g, "");
-    if (!word && !box) return;
-    if (word.length > 60) { setStatus("Type a single word or a short phrase.", true); toast("That's too long for Vocabulary. Use yellow or pink for passages."); return; }
-    const sample = await getSample();
-    if (!sample) { setStatus("Looking up words isn't available in this view. Open this page on claude.ai while signed in.", true); toast("Looking up words isn't available in this view."); return; }
-    await storeReady;
-    const lw = word || "marked word";
-    setStatus(""); loadingRows.add(lw); renderWords();
-    if (box) toast("Looking up “" + word + "”…", 8000);
-    const n = pageOverride || current;
-    let pageCtx = "", vimgs = null;
-    if (pdf) {
-      try {
-        const slots = await imageSlots(sample);
-        if (slots) {
-          vimgs = [];
-          if (box && slots >= 2) { const sn = await snapOf(Object.assign({}, box, { x: Math.max(0, box.x - 0.04), w: Math.min(1, box.w + 0.08), y: Math.max(0, box.y - 0.012), h: box.h + 0.024 }), 900); if (sn) vimgs.push(sn.blob); }
-          const pj = await pageJpeg(pdf, n); if (pj) vimgs.push(pj);
-          if (!vimgs.length) vimgs = null;
-        }
-      } catch (e) { vimgs = null; }
-      if (vimgs) pageCtx = "The reader is on page " + n + ". Attached: " + (vimgs.length > 1 ? "a close-up of the word they marked, then the whole page" : "the whole page") + ". Read the images directly.\n";
-      else {
-        const [a, b] = await Promise.all([pageText(n - 1), pageText(n)]);
-        pageCtx = "The reader is on page " + n + ". OCR text of the previous and current page, which may contain the word (OCR has errors):\n\"\"\"\n" + a + "\n---\n" + b + "\n\"\"\"\n";
-      }
-    }
-    if (!word && !(vimgs && vimgs.length > 1)) { loadingRows.delete(lw); renderWords(); toast("No readable word found there. Type it in Vocabulary instead."); return; }
-    const prompt = courseMode() ?
-      "You are building a list of technical terms for an Armenian-speaking university student who studies in German and English, from " + bookLine() + ".\n" +
-      "The student looked up: " + (word ? "\"" + word + "\"" : "the term shown in the close-up image (read it from the image)") + "\n\n" + pageCtx + "\n" +
-      "Return ONLY a JSON object with these keys:\n" +
-      "- \"word\": the term in its base form as the material writes it; German nouns with der/die/das and the plural, e.g. \"die Ableitung, -en\".\n" +
-      "- \"pos\": what kind of term it is, in English: \"noun\", \"verb\", \"adjective\", \"notation\" or \"phrase\".\n" +
-      "- \"en\": the standard English technical equivalent (or the German one if the material is in English).\n" +
-      "- \"meaning\": at most 20 words: its precise meaning in this course, in English.\n" +
-      "- \"context\": at most 12 words showing how the page uses it, or an empty string.\n" +
-      "- \"armenian\": the Eastern Armenian technical term, in Armenian script.\n" +
-      "- \"armenianAlt\": other Armenian equivalents, comma-separated, or an empty string.\n" +
-      "No markdown, no extra keys."
-      :
-      "You are building a vocabulary list for an Armenian-speaking reader of " + bookLine() + ".\n" +
-      "The reader looked up: " + (word ? "\"" + word + "\"" : "the word shown in the close-up image (read it from the image)") + "\n\n" + pageCtx + "\n" +
-      "Return ONLY a JSON object with these keys:\n" +
-      "- \"word\": the word as a dictionary headword (base form, correct spelling; keep proper names capitalised). If the reader marked an inflected form or OCR garbled it, give the correct base form.\n" +
-      "- \"pos\": part of speech in English, e.g. \"noun\", \"verb\", \"adjective\", \"phrase\", \"proper noun (person)\", \"proper noun (place)\".\n" +
-      "- \"meaning\": a clear, simple English explanation in one or two short sentences, in the sense used in this book. For names, say who or what it is, without revealing plot events after the reader's current page.\n" +
-      "- \"context\": if the word appears in the page text, one short sentence on how it is used there (no long quote); otherwise an empty string.\n" +
-      "- \"armenian\": the best Eastern Armenian translation of the word in this sense, in Armenian script (for names, the standard Armenian spelling).\n" +
-      "- \"armenianAlt\": other common Armenian equivalents or a brief Armenian gloss, comma-separated, or an empty string.\n" +
-      "No markdown, no extra keys.";
-    try {
-      let data;
-      const vo = Object.assign({ task: "vocab", cache: false }, vimgs ? { images: vimgs } : {});
-      if (typeof sample.json === "function") data = await sample.json(prompt, vo);
-      else { const r = await sample(prompt, vo); const t = (r && r.text) || ""; data = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); }
-      if (!data || typeof data !== "object" || !data.meaning) throw { code: "bad_answer" };
-      const head = String(data.word || word).trim().slice(0, 80);
-      const id = slug(head);
-      const prev = words.find(w => w.id === id);
-      const forms = Array.from(new Set([].concat(prev && prev.forms || [], [word, head]).map(s => s.trim()).filter(Boolean))).slice(0, 12);
-      const boxes = (prev && prev.boxes || []).slice(-30);
-      if (box) boxes.push(box);
-      const entry = {
-        id, word: head, forms, boxes,
-        pos: String(data.pos || "").slice(0, 60), meaning: (data.en && String(data.en).trim() && String(data.en).trim().toLowerCase() !== head.toLowerCase() ? "≈ " + String(data.en).trim().slice(0, 80) + ". " : "") + String(data.meaning || "").slice(0, 600), en: String(data.en || "").slice(0, 80),
-        context: String(data.context || "").slice(0, 400), armenian: String(data.armenian || "").slice(0, 200),
-        armenianAlt: String(data.armenianAlt || "").slice(0, 300),
-        bookId: book ? book.id : "", bookTitle: book ? book.title : "", docKey: doc ? doc.key : "",
-        page: n, section: (sectionFor(n) || {}).name || "", added: prev ? prev.added : Date.now()
-      };
-      loadingRows.delete(lw);
-      try { await store.save(entry); toast("“" + head + "” added to " + (courseMode() ? "Terms" : "Vocabulary") + " · " + (entry.armenian || "")); }
-      catch (e) { setStatus(e && e.code === "quota_exceeded" ? "Your word list is full. Remove some words to add more." : "The word couldn't be saved. Try again in a moment.", true); }
-      renderWords(); renderMarks();
-    } catch (e) {
-      loadingRows.delete(lw); renderWords();
-      const code = e && e.code;
-      const msg = code === "not_granted" ? "Claude wasn't given permission to answer from this page. Try again and allow it when prompted." : code === "rate_limited" ? "Too many lookups in a short time. Wait a minute, then try again." : "Couldn't look up “" + word + "”. Try again.";
-      setStatus(msg, true); toast(msg);
-    }
-  }
-  vForm.addEventListener("submit", e => { e.preventDefault(); const v = vWord.value; vWord.value = ""; lookUp(v); });
-
-  // ---------- General vocabulary (all books, on the library page) ----------
-  const awBody = $("awBody"), awSearch = $("awSearch"), awBook = $("awBook"), awSort = $("awSort");
-  awSort.value = LS.get("tbr.awSort", "new");
-  awSearch.addEventListener("input", renderAllWords); awBook.onchange = renderAllWords;
-  awSort.onchange = () => { LS.set("tbr.awSort", awSort.value); renderAllWords(); };
-  const wBook = w => books.find(b => b.id === (w.bookId || "theban"));
-  const wBookTitle = w => (wBook(w) || {}).title || w.bookTitle || "A removed book";
-  function awList() {
-    const f = awSearch.value.trim().toLowerCase(), bsel = awBook.value;
-    let list = words.filter(w => !bsel || (w.bookId || "theban") === bsel)
-      .filter(w => !f || [w.word, w.meaning, w.armenian, w.armenianAlt, wBookTitle(w)].join(" ").toLowerCase().includes(f));
-    if (awSort.value === "az") list.sort((a, b) => (a.word || "").localeCompare(b.word || ""));
-    else if (awSort.value === "book") list.sort((a, b) => wBookTitle(a).localeCompare(wBookTitle(b)) || (a.word || "").localeCompare(b.word || ""));
-    else list.sort((a, b) => (b.added || 0) - (a.added || 0));
-    return list;
-  }
-  function renderAllWords() {
-    const nb = new Set(words.map(w => w.bookId || "theban")).size;
-    $("allWordsN").textContent = words.length;
-    if ($("wordsView").hidden) return;
-    const keep = awBook.value;
-    awBook.textContent = "";
-    const o0 = document.createElement("option"); o0.value = ""; o0.textContent = "All books"; awBook.appendChild(o0);
-    Array.from(new Set(words.map(w => w.bookId || "theban"))).map(id => ({ id, t: (books.find(b => b.id === id) || {}).title || (words.find(w => (w.bookId || "theban") === id) || {}).bookTitle || "A removed book" }))
-      .sort((a, b) => a.t.localeCompare(b.t)).forEach(x => { const o = document.createElement("option"); o.value = x.id; o.textContent = x.t + " (" + words.filter(w => (w.bookId || "theban") === x.id).length + ")"; awBook.appendChild(o); });
-    awBook.value = Array.from(awBook.options).some(o => o.value === keep) ? keep : "";
-    $("allWordsSummary").textContent = words.length ? words.length + (words.length === 1 ? " word" : " words") + " from " + nb + (nb === 1 ? " book" : " books") : "Words you look up in any book collect here.";
-    const list = awList();
-    awBody.textContent = "";
-    let lastBook = null;
-    for (const w of list) {
-      if (awSort.value === "book" && wBookTitle(w) !== lastBook) {
-        lastBook = wBookTitle(w);
-        const g = document.createElement("tr"); g.className = "grp"; const td = document.createElement("td"); td.colSpan = 5; td.textContent = lastBook; g.appendChild(td); awBody.appendChild(g);
-      }
-      const tr = document.createElement("tr");
-      const t1 = document.createElement("td"); t1.className = "w";
-      const mk = document.createElement("span"); mk.className = "mk"; t1.appendChild(mk); t1.appendChild(document.createTextNode(w.word));
-      if (w.pos) { const s2 = document.createElement("span"); s2.className = "pos"; s2.textContent = w.pos; t1.appendChild(s2); }
-      try { t1.appendChild(levelDots(w)); } catch (e) {}
-      const t2 = document.createElement("td"); t2.className = "m"; t2.textContent = w.meaning || "";
-      if (w.context) { const s2 = document.createElement("span"); s2.className = "ctx"; s2.textContent = w.context; t2.appendChild(s2); }
-      const t3 = document.createElement("td"); t3.className = "hy"; t3.lang = "hy"; t3.textContent = w.armenian || "";
-      if (w.armenianAlt) { const s2 = document.createElement("span"); s2.className = "alt"; s2.textContent = w.armenianAlt; t3.appendChild(s2); }
-      const t4 = document.createElement("td"); t4.className = "bk";
-      const bb = wBook(w);
-      if (bb) {
-        const go2 = document.createElement("button"); go2.type = "button"; go2.textContent = bb.title;
-        go2.title = "Open the book at this page";
-        go2.onclick = () => openBook(bb.id, w.docKey || undefined, w.page || undefined);
-        t4.appendChild(go2);
-        if (w.page) t4.appendChild(document.createTextNode("p. " + w.page + (w.section ? " · " + w.section : "")));
-      } else t4.textContent = wBookTitle(w);
-      const t5 = document.createElement("td");
-      const del = document.createElement("button"); del.className = "del"; del.type = "button"; del.textContent = "×"; del.setAttribute("aria-label", "Remove " + w.word);
-      del.onclick = async () => { try { await store.remove(w.id); } catch (e) { $("awStatus").textContent = "That word couldn't be removed. Try again."; } };
-      t5.appendChild(del);
-      tr.append(t1, t2, t3, t4, t5); awBody.appendChild(tr);
-    }
-    $("awEmpty").hidden = list.length > 0;
-    if (!list.length && words.length) $("awEmpty").textContent = "No words match. Clear the search or choose All books.";
-  }
-  $("awCopy").onclick = async () => {
-    const list = awList();
-    if (!list.length) { $("awStatus").textContent = "There are no words to copy yet."; return; }
-    const rows = list.map(w => [w.word, w.meaning, w.armenian + (w.armenianAlt ? " (" + w.armenianAlt + ")" : ""), wBookTitle(w), w.page ? "p. " + w.page : ""].join("\t"));
-    try { await navigator.clipboard.writeText(["Word\tMeaning\tArmenian\tBook\tPage"].concat(rows).join("\n")); $("awStatus").textContent = "Copied " + list.length + " words. You can paste them into a spreadsheet."; }
-    catch (e) { $("awStatus").textContent = "Copying isn't allowed here. Select the table and copy it instead."; }
-  };
-  $("vCopy").onclick = async () => {
-    const bid = book ? book.id : null, all = false;
-    const list = words.filter(w => all || (w.bookId || "theban") === bid).sort((a, b) => (a.added || 0) - (b.added || 0));
-    if (!list.length) { setStatus("There are no words to copy yet."); return; }
-    const rows = list.map(w => [w.word, w.meaning, w.armenian + (w.armenianAlt ? " (" + w.armenianAlt + ")" : ""), w.bookTitle || "", w.page ? "p. " + w.page : ""].join("\t"));
-    try { await navigator.clipboard.writeText(["Word\tMeaning\tArmenian\tBook\tPage"].concat(rows).join("\n")); setStatus("Copied " + list.length + " words. You can paste them into a spreadsheet."); }
-    catch (e) { setStatus("Copying isn't allowed here. Select the table and copy it instead.", true); }
-  };
-
   // ---------- Marks ----------
   const markBtn = $("markBtn"), layer = $("markLayer");
   const mList = $("mList"), mEmpty = $("mEmpty"), mStatus = $("mStatus"), mScope = $("mScope"), mFilter = $("mFilter");
-  let marks = [], markStore = null, markMode = false, markColor = LS.get("tbr.color", "yellow");
+  let marks = [], markStore = null, markMode = false, markColor = LS.get("tbr.color", "green");
   const setMStatus = (t, err) => { mStatus.textContent = t || ""; mStatus.classList.toggle("err", !!err); };
-  const courseMode = () => !!book && isCourseItem(book);
-  const catsNow = () => (courseMode() ? CCATS : CATS);
+  const courseMode = () => true;
+  const catsNow = () => CCATS;
   function setColor(c) {
-    markColor = CATS[c] && c !== "yellow" ? c : "green"; LS.set("tbr.color", markColor);
-    const cm = courseMode();
-    document.querySelectorAll(".sw").forEach(b => { b.setAttribute("aria-checked", String(b.dataset.c === markColor)); b.title = cm ? CCATS[b.dataset.c].label + ": " + CCATS[b.dataset.c].hint : BOOK_SW_TITLES[b.dataset.c]; });
-    $("catLabel").textContent = catsNow()[markColor].label;
+    markColor = CCATS[c] && c !== "yellow" ? c : "green"; LS.set("tbr.color", markColor);
+    document.querySelectorAll(".sw").forEach(b => { b.setAttribute("aria-checked", String(b.dataset.c === markColor)); b.title = CCATS[b.dataset.c].label + ": " + CCATS[b.dataset.c].hint; });
+    $("catLabel").textContent = CCATS[markColor].label;
   }
   document.querySelectorAll(".sw").forEach(b => b.onclick = () => { setColor(b.dataset.c); if (pdf && !markMode) setMarkMode(true); });
   setColor(markColor);
   function setMarkMode(on) { markMode = on && !!pdf; document.body.classList.toggle("marking-on", markMode); markBtn.setAttribute("aria-pressed", String(markMode)); sheet.classList.toggle("marking", markMode); $("scrollDoc").classList.toggle("marking", markMode); }
   markBtn.onclick = () => setMarkMode(!markMode);
 
-  const here = m => (m.bookId || "theban") === (book && book.id) && (m.docKey || "theban-main") === (doc && doc.key) && (m.page === current || shown(m.page) === current);
-  const onPage = (m, n) => (m.bookId || "theban") === (book && book.id) && (m.docKey || "theban-main") === (doc && doc.key) && m.page === n;
+  const here = m => m.bookId === (book && book.id) && m.docKey === (doc && doc.key) && (m.page === current || shown(m.page) === current);
+  const onPage = (m, n) => m.bookId === (book && book.id) && m.docKey === (doc && doc.key) && m.page === n;
   function addHl(cls, r, id, title, onclick, into) {
     const d = document.createElement("div"); d.className = "hl " + cls;
     d.style.left = (r.x * 100) + "%"; d.style.top = (r.y * 100) + "%"; d.style.width = (r.w * 100) + "%"; d.style.height = (r.h * 100) + "%";
@@ -6657,7 +6277,7 @@ body.inking-on .hl { pointer-events: none; }
   { let mz; window.addEventListener("resize", () => { clearTimeout(mz); mz = setTimeout(() => { try { syncMargin(); } catch (e) {} }, 120); }); }
   function syncMargin() {
     const rdr = document.querySelector(".reader"), had = rdr.classList.contains("has-margin");
-    const n = book && doc && pdf && isPdf(doc) ? marks.filter(m => noted(m) && (m.bookId || "theban") === book.id && (m.docKey || "theban-main") === doc.key).length : 0;
+    const n = book && doc && pdf && isPdf(doc) ? marks.filter(m => noted(m) && m.bookId === book.id && m.docKey === doc.key).length : 0;
     const avail = n > 0 && stage.clientWidth >= 1100 && !$("readView").hidden; // room for the slide plus the 288px notes column
     const on = avail && !marginMin;
     rdr.classList.toggle("has-margin", on);
@@ -6677,9 +6297,9 @@ body.inking-on .hl { pointer-events: none; }
   }
   function drawMargin(list, into) {
     if (!document.querySelector(".reader").classList.contains("has-margin")) return;
-    const cm = courseMode(), cards = [];
+    const cards = [];
     for (const m of list.filter(noted).sort((a, b) => a.y - b.y)) {
-      const c = m.color || "yellow", cat = (cm ? CCATS : CATS)[c] || {};
+      const c = m.color || "green", cat = CCATS[c] || CCATS.green;
       const ln = document.createElement("div"); ln.className = "mline";
       ln.style.top = ((m.y + Math.min(m.h, 0.04) / 2) * 100) + "%"; ln.style.left = ((m.x + m.w) * 100) + "%"; ln.style.width = "calc(" + ((1 - m.x - m.w) * 100) + "% + 24px)";
       into.appendChild(ln);
@@ -6777,47 +6397,14 @@ body.inking-on .hl { pointer-events: none; }
     if (!book || !doc) return;
     const addHl0 = addHl;
     const addHlx = (a, b, c, d2, e) => addHl0(a, b, c, d2, e, into);
-    const current = n;
     const layerSeq = (into._seq = (into._seq || 0) + 1);
-    const cmode = courseMode();
     for (const m of marks.filter(m => onPage(m, n) || (vis() && m.page !== n && frameEnd[m.page] === n && onPage(m, m.page)))) {
-      const c = m.color || "yellow";
-      if (cmode) {
-        const d = addHlx("cm c-" + c, m, m.id, CCATS[c].label + (m.note ? " · has a note" : "") + " (tap to open)", () => focusMark(m.id));
-        const tg = document.createElement("span"); tg.className = "ctag"; tg.textContent = CCATS[c].short + (m.note ? " ✎" : ""); d.appendChild(tg);
-        continue;
-      }
-      const d = addHlx("c-" + c, m, m.id, m.note ? "Note: " + m.note : CATS[c].label, () => focusMark(m.id));
-      if (m.note && !document.querySelector(".reader").classList.contains("has-margin")) { const dot = document.createElement("span"); dot.className = "dot"; dot.textContent = "✎"; d.appendChild(dot); }
+      const c = m.color || "green", cat = CCATS[c] || CCATS.green;
+      const d = addHlx("cm c-" + c, m, m.id, cat.label + (m.note ? " · has a note" : "") + " (tap to open)", () => focusMark(m.id));
+      const tg = document.createElement("span"); tg.className = "ctag"; tg.textContent = cat.short + (m.note ? " ✎" : ""); d.appendChild(tg);
     }
     drawMargin(marks.filter(m => onPage(m, n)), into);
     drawBadges(n, into, layerSeq);
-    if (!vShow.checked) return;
-    // Vocabulary words: boxes you marked, plus every other place the word appears on this page
-    const placed = [];
-    for (const w of words) {
-      for (const bx of w.boxes || []) {
-        if (bx.bookId === book.id && bx.docKey === doc.key && bx.page === current) { addHlx("c-blue vocab", bx, null, w.word + " · " + (w.armenian || ""), () => flashWord(w.id)); placed.push(bx); }
-      }
-    }
-    if (!pdf) return;
-    const items = await pageItems(current);
-    if (layerSeq !== into._seq) return;
-    const overlaps = r => placed.some(p => !(r.x + r.w < p.x || p.x + p.w < r.x || r.y + r.h < p.y || p.y + p.h < r.y));
-    for (const w of words) {
-      const forms = (w.forms && w.forms.length ? w.forms : [w.word]).filter(f => f && f.length > 1);
-      if (!forms.length) continue;
-      const re = new RegExp("(^|[^\\p{L}])(" + forms.map(f => f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")(?=[^\\p{L}]|$)", "giu");
-      for (const it of items) {
-        re.lastIndex = 0; let m;
-        while ((m = re.exec(it.s))) {
-          const start = m.index + m[1].length, len = m[2].length, cw = (it.r - it.l) / Math.max(1, it.s.length);
-          const r = { x: it.l + start * cw - 0.002, y: it.t - 0.002, w: len * cw + 0.004, h: (it.b - it.t) + 0.005 };
-          if (!overlaps(r)) { addHlx("c-blue vocab", r, null, w.word + " · " + (w.armenian || ""), () => flashWord(w.id)); placed.push(r); }
-          if (re.lastIndex === m.index) re.lastIndex++;
-        }
-      }
-    }
   }
 
   function focusMark(id) {
@@ -6849,16 +6436,13 @@ body.inking-on .hl { pointer-events: none; }
       const n = draftPage;
       const text = await textInRect(n, r);
       const box = { bookId: book.id, docKey: doc.key, page: n, x: +r.x.toFixed(4), y: +r.y.toFixed(4), w: +r.w.toFixed(4), h: +r.h.toFixed(4) };
-      if (markColor === "blue" && !courseMode()) {
-        lookUp(text || "", box, n); return;
-        lookUp(text, box, n); return;
-      }
-      let color = markColor;
-      if (courseMode()) { color = await pickIntent(el, r); if (!color) return; if (color === "term") { lookUp(text || "", box, n); return; } setColor(color); }
+      const color = await pickIntent(el, r);
+      if (!color) return;
+      setColor(color);
       const m = Object.assign({ id: rid("m-"), section: (sectionFor(n) || {}).name || "", bookTitle: book.title, color, text, note: "", added: Date.now() }, box);
       marks = marks.concat([m]); renderMarks(); renderMarkList(); updateCounts();
-      toast("Added to Marks · " + catsNow()[color].label, 1800);
-      if (courseMode() && color === "blue") setTimeout(() => autoExplain(m.id), 350);
+      toast("Added to Marks · " + CCATS[color].label, 1800);
+      if (color === "blue") setTimeout(() => autoExplain(m.id), 350);
       await markReady;
       try { await markStore.save(m); setMStatus(""); }
       catch (err) { setMStatus(err && err.code === "quota_exceeded" ? "You've reached the limit for saved marks. Delete some to add more." : "That mark couldn't be saved. Try again.", true); }
@@ -6880,7 +6464,6 @@ body.inking-on .hl { pointer-events: none; }
         if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(null); }
         const hit = Object.entries(CCATS).find(([, k]) => k.key === e.key);
         if (hit) { e.preventDefault(); e.stopPropagation(); finish(hit[0]); }
-        else if (e.key === "4") { e.preventDefault(); e.stopPropagation(); finish("term"); }
       };
       const onOut = e => { if (!pop.contains(e.target)) finish(null); };
       for (const [c, k] of Object.entries(CCATS)) {
@@ -6890,8 +6473,6 @@ body.inking-on .hl { pointer-events: none; }
         b.title = k.hint; b.onclick = e => { e.stopPropagation(); finish(c); };
         pop.appendChild(b);
       }
-      { const b = document.createElement("button"); b.type = "button"; b.className = "ip ip-term"; b.innerHTML = '<i class="dotc"></i><span>Term</span><kbd>4</kbd>'; b.title = "A technical word: look it up with its English and Armenian equivalents";
-        b.onclick = e => { e.stopPropagation(); finish("term"); }; pop.appendChild(b); }
       setTimeout(() => { document.addEventListener("keydown", onKey, true); document.addEventListener("pointerdown", onOut, true); (pop.querySelector(".ip.c-" + markColor) || pop.querySelector(".ip")).focus(); }, 0);
     });
   }
@@ -7261,64 +6842,21 @@ body.inking-on .hl { pointer-events: none; }
   }
   function renderMarkList0() {
     if (!mScope) return;
-    { const cm = courseMode(), noun = cm && book ? KINDS[book.kind].noun : "book"; const o = mScope.querySelector('option[value="book"]'), a = mScope.querySelector('option[value="all"]'); if (o) o.textContent = cm ? "This " + (noun === "lecture notes" ? "lecture" : noun) : "This book"; if (a) a.textContent = cm ? "All my material" : "All books"; }
-    if (courseMode()) return renderCourseMarks();
-    const scope = mScope.value, f = mFilter.value.trim().toLowerCase(), bid = book ? book.id : null;
-    const list = marks
-      .filter(m => scope === "all" || (scope === "page" ? here(m) : (m.bookId || "theban") === bid))
-      .filter(m => !f || ((m.text || "") + " " + (m.note || "")).toLowerCase().includes(f))
-      .sort((a, b) => ((a.bookTitle || "").localeCompare(b.bookTitle || "")) || a.page - b.page || a.y - b.y);
-    mList.textContent = "";
-    for (const c of ["blue", "green", "pink"]) {
-      const items = list.filter(m => (m.color || "green") === c);
-      if (!items.length) continue;
-      const sec = document.createElement("div"); sec.className = "mcat";
-      const h = document.createElement("h4"); const dot = document.createElement("span"); dot.className = "dotc c-" + c;
-      const sm = document.createElement("small"); sm.textContent = "· " + items.length;
-      h.append(dot, c === "blue" ? "Older blue marks" : CATS[c].label, sm); sec.appendChild(h);
-      for (const m of items) sec.appendChild(markItem(m, scope === "all"));
-      mList.appendChild(sec);
-    }
-    if (list.length) mEmpty.hidden = true;
-    else if (marks.length && (f || scope !== "book")) { mEmpty.hidden = false; mEmpty.textContent = "No marks match. Try another view or clear the search."; }
-    else { mEmpty.hidden = false; mEmpty.innerHTML = "Pick a colour in the top bar, then drag across the page:<br><b>green</b> for a name or one-word idea, <b>yellow</b> for a long passage, <b>pink</b> for a phrase to remember. <b>Blue</b> sends a word to Vocabulary.<br>Shortcut keys 1–4 pick the colour."; }
-    mList.querySelectorAll("textarea.mnote").forEach(growNote);
-    updateCounts();
-  }
-  function markItem(m, showBook) {
-    const el = document.createElement("div"); el.className = "mitem c-" + (m.color || "yellow"); el.dataset.id = m.id;
-    const head = document.createElement("div"); head.className = "mhead";
-    const pg = document.createElement("button"); pg.className = "linkbtn"; pg.type = "button";
-    const pp = (m.bookId || "theban") === "theban" && m.page > 24 ? " (book " + (m.page - 24) + ")" : "";
-    pg.textContent = (showBook && m.bookTitle ? m.bookTitle + " · " : "") + "p. " + m.page + pp + (m.section ? " · " + m.section : "");
-    pg.title = "Go to this page"; pg.onclick = () => { goTo(m.bookId || "theban", m.docKey || "theban-main", m.page); flashHl(m.id); };
-    const del = document.createElement("button"); del.className = "del"; del.type = "button"; del.textContent = "×";
-    del.setAttribute("aria-label", "Delete this mark"); del.onclick = () => removeMark(m.id);
-    head.append(pg, del);
-    const tx = document.createElement("div"); tx.className = "mtext" + (m.text ? "" : " none");
-    tx.textContent = m.text || "Marked area (no readable text found here)";
-    const note = document.createElement("textarea"); note.className = "mnote"; note.rows = 1;
-    note.placeholder = "Add a note…"; note.value = m.note || ""; note.setAttribute("aria-label", "Note for this mark");
-    wireNote(m, note, 2000);
-    const act = document.createElement("div"); act.className = "mactions";
-    const askB = document.createElement("button"); askB.className = "linkbtn"; askB.type = "button"; askB.textContent = "Ask Claude about this";
-    askB.onclick = () => askAboutMark(m);
-    const sel = document.createElement("select"); sel.setAttribute("aria-label", "Move to another list");
-    [["green", "Names & ideas"], ["yellow", "Passages"], ["pink", "To remember"]].forEach(([v, l]) => { const o = document.createElement("option"); o.value = v; o.textContent = "Move to: " + l; sel.appendChild(o); });
-    if (m.color === "blue") { const o = document.createElement("option"); o.value = "blue"; o.textContent = "Move to: …"; sel.prepend(o); }
-    sel.value = m.color || "yellow";
-    sel.onchange = () => saveMark(m.id, { color: sel.value });
-    const toVocab = document.createElement("button"); toVocab.className = "linkbtn"; toVocab.type = "button"; toVocab.textContent = "Add to Vocabulary";
-    toVocab.hidden = !m.text || m.text.length > 60 || (book && isCourseItem(book));
-    toVocab.onclick = () => { if (here(m) || (m.bookId || "theban") === (book && book.id)) lookUp(m.text, { bookId: m.bookId || "theban", docKey: m.docKey || "theban-main", page: m.page, x: m.x, y: m.y, w: m.w, h: m.h }); };
-    const aiNote = document.createElement("button"); aiNote.className = "linkbtn"; aiNote.type = "button"; aiNote.textContent = m.note ? "Rewrite note with Claude" : "Write note with Claude";
-    aiNote.onclick = () => writeMarkNote(m, note, aiNote);
-    act.append(aiNote, askB, toVocab, sel);
-    el.append(head, tx, note, act);
-    return el;
+    { const noun = book && KINDS[book.kind] ? KINDS[book.kind].noun : "file"; const o = mScope.querySelector('option[value="book"]'), a = mScope.querySelector('option[value="all"]'); if (o) o.textContent = "This " + (noun === "lecture notes" ? "lecture" : noun); if (a) a.textContent = "All my material"; }
+    return renderCourseMarks();
   }
   // ---------- Marks for course material: a picture of the marked area, study categories, Claude explanations ----------
+  const SNAP_MAX = 60;
   const snapCache = new Map(), snapDocs = new Map();
+  function snapTouch(k, val) {
+    snapCache.delete(k);
+    snapCache.set(k, val);
+    while (snapCache.size > SNAP_MAX) {
+      const [oldK, oldV] = snapCache.entries().next().value;
+      snapCache.delete(oldK);
+      Promise.resolve(oldV).then(r => { if (r && r.url) try { URL.revokeObjectURL(r.url); } catch (e) {} });
+    }
+  }
   async function pdfFor(bid, key) {
     if (pdf && doc && doc.key === key) return pdf;
     if (snapDocs.has(key)) return snapDocs.get(key);
@@ -7330,7 +6868,7 @@ body.inking-on .hl { pointer-events: none; }
   }
   async function snapOf(m, maxW) {
     const k = [m.id, m.x, m.y, m.w, m.h].join(":");
-    if (snapCache.has(k)) return snapCache.get(k);
+    if (snapCache.has(k)) { const hit = snapCache.get(k); snapTouch(k, hit); return hit; }
     const job = (async () => {
       const d = await pdfFor(m.bookId, m.docKey); if (!d) return null;
       const pg = await d.getPage(m.page), v1 = pg.getViewport({ scale: 1 });
@@ -7343,7 +6881,7 @@ body.inking-on .hl { pointer-events: none; }
       const blob = await new Promise(r => cv.toBlob(r, "image/png")); cv.width = 0;
       return blob ? { blob, url: URL.createObjectURL(blob) } : null;
     })().catch(() => null);
-    snapCache.set(k, job);
+    snapTouch(k, job);
     const out = await job; if (!out) snapCache.delete(k); return out;
   }
   function renderCourseMarks() {
@@ -7486,14 +7024,14 @@ body.inking-on .hl { pointer-events: none; }
   async function writeMarkNote(m, ta, btn) {
     const sample = await getSample();
     if (!sample) { setMStatus("Claude isn't available in this view. Open this page on claude.ai while signed in.", true); return; }
-    const b = books.find(x => x.id === (m.bookId || "theban")) || book;
+    const b = books.find(x => x.id === m.bookId) || book;
     btn.disabled = true; const old = ta.value; ta.value = ""; ta.placeholder = "Claude is writing a note…"; ta.classList.add("pending");
     let pageCtx = "", nimgs = null;
     try {
       const slots = await imageSlots(sample);
       if (slots) {
         nimgs = [];
-        const sn = await snapOf(Object.assign({}, m, { bookId: m.bookId || "theban", docKey: m.docKey || "theban-main" }), 1200); if (sn) nimgs.push(sn.blob);
+        const sn = await snapOf(m, 1200); if (sn) nimgs.push(sn.blob);
         if (slots >= 2 && pdf && here(m)) { const pj = await pageJpeg(pdf, m.page); if (pj) nimgs.push(pj); }
         if (!nimgs.length) nimgs = null;
       }
@@ -7523,12 +7061,12 @@ body.inking-on .hl { pointer-events: none; }
   }
   function askAboutMark(m) {
     const away = !here(m);
-    if (away) goTo(m.bookId || "theban", m.docKey || "theban-main", m.page);
+    if (away) goTo(m.bookId, m.docKey, m.page);
     if (isPhone()) openSide(false);
     const q = m.text ? "Explain this, which I marked on page " + m.page + ":\n\"" + m.text + "\"" + (m.note ? "\nMy note: " + m.note : "") : "Explain the part of page " + m.page + " I marked." + (m.note ? " My note: " + m.note : "");
     setTimeout(() => ask(q), away ? 600 : 0);
   }
-  const markReady = makeStore("marks", "tbr.marks", items => { marks = items.map(m => (!m.color || m.color === "yellow") ? Object.assign({}, m, { color: "green" }) : m); renderMarks(); renderMarkList(); try { p2Remark(); } catch (e) {} if (typeof renderSlider === "function") try { renderSlider(); } catch (e) {} },
+  const markReady = makeStore("marks", "tbr.marks", items => { marks = items.map(m => (!m.color || m.color === "yellow") ? Object.assign({}, m, { color: "green" }) : m); renderMarks(); renderMarkList(); try { p2Remark(); } catch (e) {} if (typeof renderSlider === "function") try { renderSlider(); } catch (e) {} try { syncReviewButtons(); } catch (e) {} },
     () => setMStatus("Your saved marks couldn't be loaded right now. New marks are kept in this browser.", true)).then(s => (markStore = s));
 
   // ---------- Materials ----------
@@ -8427,7 +7965,7 @@ body.inking-on .hl { pointer-events: none; }
 
   // ---------- Spaced repetition (SM-2 style, per word, saved with the word) ----------
   const isDue = w => !w.srs || (w.srs.due || 0) <= Date.now();
-  const dueWords = list => (list || words).filter(w => w && w.word && isDue(w));
+  const dueWords = list => (list || learnCards()).filter(w => w && w.word && isDue(w));
   function rdLevel(w) { const s = w.srs; if (!s || !s.reps) return 0; const iv = s.ivl || 0; return iv >= 21 ? 4 : iv >= 7 ? 3 : iv >= 2 ? 2 : 1; }
   function fmtIvl(d) { const m = d * 1440; return m < 60 ? Math.max(1, Math.round(m)) + " min" : d < 1 ? Math.round(d * 24) + " h" : d < 30 ? Math.round(d) + " d" : d < 365 ? Math.round(d / 30) + " mo" : (d / 365).toFixed(1) + " y"; }
   function fmtWhen(ts) { const d = (ts - Date.now()) / RD_DAY; return d <= 0 ? "now" : "in " + fmtIvl(d); }
@@ -8460,24 +7998,24 @@ body.inking-on .hl { pointer-events: none; }
   }
   let rv = null;
   function startReview(opts) {
-    const pool = (opts && opts.bookId ? words.filter(w => (w.bookId || "theban") === opts.bookId) : words).filter(w => w && w.word).concat(learnCards(opts && opts.bookId));
-    if (!pool.length) { rdSay("No cards yet. Mark something as Learn, or add a term, first."); return; }
+    const pool = learnCards(opts && opts.bookId);
+    if (!pool.length) { rdSay("No flashcards yet. Mark something as Learn on a slide first."); return; }
     const byDue = (a, b) => ((a.srs && a.srs.due) || 0) - ((b.srs && b.srs.due) || 0);
     let queue = dueWords(pool).sort(byDue), extra = false;
     if (!queue.length) { queue = pool.slice().sort(byDue).slice(0, 20); extra = true; }
     queue = queue.slice(0, 50);
     closeCmdk();
     const ov = document.createElement("div"); ov.className = "overlay"; ov.id = "rvOv";
-    ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", "Review vocabulary");
+    ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", "Review flashcards");
     ov.addEventListener("click", e => { if (e.target === ov) closeReview(); });
     document.body.appendChild(ov);
-    rv = { ov, queue, i: 0, shown: false, done: 0, firstOk: 0, seen: new Set(), total: queue.length, extra, rev: LS.get("tbr.rvDir", "en") === "hy", prev: document.activeElement, bookId: opts && opts.bookId };
+    rv = { ov, queue, i: 0, shown: false, done: 0, firstOk: 0, seen: new Set(), total: queue.length, extra, prev: document.activeElement, bookId: opts && opts.bookId };
     paintReview();
   }
   function closeReview() {
     if (!rv) return;
     const pf = rv.prev; rv.ov.remove(); rv = null;
-    try { renderAllWords(); renderWords(); refreshHome(); } catch (e) {}
+    try { syncReviewButtons(); refreshHome(); } catch (e) {}
     if (pf && pf.focus) try { pf.focus(); } catch (e) {}
   }
   function paintReview() {
@@ -8486,25 +8024,22 @@ body.inking-on .hl { pointer-events: none; }
     const pct = Math.round(Math.min(R.done, R.total) / Math.max(1, R.total) * 100);
     let h = '<div class="rv"><div class="top"><button class="btn icon" type="button" data-a="close" aria-label="Close review">' + rdIcon("x") + '</button>' +
       '<div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></div>' +
-      '<span>' + Math.min(R.done, R.total) + ' / ' + R.total + '</span>' +
-      '<button class="btn" type="button" data-a="dir" title="Switch which side you see first">' + (R.rev ? "Armenian → English" : "English → Armenian") + '</button></div>';
+      '<span>' + Math.min(R.done, R.total) + ' / ' + R.total + '</span></div>';
     if (!w) {
       const acc = R.seen.size ? Math.round(R.firstOk / R.seen.size * 100) : 0;
-      const nextDue = words.filter(x => x.srs && x.srs.due > Date.now()).sort((a, b) => a.srs.due - b.srs.due)[0];
-      const more = dueWords(R.bookId ? words.filter(x => (x.bookId || "theban") === R.bookId) : words).length;
-      h += '<div class="card2 done"><div class="from">Session complete</div><b>' + R.seen.size + (R.seen.size === 1 ? ' word' : ' words') + '</b>' +
+      const allCards = learnCards(R.bookId);
+      const nextDue = allCards.filter(x => x.srs && x.srs.due > Date.now()).sort((a, b) => a.srs.due - b.srs.due)[0];
+      const more = dueWords(allCards).length;
+      h += '<div class="card2 done"><div class="from">Session complete</div><b>' + R.seen.size + (R.seen.size === 1 ? ' card' : ' cards') + '</b>' +
         '<p style="margin:0;color:var(--text-2)">' + acc + '% remembered on the first try.' + (nextDue ? ' Next review ' + rdEsc(fmtWhen(nextDue.srs.due)) + '.' : '') + '</p>' +
         '<div class="acts2" style="display:flex;gap:8px;justify-content:center;margin-top:8px">' + (more ? '<button class="btn solid" type="button" data-a="more">Review ' + more + ' more</button>' : '') + '<button class="btn outline" type="button" data-a="close">Done</button></div></div>';
     } else {
-      const bk = wBook(w), from = [bk ? bk.title : (w.bookTitle || ""), w.page ? "p. " + w.page : ""].filter(Boolean).join(" · ");
-      const front = R.rev ? (w.armenian || w.word) : w.word;
-      h += '<div class="card2"><div class="from">' + rdEsc(from || "Vocabulary") + (R.extra ? ' · extra practice' : '') + '</div>' +
-        '<div class="word' + (R.rev ? ' hy" lang="hy' : '') + '">' + rdEsc(front) + '</div>' + (w.pos && !R.rev ? '<div class="pos2">' + rdEsc(w.pos) + '</div>' : '');
+      const bk = books.find(b => b.id === w.bookId), from = [bk ? bk.title : (w.bookTitle || ""), w.page ? "p. " + w.page : ""].filter(Boolean).join(" · ");
+      h += '<div class="card2"><div class="from">' + rdEsc(from || "Flashcards") + (R.extra ? ' · extra practice' : '') + '</div>' +
+        '<div class="word">' + rdEsc(w.word) + '</div>';
       if (R.shown) {
-        h += '<div class="back">' + (R.rev ? '<div class="arm" style="font-family:var(--font-display);font-size:24px">' + rdEsc(w.word) + (w.pos ? ' <small style="display:inline;font-style:italic">' + rdEsc(w.pos) + '</small>' : '') + '</div>' : '') +
-          (w.mark ? '<img class="rvsnap" alt="The area you marked">' : '') + (w.meaning ? '<div class="mean' + (w.mark ? ' mdtext' : '') + '">' + (w.mark ? md(w.meaning) : rdEsc(w.meaning)) + '</div>' : '') +
-          (!R.rev && w.armenian ? '<div class="arm" lang="hy">' + rdEsc(w.armenian) + (w.armenianAlt ? '<small>' + rdEsc(w.armenianAlt) + '</small>' : '') + '</div>' : '') +
-          (w.context ? '<div class="cx">' + rdEsc(w.context) + '</div>' : '') + '</div>';
+        h += '<div class="back">' +
+          (w.mark ? '<img class="rvsnap" alt="The area you marked">' : '') + (w.meaning ? '<div class="mean mdtext">' + md(w.meaning) + '</div>' : '') + '</div>';
       }
       h += '</div>';
       if (!R.shown) h += '<button class="btn solid reveal" type="button" data-a="show">Show answer <kbd>Space</kbd></button>';
@@ -8512,7 +8047,7 @@ body.inking-on .hl { pointer-events: none; }
         h += '<div class="grades">' + [[1, "Again"], [2, "Hard"], [3, "Good"], [4, "Easy"]].map(([g, l]) =>
           '<button type="button" class="g' + g + '" data-g="' + g + '">' + l + '<small>' + fmtIvl(srsNext(w.srs, g).ivl) + ' · ' + g + '</small></button>').join("") + '</div>';
       }
-      h += '<div class="hintk">' + (R.shown ? 'How well did you know it? Press 1–4.' : 'Try to recall the ' + (R.rev ? 'English word' : 'meaning and Armenian') + ', then reveal.') + ' Esc closes.</div>';
+      h += '<div class="hintk">' + (R.shown ? 'How well did you know it? Press 1–4.' : 'Try to recall the answer, then reveal.') + ' Esc closes.</div>';
     }
     h += '</div>';
     ov.innerHTML = h;
@@ -8521,7 +8056,6 @@ body.inking-on .hl { pointer-events: none; }
       const a = b.dataset.a;
       if (a === "close") closeReview();
       else if (a === "show") { R.shown = true; paintReview(); }
-      else if (a === "dir") { R.rev = !R.rev; LS.set("tbr.rvDir", R.rev ? "hy" : "en"); paintReview(); }
       else if (a === "more") { const bid = R.bookId; closeReview(); startReview(bid ? { bookId: bid } : null); }
     });
     ov.querySelectorAll("[data-g]").forEach(b => b.onclick = () => gradeReview(+b.dataset.g));
@@ -8536,7 +8070,7 @@ body.inking-on .hl { pointer-events: none; }
     const nw = Object.assign({}, w, { srs: srsNext(w.srs, g) });
     if (g === 1) R.queue.push(nw); else R.done++;
     R.i++; R.shown = false; paintReview();
-    try { if (nw.mark) await saveMark(nw.mark.id, { srs: nw.srs }); else if (store) await store.save(nw); } catch (e) { rdSay("That review couldn't be saved. Check your connection."); }
+    try { if (nw.mark) await saveMark(nw.mark.id, { srs: nw.srs }); } catch (e) { rdSay("That review couldn't be saved. Check your connection."); }
   }
 
   function refreshHome() {}
@@ -8546,28 +8080,20 @@ body.inking-on .hl { pointer-events: none; }
     try { await navigator.clipboard.writeText(text); (out || rdSay)(okMsg); }
     catch (e) { (out || rdSay)("Copying isn't allowed here. Try again from a click."); }
   }
-  function ankiText(list) {
-    const h = s => esc(String(s || "")).replace(/\t|\n/g, " ");
-    return ["#separator:tab", "#html:true", "#tags column:3"].concat(list.map(w => {
-      const back = [h(w.meaning), w.armenian ? '<span lang="hy">' + h(w.armenian) + (w.armenianAlt ? " (" + h(w.armenianAlt) + ")" : "") + "</span>" : "", w.context ? "<i>" + h(w.context) + "</i>" : ""].filter(Boolean).join("<br>");
-      const tag = (wBookTitle(w) || "vocab").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
-      return [h(w.word) + (w.pos ? " <small>(" + h(w.pos) + ")</small>" : ""), back, tag].join("\t");
-    })).join("\n");
-  }
   function marksMarkdown() {
     const scope = $("mScope").value, bid = book ? book.id : null;
-    const list = marks.filter(m => scope === "all" || (scope === "page" ? here(m) : (m.bookId || "theban") === bid))
+    const list = marks.filter(m => scope === "all" || (scope === "page" ? here(m) : m.bookId === bid))
       .sort((a, b) => (a.bookTitle || "").localeCompare(b.bookTitle || "") || a.page - b.page || a.y - b.y);
     if (!list.length) return "";
     const byBook = new Map();
-    list.forEach(m => { const k = m.bookId || "theban"; if (!byBook.has(k)) byBook.set(k, []); byBook.get(k).push(m); });
+    list.forEach(m => { const k = m.bookId || ""; if (!byBook.has(k)) byBook.set(k, []); byBook.get(k).push(m); });
     const out = [];
     for (const [k, ms] of byBook) {
-      const b = books.find(x => x.id === k), cats = b && isCourseItem(b) ? CCATS : CATS;
-      out.push("# " + ((b && b.title) || ms[0].bookTitle || "Book"), "");
+      const b = books.find(x => x.id === k);
+      out.push("# " + ((b && b.title) || ms[0].bookTitle || "Course file"), "");
       for (const c of ["green", "yellow", "pink", "blue"]) {
-        const items = ms.filter(m => (m.color || "yellow") === c); if (!items.length) continue;
-        out.push("## " + cats[c].label, "");
+        const items = ms.filter(m => (m.color || "green") === c); if (!items.length) continue;
+        out.push("## " + (CCATS[c] || CCATS.green).label, "");
         items.forEach(m => {
           out.push("- **p. " + m.page + "** " + (m.text ? "“" + String(m.text).replace(/\s*\n\s*/g, " ").trim() + "”" : "(area on the page)"));
           if (m.note) out.push(String(m.note).split("\n").map(l => "  " + l).join("\n"));
@@ -8713,41 +8239,34 @@ body.inking-on .hl { pointer-events: none; }
     };
     if (!q) recent.slice(0, 5).forEach(b => L.push(bookItem(b, "Recent")));
     L.push(
-      { g: "Go to", t: "Shelf", s: "Your books", ic: "shelf", run: nav("shelf") },
       { g: "Go to", t: lsUniName(), s: "Your university courses", ic: "note", run: nav("courses") },
       { g: "Go to", t: "My courses", s: "Courses you made yourself", ic: "note", run: nav("mycourses") },
       { g: "Go to", t: "Schedule", s: "Your weekly timetable", ic: "cal", k: "schedule calendar week", run: nav("schedule") },
       { g: "Go to", t: "Study program", s: "Your study plan, credits and documents", ic: "note", k: "program plan module book regulations credits", run: nav("program") },
-      { g: "Go to", t: "Vocabulary", s: words.length + " words from every book", ic: "words", run: nav("words") },
-      { g: "Study", t: "Review vocabulary", s: dueWords().length + " due now · flashcards with spaced repetition", ic: "spark", k: "flashcards anki srs", run: () => startReview() }
+      { g: "Study", t: "Review flashcards", s: dueWords(learnCards()).length + " due now · flashcards with spaced repetition", ic: "spark", k: "flashcards anki srs", run: () => startReview() }
     );
     if (reading) {
       L.push(
         { g: "This document", t: "Ask Claude about this page", s: "Focus the question box", ic: "spark", key: "/", run: () => { closeCmdk(); qBox.focus(); } },
         { g: "This document", t: "Full size", s: "Only the document", ic: "focus", key: "F", run: () => setFocusMode(!document.body.classList.contains("focusmode")) },
-        { g: "This document", t: markMode ? "Stop marking" : "Mark an area", s: "Box anything, then choose Unclear, Learn, Exam or Term", ic: "mark", key: "M", run: () => setMarkMode(!markMode) },
+        { g: "This document", t: markMode ? "Stop marking" : "Mark an area", s: "Box anything, then choose Unclear, Learn or Exam", ic: "mark", key: "M", run: () => setMarkMode(!markMode) },
         { g: "This document", t: drawMode ? "Stop writing" : "Write by hand", s: "Pen, highlighter and eraser on the page", ic: "pen", key: "P", run: () => setDrawMode(!drawMode) },
-        { g: "This document", t: "Open Terms", s: "Technical words with English and Armenian", ic: "words", run: () => openSide(true, "vocab") },
         { g: "This document", t: "Open Marks panel", ic: "marks", run: () => openSide(true, "marks") },
         { g: "This document", t: "Copy marks as Markdown", s: "For notes apps like Obsidian", ic: "note", k: "export", run: async () => { const md0 = marksMarkdown(); if (!md0) rdSay("No marks to copy."); else rdCopy(md0, "Marks copied as Markdown."); } },
-        { g: "This document", t: "Back to library", ic: "shelf", run: () => showView("lib") }
+        { g: "This document", t: "Back to courses", ic: "shelf", run: () => showView("lib") }
       );
-      if (book && words.some(w => (w.bookId || "theban") === book.id)) L.push({ g: "Study", t: "Review words from this book", s: book.title, ic: "words", run: () => startReview({ bookId: book.id }) });
+      if (book && learnCards(book.id).length) L.push({ g: "Study", t: "Review flashcards from this file", s: book.title, ic: "spark", run: () => startReview({ bookId: book.id }) });
     }
     L.push(
       { g: "Study", t: tActive() ? "Stop focus timer" : "Start " + tCfg.focus + "-minute focus session", s: tActive() ? fmtMS(tLeft()) + " left" : tCfg.focus + " minutes", ic: "timer", key: "T", k: "pomodoro timer", run: () => (tActive() ? stopTimer() : startTimer(tCfg.focus)) },
       ...(rdTimer.end ? [{ g: "Study", t: "Pause focus timer", ic: "timer", k: "pomodoro", run: pauseTimer }] : rdTimer.paused ? [{ g: "Study", t: "Resume focus timer", ic: "timer", k: "pomodoro", run: resumeTimer }] : []),
-      ...(!$("readView").hidden ? [{ g: "Study", t: "Focus timer settings", s: "Length, break, presets", ic: "timer", k: "pomodoro configure minutes", run: () => setTimeout(openTMenu, 0) }] : []),
-      { g: "Study", t: "Copy vocabulary for Anki", s: "Tab-separated, imports straight into Anki", ic: "words", k: "export", run: () => rdCopy(ankiText(words), "Copied " + words.length + " words for Anki. In Anki: File › Import, paste into a .txt file first.") },
-      { g: "Add", t: "Add a book", ic: "add", run: () => { nav("shelf")(); openDialog(null); } },
+      ...(!$("readView").hidden ? [{ g: "Study", t: "Focus timer settings", s: "Length, presets", ic: "timer", k: "pomodoro configure minutes", run: () => setTimeout(openTMenu, 0) }] : []),
       { g: "Add", t: "Add a course", ic: "add", run: () => { nav("courses")(); setTimeout(() => $("addBookBtn").click(), 0); } }
     );
     Object.keys(SKIN_NAMES).forEach(k => L.push({ g: "Appearance", t: "Theme: " + SKIN_NAMES[k], ic: "theme", k: "skin background dark light colour color", run: () => setSkin(k) }));
     L.push({ g: "Help", t: "Keyboard shortcuts", ic: "spark", key: "?", run: showKeys });
     if (q) {
-      books.forEach(b => L.push(bookItem(b, isCourse(b) ? "Courses" : isCourseItem(b) ? "Course material" : "Books")));
-      words.forEach(w => L.push({ g: "Words", t: w.word, s: [w.armenian, wBookTitle(w), w.page ? "p. " + w.page : ""].filter(Boolean).join(" · "), ic: "words", k: (w.meaning || "") + " " + (w.armenianAlt || ""),
-        run: () => { const bb = wBook(w); if (bb) openBook(bb.id, w.docKey || undefined, w.page || undefined); else { showView("lib"); showLibSection("words"); } } }));
+      books.forEach(b => L.push(bookItem(b, isCourse(b) ? "Courses" : "Course material")));
     }
     return L;
   }
@@ -8766,7 +8285,7 @@ body.inking-on .hl { pointer-events: none; }
     if (cmdk) { cmdk.inp.focus(); return; }
     const ov = document.createElement("div"); ov.className = "cmdk";
     ov.innerHTML = '<div class="box" role="dialog" aria-modal="true" aria-label="Search and commands"><div class="in">' + rdIcon("search") +
-      '<input type="text" role="combobox" aria-expanded="true" aria-controls="cmdkRes" aria-autocomplete="list" placeholder="Search books, courses, words, or type a command…" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>' +
+      '<input type="text" role="combobox" aria-expanded="true" aria-controls="cmdkRes" aria-autocomplete="list" placeholder="Search courses, files, or type a command…" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>' +
       '<div class="res" id="cmdkRes" role="listbox"></div><div class="foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span><span style="margin-left:auto"><kbd>?</kbd> all shortcuts</span></div></div>';
     document.body.appendChild(ov);
     const inp = ov.querySelector("input"), res = ov.querySelector(".res");
@@ -8821,7 +8340,7 @@ body.inking-on .hl { pointer-events: none; }
       '<h2 id="keysT">Keyboard shortcuts</h2><p>Most of the app can be driven from the keyboard.</p><div class="keys">' +
       '<div><h4>Everywhere</h4><dl><dt>' + k(RD_MOD + " K") + '</dt><dd>Search and commands</dd><dt>' + k("?") + '</dt><dd>This list</dd><dt>' + k("Esc") + '</dt><dd>Close a dialog or menu</dd></dl></div>' +
       '<div><h4>Reading</h4><dl><dt>' + k("←") + k("→") + '</dt><dd>Previous / next page</dd><dt>' + k("+") + k("−") + '</dt><dd>Zoom in / out</dd><dt>' + k("0") + '</dt><dd>Zoom to 100%</dd><dt>' + k("F") + '</dt><dd>Full size</dd><dt>' + k("T") + '</dt><dd>Start / stop the focus timer (click it to set the length)</dd><dt>' + k("/") + '</dt><dd>Ask Claude about the page</dd></dl></div>' +
-      '<div><h4>Marking</h4><dl><dt>' + k("M") + '</dt><dd>Mark on / off</dd><dt>' + k("1") + k("2") + k("3") + k("4") + '</dt><dd>Pick a mark colour and start marking</dd></dl></div>' +
+      '<div><h4>Marking</h4><dl><dt>' + k("M") + '</dt><dd>Mark on / off</dd><dt>' + k("1") + k("2") + k("3") + '</dt><dd>Pick a mark type and start marking</dd></dl></div>' +
       '<div><h4>Flashcard review</h4><dl><dt>' + k("Space") + '</dt><dd>Show the answer</dd><dt>' + k("1") + k("2") + k("3") + k("4") + '</dt><dd>Again · Hard · Good · Easy</dd></dl></div>' +
       '</div></div>';
     const prev = document.activeElement;
@@ -8853,14 +8372,11 @@ body.inking-on .hl { pointer-events: none; }
 
   // ---------- Buttons added to the bars and panels ----------
   document.querySelectorAll(".searchbtn").forEach(b => { b.onclick = openCmdk; const kb = b.querySelector("kbd"); if (kb) kb.textContent = RD_MOD + " K"; b.title = "Search and commands (" + RD_MOD + " K)"; });
-  { const b = $("awReview"); if (b) b.onclick = () => { const bid = $("awBook").value; startReview(bid ? { bookId: bid } : null); }; }
-  { const b = $("awAnki"); if (b) b.onclick = () => { const l = awList(); if (!l.length) { $("awStatus").textContent = "There are no words to copy yet."; return; } rdCopy(ankiText(l), "Copied " + l.length + " words for Anki. Paste them into a .txt file and use File › Import in Anki.", t => { $("awStatus").textContent = t; }); }; }
-  { const b = $("vReview"); if (b) b.onclick = () => startReview(book ? { bookId: book.id } : null); }
   { const b = $("mCopyMd"); if (b) b.onclick = () => { const t = marksMarkdown(); if (!t) { setMStatus("There are no marks to copy here."); return; } rdCopy(t, "Copied as Markdown. Paste into your notes.", m => setMStatus(m)); }; }
   function syncReviewButtons() {
-    const n = dueWords(words.concat(learnCards())).length;
+    const n = dueWords(learnCards()).length;
     const a = $("awReview"); if (a) a.innerHTML = rdIcon("spark") + "Review" + (n ? ' <span class="count">' + n + "</span>" : "");
-    const v = $("vReview"); if (v && book) { const m = dueWords(words.filter(w => (w.bookId || "theban") === book.id).concat(learnCards(book.id))).length; v.textContent = "Review" + (m ? " (" + m + ")" : ""); }
+    const v = $("vReview"); if (v && book) { const m = dueWords(learnCards(book.id)).length; v.textContent = "Review" + (m ? " (" + m + ")" : ""); }
   }
   setInterval(syncReviewButtons, 30000);
 

@@ -1,6 +1,7 @@
 // AI proxy. The browser never sees an API key: it posts a prompt and a task name, the server
 // picks the model for that task (server/models.js, mapped to the user's provider in
 // server/providers.js), adds the key, streams the text back and logs the usage.
+import crypto from "node:crypto";
 import { safeFetch } from "./netguard.js";
 import { cardFor } from "./prompts.js";
 import Anthropic from "@anthropic-ai/sdk";
@@ -11,14 +12,31 @@ import { PROVIDERS, aiSettings, baseFor, keyFor, providerReady, resolveRoute } f
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 export const MAX_IMAGES = 20;
 const MAX_TOKENS = 32000;
+const MAX_TEXT_CHARS = 4 * 1024 * 1024;
+const MAX_IMAGE_CHARS = 15 * 1024 * 1024;
+const MAX_CONCURRENT_AI = 4;
+const OPENAI_OVERALL_MS = 5 * 60e3;
+const OPENAI_IDLE_MS = 60e3;
+const MAX_SSE_BUF = 2 * 1024 * 1024;
+const MAX_REPLY_CHARS = 2 * 1024 * 1024;
 
+const keyHash = key => crypto.createHash("sha256").update(String(key)).digest("hex");
 const clients = new Map();
 function anthropicFor(key) {
-  if (!clients.has(key)) {
-    if (clients.size > 50) clients.clear();
-    clients.set(key, new Anthropic({ apiKey: key, maxRetries: 2 }));
+  const h = keyHash(key);
+  let c = clients.get(h);
+  if (c) {
+    clients.delete(h);
+    clients.set(h, c);
+    return c;
   }
-  return clients.get(key);
+  if (clients.size >= 50) clients.delete(clients.keys().next().value);
+  c = new Anthropic({ apiKey: key, maxRetries: 2 });
+  clients.set(h, c);
+  return c;
+}
+export function evictAnthropicClient(key) {
+  if (key) clients.delete(keyHash(key));
 }
 
 function bad(msg) { return Object.assign(new Error(msg), { status: 400 }); }
@@ -38,12 +56,14 @@ function buildMessages(body) {
     msgs = [{ role: "user", text: prompt, images: [] }];
   } else throw bad("There was nothing to send to the AI.");
   if (msgs[msgs.length - 1].role !== "user") throw bad("The request was malformed. Reload the page and try again.");
+  const totalText = msgs.reduce((n, m) => n + m.text.length, 0);
+  if (totalText > MAX_TEXT_CHARS) throw bad("That's too much text to send at once. Try fewer pages.");
 
   if (images != null) {
     if (!Array.isArray(images)) throw bad("The request was malformed. Reload the page and try again.");
     if (images.length > MAX_IMAGES) throw bad(`The AI can look at up to ${MAX_IMAGES} images at once. Try fewer pages.`);
     msgs[msgs.length - 1].images = images.map(im => {
-      if (!im || !IMAGE_TYPES.has(im.media_type) || typeof im.data !== "string" || !/^[A-Za-z0-9+/=]+$/.test(im.data)) throw bad("One of the images couldn't be read. Try another file.");
+      if (!im || !IMAGE_TYPES.has(im.media_type) || typeof im.data !== "string" || im.data.length > MAX_IMAGE_CHARS || !/^[A-Za-z0-9+/=]+$/.test(im.data)) throw bad("One of the images couldn't be read. Try another file.");
       return { media_type: im.media_type, data: im.data };
     });
   }
@@ -86,6 +106,18 @@ async function runAnthropic({ key, route, msgs, json, signal, onText, partial })
 }
 const normAnthropic = u => ({ input: (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0), output: u.output_tokens || 0, cacheRead: u.cache_read_input_tokens || 0 });
 
+async function readTextBounded(r, maxBytes) {
+  if (!r.body) return "";
+  const chunks = []; let total = 0;
+  for await (const chunk of r.body) {
+    const take = Math.min(chunk.byteLength, maxBytes - total);
+    if (take > 0) chunks.push(chunk.subarray(0, take));
+    total += chunk.byteLength;
+    if (total >= maxBytes) { await r.body.cancel().catch(() => {}); break; }
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 // ---------- OpenAI-compatible (OpenAI, Gemini, OpenRouter, Ollama, ...) ----------
 async function runOpenAI({ key, base, provider, model, task, msgs, json, signal, onText }) {
   const system = systemFor(task, json);
@@ -96,49 +128,93 @@ async function runOpenAI({ key, base, provider, model, task, msgs, json, signal,
       ? [{ type: "text", text: m.text }, ...m.images.map(im => ({ type: "image_url", image_url: { url: `data:${im.media_type};base64,${im.data}` } }))]
       : m.text });
   }
-  // ask for token counts at the end of the stream; a server that rejects the option gets one retry without it
-  const send = withUsage => safeFetch(base + "/chat/completions", {
-    method: "POST", signal, redirect: "error",
-    headers: { "Content-Type": "application/json", Accept: "text/event-stream", ...(key ? { Authorization: "Bearer " + key } : {}) },
-    body: JSON.stringify({ model, messages, stream: true, ...(withUsage ? { stream_options: { include_usage: true } } : {}) })
-  });
-  const errorOf = async r => { let msg = ""; try { const e = await r.json(); msg = (e.error && (e.error.message || e.error)) || e.message || ""; if (Array.isArray(e) && e[0] && e[0].error) msg = e[0].error.message; } catch {} return String(msg || "HTTP " + r.status).slice(0, 300); };
-  let r = await send(true);
-  if (r.status === 400) {
-    const msg = await errorOf(r);
-    if (/stream_options|include_usage|unknown (field|name|param)|unrecognized/i.test(msg)) r = await send(false);
-    else throw Object.assign(new Error(msg), { status: 400 });
+  const ctl = new AbortController();
+  const onParentAbort = () => ctl.abort(signal.reason);
+  if (signal) {
+    if (signal.aborted) ctl.abort(signal.reason);
+    else signal.addEventListener("abort", onParentAbort, { once: true });
   }
-  if (!r.ok) throw Object.assign(new Error(await errorOf(r)), { status: r.status });
-  let text = "", usage = null, finish = null, buf = "";
-  const dec = new TextDecoder();
-  const handle = line => {
-    if (!line.startsWith("data:")) return;
-    const data = line.slice(5).trim();
-    if (!data || data === "[DONE]") return;
-    let ev; try { ev = JSON.parse(data); } catch { return; }
-    if (ev.error) { // mid-stream error: codes are numbers on some servers, strings like "rate_limit_exceeded" on others
-      const c = ev.error.code ?? ev.error.type ?? "", n = Number(c);
-      const status = Number.isInteger(n) && n >= 400 ? n : /insufficient|credit|billing/i.test(c) ? 402 : /rate|quota|limit/i.test(c) ? 429 : /auth|key|permission|unauthori/i.test(c) ? 401 : /invalid|not_found|unsupported/i.test(c) ? 400 : 500;
-      throw Object.assign(new Error(String(ev.error.message || "stream error").slice(0, 300)), { status });
-    }
-    const ch = ev.choices && ev.choices[0];
-    if (ch && ch.delta && typeof ch.delta.content === "string" && ch.delta.content) { text += ch.delta.content; onText(text); }
-    if (ch && ch.finish_reason) finish = ch.finish_reason;
-    if (ev.usage) usage = ev.usage;
+  let timedOut = false;
+  const overallTimer = setTimeout(() => { timedOut = true; ctl.abort(new Error("AI request timed out")); }, OPENAI_OVERALL_MS);
+  let idleTimer = null;
+  const resetIdle = () => {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => { timedOut = true; ctl.abort(new Error("AI stream timed out")); }, OPENAI_IDLE_MS);
   };
-  for await (const chunk of r.body) {
-    buf += dec.decode(chunk, { stream: true });
+  resetIdle();
+  try {
+    // ask for token counts at the end of the stream; a server that rejects the option gets one retry without it
+    const send = withUsage => safeFetch(base + "/chat/completions", {
+      method: "POST", signal: ctl.signal, redirect: "error",
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream", ...(key ? { Authorization: "Bearer " + key } : {}) },
+      body: JSON.stringify({ model, messages, stream: true, ...(withUsage ? { stream_options: { include_usage: true } } : {}) })
+    });
+    const errorOf = async r => {
+      let msg = "";
+      try {
+        const raw = await readTextBounded(r, 64 * 1024);
+        const e = JSON.parse(raw);
+        msg = (e.error && (e.error.message || e.error)) || e.message || "";
+        if (Array.isArray(e) && e[0] && e[0].error) msg = e[0].error.message;
+      } catch {}
+      return String(msg || "HTTP " + r.status).slice(0, 300);
+    };
+    let r = await send(true);
+    if (r.status === 400) {
+      const msg = await errorOf(r);
+      if (/stream_options|include_usage|unknown (field|name|param)|unrecognized/i.test(msg)) r = await send(false);
+      else throw Object.assign(new Error(msg), { status: 400 });
+    }
+    if (!r.ok) throw Object.assign(new Error(await errorOf(r)), { status: r.status });
+    let text = "", usage = null, finish = null, buf = "";
+    const dec = new TextDecoder();
+    const handle = line => {
+      if (!line.startsWith("data:")) return;
+      const data = line.slice(5).trim();
+      if (!data || data === "[DONE]") return;
+      let ev; try { ev = JSON.parse(data); } catch { return; }
+      if (ev.error) { // mid-stream error: codes are numbers on some servers, strings like "rate_limit_exceeded" on others
+        const c = ev.error.code ?? ev.error.type ?? "", n = Number(c);
+        const status = Number.isInteger(n) && n >= 400 ? n : /insufficient|credit|billing/i.test(c) ? 402 : /rate|quota|limit/i.test(c) ? 429 : /auth|key|permission|unauthori/i.test(c) ? 401 : /invalid|not_found|unsupported/i.test(c) ? 400 : 500;
+        throw Object.assign(new Error(String(ev.error.message || "stream error").slice(0, 300)), { status });
+      }
+      const ch = ev.choices && ev.choices[0];
+      if (ch && ch.delta && typeof ch.delta.content === "string" && ch.delta.content) {
+        text += ch.delta.content;
+        if (text.length > MAX_REPLY_CHARS) throw Object.assign(new Error("AI response exceeded maximum length"), { status: 502 });
+        onText(text);
+      }
+      if (ch && ch.finish_reason) finish = ch.finish_reason;
+      if (ev.usage) usage = ev.usage;
+    };
+    for await (const chunk of r.body) {
+      resetIdle();
+      buf += dec.decode(chunk, { stream: true });
+      if (buf.length > MAX_SSE_BUF) {
+        await r.body.cancel().catch(() => {});
+        throw Object.assign(new Error("AI stream line exceeded buffer limit"), { status: 502 });
+      }
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, i).replace(/\r$/, ""); buf = buf.slice(i + 1); handle(line); }
+    }
+    buf += dec.decode();
     let i;
     while ((i = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, i).replace(/\r$/, ""); buf = buf.slice(i + 1); handle(line); }
+    if (buf.trim()) handle(buf.trim());
+    return {
+      text, model,
+      stopReason: finish === "content_filter" ? "refusal" : finish === "length" ? "max_tokens" : finish || "end_turn",
+      usage: usage ? { input: usage.prompt_tokens || 0, output: usage.completion_tokens || 0, cacheRead: (usage.prompt_tokens_details && usage.prompt_tokens_details.cached_tokens) || 0 } : null,
+      cost: 0 // prices for other providers aren't known here
+    };
+  } catch (e) {
+    if (timedOut && (!signal || !signal.aborted)) throw Object.assign(new Error("AI request timed out"), { status: 504 });
+    throw e;
+  } finally {
+    clearTimeout(overallTimer);
+    clearTimeout(idleTimer);
+    if (signal) signal.removeEventListener("abort", onParentAbort);
   }
-  if (buf) handle(buf.trim());
-  return {
-    text, model,
-    stopReason: finish === "content_filter" ? "refusal" : finish === "length" ? "max_tokens" : finish || "end_turn",
-    usage: usage ? { input: usage.prompt_tokens || 0, output: usage.completion_tokens || 0, cacheRead: (usage.prompt_tokens_details && usage.prompt_tokens_details.cached_tokens) || 0 } : null,
-    cost: 0 // prices for other providers aren't known here
-  };
 }
 
 // One model call for a task, whatever the provider
@@ -167,8 +243,9 @@ async function repairJson(userId, prefs, text, signal) {
 
 // The monthly Claude limit: the account's own setting (0 = no limit) or else MONTHLY_CAP_USD from .env
 export const monthlyCap = prefs => Number(Object.hasOwn(prefs || {}, "monthlyCapUSD") ? prefs.monthlyCapUSD : process.env.MONTHLY_CAP_USD) || 0;
-// Cost reserved for requests still running, per account (estimated: the input, plus 4,000 output tokens)
+// Cost reserved and active requests still running, per account (estimated: the input, plus 4,000 output tokens)
 const reserved = new Map();
+const activeAi = new Map();
 function estimateCost(model, msgs) {
   const chars = msgs.reduce((n, m) => n + m.text.length, 0), images = msgs.reduce((n, m) => n + m.images.length, 0);
   return costUSD(model, { input_tokens: Math.ceil(chars / 4) + images * 1600, output_tokens: 4000 });
@@ -183,6 +260,9 @@ export async function claudeRoute(req, res) {
   const info = PROVIDERS[route.provider];
   if (!providerReady(userId, route.provider)) return res.status(400).json({ code: "no_key", message: "Connect an AI provider to use this, under Account → AI providers." });
 
+  const running = activeAi.get(userId) || 0;
+  if (running >= MAX_CONCURRENT_AI) return res.status(429).json({ code: "busy", message: "Too many AI requests running at once. Wait for one to finish." });
+
   // the limit counts Claude costs (other providers' prices aren't known), so it only applies to Claude requests.
   // Requests still running count with an estimate, so several at once can't run far past the limit.
   const cap = route.provider === "anthropic" ? monthlyCap(prefs) : 0;
@@ -193,11 +273,23 @@ export async function claudeRoute(req, res) {
   catch (e) { return res.status(400).json({ code: "bad_request", message: e.message }); }
   const json = !!req.body.json;
   const estimate = route.provider === "anthropic" ? estimateCost(route.model, msgs) : 0;
+  activeAi.set(userId, running + 1);
   reserved.set(userId, (reserved.get(userId) || 0) + estimate);
-  res.on("close", () => { const left = (reserved.get(userId) || 0) - estimate; if (left > 1e-9) reserved.set(userId, left); else reserved.delete(userId); });
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    const left = (reserved.get(userId) || 0) - estimate;
+    if (left > 1e-9) reserved.set(userId, left); else reserved.delete(userId);
+    const rem = (activeAi.get(userId) || 1) - 1;
+    if (rem > 0) activeAi.set(userId, rem); else activeAi.delete(userId);
+  };
+  res.on("close", release);
+  res.on("finish", release);
 
   res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", "X-Accel-Buffering": "no" });
-  const send = obj => res.write("data: " + JSON.stringify(obj) + "\n\n");
+  const send = obj => { if (!res.writableEnded && !res.destroyed) res.write("data: " + JSON.stringify(obj) + "\n\n"); };
+  const endRes = () => { if (!res.writableEnded && !res.destroyed) res.end(); };
   const ctl = new AbortController();
   res.on("close", () => ctl.abort());
 
@@ -206,7 +298,7 @@ export async function claudeRoute(req, res) {
   const onText = text => { partial.chars = text.length; if (Date.now() - lastSent > 60) { send({ type: "text", text }); lastSent = Date.now(); } };
   try {
     const out = await runTask({ userId, task, prefs, msgs, json, signal: ctl.signal, onText, partial });
-    if (out.stopReason === "refusal") { send({ type: "error", code: "refused", message: "The AI declined this request." }); return res.end(); }
+    if (out.stopReason === "refusal") { send({ type: "error", code: "refused", message: "The AI declined this request." }); return endRes(); }
     const done = { type: "done", text: out.text, stop_reason: out.stopReason, model: out.model, task: out.task, cost: out.cost };
     if (json) {
       try { done.json = parseJsonLoose(out.text); }
@@ -241,6 +333,8 @@ export async function claudeRoute(req, res) {
       code === "too_large" ? "That's too much to send at once. Try fewer pages or smaller images." :
       code === "bad_request" ? `${Name} couldn't use this request${detail ? " (" + detail.replace(/[.\s]+$/, "") + ")" : ""}. The model ${route.model} may not exist or may not accept images; pick another under Account → Models.` :
       `${Name} couldn't answer. Try again.` });
+  } finally {
+    release();
   }
-  res.end();
+  endRes();
 }

@@ -22,7 +22,7 @@
     const others = (ai.providers || []).filter(p => p.ready && !p.isDefault).length;
     return `AI tools use ${ai.label} by default` + (others ? `. Under Models you can pick models from your other connected provider${others > 1 ? "s" : ""} for any feature.` : ".");
   }
-  const sourceText = p => p.source === "env" ? "key from the server's .env file" : p.source === "settings" ? "key saved here" : p.id === "custom" ? "no key" : "no key";
+  const sourceText = p => p.source === "env" ? "key from the server's .env file" : p.source === "settings" ? "key saved here" : "no key";
 
   // ---------- "Connect an AI" window ----------
   // Resolves true once AI is ready to use, false if you close it. Several callers share one window.
@@ -95,7 +95,12 @@
     }
     provSel.onchange = () => { stage = "key"; tierBox.hidden = true; go.textContent = "Check and save"; msg.textContent = ""; paint(); };
 
-    const close = ok => { ov.remove(); document.removeEventListener("keydown", esc); finish(ok); };
+    const prevFocus = document.activeElement;
+    const close = ok => {
+      ov.remove(); document.removeEventListener("keydown", esc);
+      if (prevFocus && prevFocus.focus && prevFocus.isConnected) try { prevFocus.focus(); } catch (e) {}
+      finish(ok);
+    };
     const esc = e => { if (e.key === "Escape") close(connectedNow || !!(me.ai && me.ai.ready)); };
     skip.onclick = () => close(connectedNow || !!(me.ai && me.ai.ready));
 
@@ -175,9 +180,17 @@
     const savePw = el("button", { class: "btn outline", type: "button" }, "Change password");
     savePw.onclick = async () => {
       if (nxt.value !== nxt2.value) { pwMsg.className = "status err"; pwMsg.textContent = "The two new passwords don't match."; nxt2.focus(); return; }
-      pwMsg.className = "status"; pwMsg.textContent = "Saving…";
-      try { await A.api("POST", "/api/settings/password", { current: cur.value, next: nxt.value }); cur.value = nxt.value = nxt2.value = ""; pwMsg.textContent = "Password changed. Other devices are signed out."; }
-      catch (e) { pwMsg.className = "status err"; pwMsg.textContent = e.message; }
+      savePw.disabled = true; pwMsg.className = "status"; pwMsg.textContent = "Saving…";
+      try {
+        const r = await (await A.api("POST", "/api/settings/password", { current: cur.value, next: nxt.value })).json();
+        if (r && r.csrf && A.setCsrf) A.setCsrf(r.csrf);
+        cur.value = nxt.value = nxt2.value = "";
+        pwMsg.textContent = "Password changed. Other devices are signed out.";
+      } catch (e) {
+        pwMsg.className = "status err"; pwMsg.textContent = e.message;
+      } finally {
+        savePw.disabled = false;
+      }
     };
     const signOut = el("button", { class: "btn outline danger", type: "button" }, "Sign out");
     signOut.onclick = async () => { try { await A.api("POST", "/api/auth/logout"); } finally { A.toLogin(); } };
@@ -278,7 +291,9 @@
     const SCOPES = [["read", "Read only"], ["write", "Read and add"]];
     const scopeSelect = (value, label) => el("select", { class: "btn", "aria-label": label }, ...SCOPES.map(([v, l]) => el("option", { value: v, selected: v === value }, l)));
     const list = el("div", { class: "ai-list" });
+    const noTokens = el("small", { class: "status" }, "No connected apps yet. Create a token above to connect one.");
     const changes = el("div", { class: "ai-list" });
+    const moreChanges = el("button", { class: "btn outline sm", type: "button", hidden: true }, "Show more");
     const noChanges = el("small", { class: "status" }, "Nothing yet. Changes appear here with an Undo button.");
     const msg = el("p", { class: "status", role: "status" });
     const shown = el("div", { class: "ai-note", hidden: true });
@@ -294,38 +309,81 @@
       b.onclick = async () => { f.select(); try { await navigator.clipboard.writeText(text); } catch { document.execCommand("copy"); } b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 1500); };
       return el("div", { class: "ks-row" }, f, b);
     };
+    let paintSeq = 0, changeLimit = 20, lastLog = [];
+    function renderChanges() {
+      const slice = lastLog.slice(0, changeLimit);
+      changes.replaceChildren(...slice.map(c => {
+        let undone = !!c.undone;
+        const undo = el("button", { class: "btn outline sm", type: "button", disabled: undone }, undone ? "Undone" : "Undo");
+        undo.onclick = async () => {
+          if (undo.disabled) return;
+          undo.disabled = true;
+          try {
+            await A.api("POST", "/api/settings/ai-changes/" + c.id + "/undo");
+            undone = true;
+            say("Undone: " + c.summary);
+            paint();
+          } catch (e) {
+            say(e.message, true);
+          } finally {
+            if (!undone) undo.disabled = false;
+          }
+        };
+        return el("div", { class: "ai-row" + (c.undone ? " undone" : "") }, el("div", {}, el("b", {}, c.summary), el("small", {}, c.app + " · " + at(c.ts))), el("div", { class: "ai-btns" }, undo));
+      }));
+      changes.hidden = !lastLog.length;
+      noChanges.hidden = !!lastLog.length;
+      const left = lastLog.length - slice.length;
+      moreChanges.hidden = left <= 0;
+      if (left > 0) moreChanges.textContent = `Show ${Math.min(20, left)} more (${left} remaining)`;
+    }
+    moreChanges.onclick = () => { changeLimit += 20; renderChanges(); };
     async function paint() {
+      const seq = ++paintSeq;
       try {
-        const { tokens } = await (await A.api("GET", "/api/settings/tokens")).json();
+        const [{ tokens }, { changes: log }] = await Promise.all([
+          A.api("GET", "/api/settings/tokens").then(r => r.json()),
+          A.api("GET", "/api/settings/ai-changes").then(r => r.json())
+        ]);
+        if (seq !== paintSeq) return;
         list.replaceChildren(...tokens.map(t => {
+          let curScope = t.scope;
           const rm = el("button", { class: "btn outline sm danger", type: "button" }, "Revoke");
           rm.onclick = async () => {
             if (rm.dataset.sure !== "1") { rm.dataset.sure = "1"; rm.textContent = "Click again to revoke"; return; }
+            rm.disabled = true;
             try { await A.api("DELETE", "/api/settings/tokens/" + encodeURIComponent(t.id)); say("“" + t.name + "” can't connect any more."); paint(); }
-            catch (e) { say(e.message, true); }
+            catch (e) { say(e.message, true); rm.disabled = false; }
           };
           // the app keeps its token: a new access level applies from its next request
-          const acc = scopeSelect(t.scope, "Access for " + t.name);
+          const acc = scopeSelect(curScope, "Access for " + t.name);
           acc.onchange = async () => {
-            try { await A.api("PATCH", "/api/settings/tokens/" + encodeURIComponent(t.id), { scope: acc.value }); say(acc.value === "write" ? "“" + t.name + "” can now add reviews, notes and flashcards." : "“" + t.name + "” can only read now."); }
-            catch (e) { acc.value = t.scope; say(e.message, true); }
+            const nextScope = acc.value;
+            acc.disabled = true;
+            try {
+              await A.api("PATCH", "/api/settings/tokens/" + encodeURIComponent(t.id), { scope: nextScope });
+              curScope = nextScope;
+              say(nextScope === "write" ? "“" + t.name + "” can now add reviews, notes and flashcards." : "“" + t.name + "” can only read now.");
+            } catch (e) {
+              acc.value = curScope;
+              say(e.message, true);
+            } finally {
+              acc.disabled = false;
+            }
           };
           return el("div", { class: "ai-row" }, el("div", {}, el("b", {}, t.name), el("small", {}, "Created " + when(t.created) + " · last used " + when(t.lastUsed))), el("div", { class: "ai-btns" }, acc, rm));
         }));
         list.hidden = !tokens.length;
-        const { changes: log } = await (await A.api("GET", "/api/settings/ai-changes")).json();
-        changes.replaceChildren(...log.slice(0, 20).map(c => {
-          const undo = el("button", { class: "btn outline sm", type: "button", disabled: c.undone }, c.undone ? "Undone" : "Undo");
-          undo.onclick = async () => {
-            try { await A.api("POST", "/api/settings/ai-changes/" + c.id + "/undo"); say("Undone: " + c.summary); paint(); }
-            catch (e) { say(e.message, true); }
-          };
-          return el("div", { class: "ai-row" + (c.undone ? " undone" : "") }, el("div", {}, el("b", {}, c.summary), el("small", {}, c.app + " · " + at(c.ts))), el("div", { class: "ai-btns" }, undo));
-        }));
-        changes.hidden = !log.length; noChanges.hidden = !!log.length;
-      } catch (e) { say(e.message, true); }
+        noTokens.hidden = !!tokens.length;
+        lastLog = Array.isArray(log) ? log : [];
+        renderChanges();
+      } catch (e) {
+        if (seq === paintSeq) say(e.message, true);
+      }
     }
     create.onclick = async () => {
+      if (create.disabled) return;
+      create.disabled = true;
       say("");
       try {
         const t = await (await A.api("POST", "/api/settings/tokens", { name: name.value, scope: scope.value })).json();
@@ -339,10 +397,19 @@
           copyField(JSON.stringify({ url, headers: { Authorization: "Bearer " + t.token } }), "Connection settings"));
         shown.hidden = false;
         paint();
-      } catch (e) { say(e.message, true); }
+      } catch (e) {
+        say(e.message, true);
+      } finally {
+        create.disabled = false;
+      }
     };
+    const onCol = e => {
+      const col = e && e.detail && e.detail.col;
+      if (col === "marks" || col === "*") paint();
+    };
+    window.addEventListener("ls-col-change", onCol);
     paint();
-    return el("div", { class: "acct-pane" },
+    const pane = el("div", { class: "acct-pane" },
       el("p", { class: "sub" }, "Let an AI app such as Claude Code, Claude Desktop or Cursor use your courses, slide text, timetable, marks and flashcards (MCP). Each app gets its own token, which you can revoke here; changing your password revokes them all."),
       el("ul", { class: "ai-scopes" },
         el("li", {}, el("b", {}, "Read only: "), "it can read, and can't change anything."),
@@ -350,36 +417,88 @@
       el("div", { class: "fl" }, el("span", {}, "Server address"), copyField(url, "Server address"),
         location.hostname === "localhost" || location.hostname === "127.0.0.1" ? el("small", { class: "status" }, "This address only works on this computer.") : null),
       el("div", { class: "fl" }, el("span", {}, "New token"), el("div", { class: "ks-row" }, name, scope, create), shown, msg),
-      el("div", { class: "fl" }, el("span", {}, "Connected apps"), list),
-      el("div", { class: "fl" }, el("span", {}, "Recent changes by AI apps"), noChanges, changes));
+      el("div", { class: "fl" }, el("span", {}, "Connected apps"), noTokens, list),
+      el("div", { class: "fl" }, el("span", {}, "Recent changes by AI apps"), noChanges, changes, el("div", { class: "dlg-actions" }, moreChanges)));
+    pane._cleanup = () => window.removeEventListener("ls-col-change", onCol);
+    return pane;
   }
 
   // the main interface opens this window with /app.html?action=account
+  let openAccountCtl = null;
   A.openDialog = tab => openDialog(tab);
   function openDialog(tab) {
+    const VALID = ["account", "models", "usage", "apps"];
+    const want = VALID.includes(tab) ? tab : "account";
+    if (openAccountCtl) { openAccountCtl.show(want); return; }
+    const prevFocus = document.activeElement;
+    let opening = true;
+    openAccountCtl = { show: () => {} };
     A.me().then(me => {
+      if (!opening) return;
       const panes = { account: () => accountTab(me), models: modelsTab, usage: usageTab, apps: appsTab };
       const holder = el("div");
-      const tabs = el("div", { class: "seg acct-tabs", role: "tablist" });
+      const tabs = el("div", { class: "seg acct-tabs", role: "tablist", "aria-label": "Account sections" });
+      let currentPane = null;
+      const cleanupPane = () => { if (currentPane && typeof currentPane._cleanup === "function") { try { currentPane._cleanup(); } catch (e) {} } currentPane = null; };
       const show = name => {
-        tabs.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.t === name)));
-        holder.replaceChildren(panes[name]());
+        const key = VALID.includes(name) ? name : "account";
+        cleanupPane();
+        tabs.querySelectorAll("button").forEach(b => {
+          const on = b.dataset.t === key;
+          b.setAttribute("aria-selected", String(on));
+          b.tabIndex = on ? 0 : -1;
+        });
+        currentPane = panes[key]();
+        holder.replaceChildren(currentPane);
       };
+      const tabBtns = [];
       for (const [t, label] of [["account", "Account"], ["models", "Models"], ["usage", "Usage"], ["apps", "AI apps"]]) {
-        const b = el("button", { type: "button", role: "tab", "data-t": t }, label); b.onclick = () => show(t); tabs.append(b);
+        const b = el("button", { type: "button", role: "tab", "data-t": t, "aria-selected": "false", tabindex: "-1" }, label);
+        b.onclick = () => show(t);
+        tabs.append(b);
+        tabBtns.push(b);
       }
+      tabs.addEventListener("keydown", e => {
+        const i = tabBtns.indexOf(document.activeElement);
+        if (i < 0) return;
+        let next = i;
+        if (e.key === "ArrowRight") next = (i + 1) % tabBtns.length;
+        else if (e.key === "ArrowLeft") next = (i - 1 + tabBtns.length) % tabBtns.length;
+        else if (e.key === "Home") next = 0;
+        else if (e.key === "End") next = tabBtns.length - 1;
+        else return;
+        e.preventDefault();
+        show(tabBtns[next].dataset.t);
+        tabBtns[next].focus();
+      });
       const close = el("button", { class: "btn solid", type: "button" }, "Done");
       const form = el("form", { onsubmit: e => e.preventDefault() }, el("h2", {}, "Account"), tabs, holder, el("div", { class: "dlg-actions" }, el("div", { class: "right" }, close)));
       const dlg = el("div", { class: "dialog acct-dialog" }, form);
       const ov = el("div", { class: "overlay", role: "dialog", "aria-modal": "true", "aria-label": "Account" }, dlg);
-      const done = () => { ov.remove(); document.removeEventListener("keydown", esc); };
-      // Escape closes the top window only: the Connect window handles its own
-      const esc = e => { if (e.key === "Escape" && !document.querySelector(".ks-overlay")) done(); };
+      const done = () => {
+        opening = false; openAccountCtl = null;
+        cleanupPane();
+        ov.remove(); document.removeEventListener("keydown", onKey);
+        if (prevFocus && prevFocus.focus && prevFocus.isConnected) try { prevFocus.focus(); } catch (e) {}
+      };
+      // Escape closes the top window only: the Connect window handles its own; Tab stays trapped inside
+      const onKey = e => {
+        if (document.querySelector(".ks-overlay")) return;
+        if (e.key === "Escape") { done(); return; }
+        if (e.key === "Tab") {
+          const focusables = [...dlg.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')].filter(n => !n.hidden && n.offsetParent !== null);
+          if (!focusables.length) return;
+          const first = focusables[0], last = focusables[focusables.length - 1];
+          if (e.shiftKey && (document.activeElement === first || !dlg.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+          else if (!e.shiftKey && (document.activeElement === last || !dlg.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+        }
+      };
       close.onclick = done; ov.onclick = e => { if (e.target === ov) done(); };
-      document.addEventListener("keydown", esc);
+      document.addEventListener("keydown", onKey);
       document.body.append(ov);
-      show(tab || "account");
-    });
+      openAccountCtl = { show: t => { show(t); const active = tabs.querySelector('[aria-selected="true"]'); if (active) active.focus(); } };
+      openAccountCtl.show(want);
+    }).catch(() => { opening = false; openAccountCtl = null; });
   }
 
   const css = document.createElement("style");
@@ -416,8 +535,9 @@
     .ai-list { display: grid; gap: 8px; }
     .ai-list[hidden] { display: none; }
     .ai-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+    .ai-row > div:first-child { min-width: 0; overflow-wrap: anywhere; }
     .ai-row small { display: block; color: var(--muted); }
-    .ai-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .ai-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; flex: none; }
     .ai-default[hidden] { display: none; }
     .acct-table select.btn { max-width: 240px; }
     .ks-form .status.ok { color: var(--ok, #2e7d32); }
@@ -426,7 +546,7 @@
     .ai-scopes { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: var(--fs-sm, 13px); line-height: 1.5; color: var(--text-2, inherit); }
     .ai-row.undone b { color: var(--muted); text-decoration: line-through; font-weight: 500; }
     .ai-btns select.btn { height: 30px; font-size: 13px; }
-    @media (max-width: 600px) { .ai-row { flex-direction: column; align-items: stretch; } .ai-btns { justify-content: flex-start; } .ks-row { flex-wrap: wrap; } }`;
+    @media (max-width: 600px) { .ai-row { flex-direction: column; align-items: stretch; } .ai-btns { justify-content: flex-start; } .ks-row { flex-wrap: wrap; } .ks-row .field { flex: 1 1 180px; } }`;
   document.head.append(css);
 
   // ---------- Stop button: shown while the AI is answering ----------

@@ -1,6 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400..700&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..700&display=swap');
-@import 'tailwindcss';
-
 /* "Paper and moss": warm paper surfaces, ink-green text, one sage accent, a colour per course.
    Serif for what you read, sans-serif for what you click. Design: Figma file "Study Manager redesign".
    Every colour is a token here, so dark mode only swaps values. Contrast is checked in both modes:
@@ -29,17 +26,19 @@
   --warn: #3E3216; --warn-ink: #EED39A; --danger: #EE8E7E; --today: #1B241D; --paper: #F4F2EA;
   --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 28px rgba(0, 0, 0, .35); }
 
-@theme { --font-sans: 'DM Sans', sans-serif; }
-
-@layer base {
-  :root { font-family: 'DM Sans', sans-serif; color: var(--ink); background: var(--page); font-synthesis: none; -webkit-font-smoothing: antialiased; }
-  body { background: var(--page); }
-  button, a, input { -webkit-tap-highlight-color: transparent; }
-  button { cursor: pointer; text-align: left; }
-  button, a { touch-action: manipulation; }
-  :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; border-radius: 6px; }
-  ::selection { background: var(--acc-soft); }
-}
+/* ---------- Minimal base reset ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+:root { font-family: 'DM Sans', sans-serif; color: var(--ink); background: var(--page); font-synthesis: none; -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: var(--page); }
+h1, h2, h3, h4, p, blockquote { margin: 0; }
+button, input { font: inherit; color: inherit; background: transparent; border: 0; padding: 0; }
+button, a, input { -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; text-align: left; }
+button:disabled { opacity: .6; cursor: default; }
+button, a { touch-action: manipulation; }
+svg { display: block; flex-shrink: 0; }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; border-radius: 6px; }
+::selection { background: var(--acc-soft); }
 
 /* ---------- Shell ---------- */
 .app-shell { min-height: 100dvh; font-size: 14px; line-height: 1.5; }
@@ -95,12 +94,12 @@ kbd { margin-left: auto; font: 500 11.5px 'DM Sans', sans-serif; border: 1px sol
 
 /* ---------- Controls ---------- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 15px; border-radius: 9px; font-weight: 500; font-size: 14px; border: 1px solid var(--line-2); background: var(--card); color: var(--ink); white-space: nowrap; transition: background .15s, border-color .15s; position: relative; }
-.btn:hover { background: var(--hover); }
-.btn:active { transform: scale(.98); }
+.btn:hover:not(:disabled) { background: var(--hover); }
+.btn:active:not(:disabled) { transform: scale(.98); }
 .btn.primary { background: var(--acc); color: var(--on-acc); border-color: var(--acc); }
-.btn.primary:hover { filter: brightness(.94); }
+.btn.primary:hover:not(:disabled) { filter: brightness(.94); }
 .btn.ghost { background: transparent; border-color: transparent; color: var(--ink-2); }
-.btn.ghost:hover { background: var(--hover); color: var(--ink); }
+.btn.ghost:hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 .btn.sm { height: 32px; padding: 0 12px; font-size: 13px; }
 .btn.icon { width: 38px; padding: 0; }
 .badge-dot { position: absolute; top: 8px; right: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
@@ -151,7 +150,7 @@ kbd { margin-left: auto; font: 500 11.5px 'DM Sans', sans-serif; border: 1px sol
 .card.due .btn { align-self: flex-start; }
 .due-number { font-family: var(--serif); font-size: 44px; font-weight: 600; line-height: 1; }
 .today-bottom { display: grid; grid-template-columns: 1.6fr 1fr; gap: 18px; margin-top: 18px; }
-.week-columns { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.week-columns { display: grid; grid-template-columns: repeat(var(--week-cols, 5), minmax(0, 1fr)); gap: 10px; }
 .week-columns .label { margin-bottom: 8px; }
 .week-columns .label.is-today { color: var(--acc-text); }
 .mini-class { display: block; width: 100%; padding: 7px 9px; margin-bottom: 8px; border-radius: 0 8px 8px 0; background: var(--page); border-left: 3px solid var(--course, var(--acc)); line-height: 1.3; }
@@ -197,7 +196,7 @@ kbd { margin-left: auto; font: 500 11.5px 'DM Sans', sans-serif; border: 1px sol
 .schedule-day.is-today .schedule-hours { background: var(--today); }
 .schedule-hours { position: relative; }
 .schedule-hours > span { display: block; border-top: 1px solid var(--line); }
-.schedule-block { position: absolute; left: 5px; right: 5px; overflow: hidden; display: flex; flex-direction: column; padding: 6px 8px 6px 11px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); line-height: 1.25; text-align: left; }
+.schedule-block { position: absolute; overflow: hidden; display: flex; flex-direction: column; padding: 6px 8px 6px 11px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); line-height: 1.25; text-align: left; }
 .schedule-block::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--course, var(--acc)); }
 .schedule-block:hover { border-color: var(--line-2); }
 .schedule-block strong { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -224,6 +223,7 @@ kbd { margin-left: auto; font: 500 11.5px 'DM Sans', sans-serif; border: 1px sol
 
 /* ---------- Study workspace ---------- */
 .legacy-workspace { flex: 1; display: flex; flex-direction: column; height: 100dvh; }
+.legacy-workspace.is-hidden { display: none; }
 .legacy-workspace iframe { flex: 1; width: 100%; border: 0; background: var(--page); }
 .app-shell.is-reading .sidebar, .app-shell.is-reading .mobile-bar, .app-shell.is-reading .nav-backdrop, .app-shell.is-reading .account-menu { display: none; }
 .app-shell.is-reading .main-shell { margin-left: 0; }
@@ -242,8 +242,9 @@ kbd { margin-left: auto; font: 500 11.5px 'DM Sans', sans-serif; border: 1px sol
 .no-results { padding: 18px 16px; color: var(--ink-2); }
 .search-footer { display: flex; justify-content: space-between; gap: 12px; padding: 12px 16px; margin-top: 8px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
 .search-footer kbd { margin-left: 0; }
-.app-dialog { margin: auto; width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 48px); padding: 32px; border-radius: 18px; border: 1px solid var(--line); background: var(--raised); color: var(--ink); box-shadow: var(--shadow); }
+.app-dialog { margin: auto; width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 48px); padding: 0; border-radius: 18px; border: 1px solid var(--line); background: var(--raised); color: var(--ink); box-shadow: var(--shadow); overflow: auto; }
 .app-dialog::backdrop { background: rgba(15, 20, 16, .45); }
+.dialog-body { position: relative; padding: 32px; }
 .review-dialog { width: min(720px, calc(100% - 32px)); }
 .dialog-close { position: absolute; top: 14px; right: 14px; border-color: transparent; background: transparent; }
 .app-dialog h2 { font-family: var(--serif); font-size: 26px; font-weight: 600; line-height: 1.25; margin: 4px 0 10px; }
@@ -262,7 +263,10 @@ kbd { margin-left: auto; font: 500 11.5px 'DM Sans', sans-serif; border: 1px sol
 .flashcard h2 { font-size: 24px; margin: 14px 0 0; }
 .flashcard .rule { height: 1px; background: var(--line); margin: 20px 0; }
 .flashcard p { font-family: var(--serif); font-size: 17px; line-height: 1.7; color: var(--ink-2); }
-.review-controls { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+.review-controls { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+.grade-btn { display: inline-flex; flex-direction: column; align-items: center; height: auto; min-height: 44px; padding: 7px 14px; gap: 1px; flex: 1 1 100px; }
+.grade-btn small { font-size: 11.5px; opacity: .8; font-weight: 400; }
+.review-error { margin-top: 10px; font-size: 13px; color: var(--danger); }
 .review-complete { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; color: var(--acc-text); }
 .review-complete h2 { color: var(--ink); }
 .floating-timer { position: fixed; right: 20px; bottom: 20px; z-index: 70; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); box-shadow: var(--shadow); color: var(--ink); font-weight: 500; }
@@ -300,12 +304,12 @@ kbd { margin-left: auto; font: 500 11.5px 'DM Sans', sans-serif; border: 1px sol
 @media (max-width: 600px) {
   .today-top { grid-template-columns: 1fr; }
   .today-top .due { grid-column: auto; }
-  .week-columns { grid-template-columns: repeat(5, minmax(96px, 1fr)); overflow-x: auto; padding-bottom: 4px; }
+  .week-columns { grid-template-columns: repeat(var(--week-cols, 5), minmax(96px, 1fr)); overflow-x: auto; padding-bottom: 4px; }
   .tab-bar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; height: calc(64px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); background: var(--side); border-top: 1px solid var(--line); }
   .tab-bar button { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11.5px; font-weight: 500; color: var(--muted); min-height: 48px; }
   .tab-bar button.active { color: var(--acc-text); }
   .floating-timer { bottom: 80px; }
-  .app-dialog { padding: 24px 20px; }
+  .dialog-body { padding: 24px 20px; }
   .head-actions .btn { flex: 1 1 auto; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

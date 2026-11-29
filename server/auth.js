@@ -20,7 +20,9 @@ function loadSecret() {
   }
   const file = path.join(DATA_DIR, "secret.key");
   if (!fs.existsSync(file)) fs.writeFileSync(file, crypto.randomBytes(32).toString("hex"), { mode: 0o600 });
-  return Buffer.from(fs.readFileSync(file, "utf8").trim(), "hex");
+  const k = Buffer.from(fs.readFileSync(file, "utf8").trim(), "hex");
+  if (k.length !== 32) throw new Error("secret.key must be 64 hex characters (32 bytes).");
+  return k;
 }
 const SECRET = loadSecret();
 
@@ -86,8 +88,9 @@ export async function setPassword(userId, password) {
 }
 
 export async function checkLogin(email, password) {
+  if (typeof password !== "string" || password.length > 256) return null;
   const u = db.prepare("SELECT id, email, pw_hash FROM users WHERE email = ?").get(normEmail(email));
-  const ok = await verifyPassword(String(password || ""), u ? u.pw_hash : DUMMY_HASH);
+  const ok = await verifyPassword(password, u ? u.pw_hash : DUMMY_HASH);
   return ok && u ? { id: u.id, email: u.email } : null;
 }
 
@@ -109,13 +112,15 @@ export function createSession(userId) {
   return { token, csrf };
 }
 
-export function readSession(token) {
+export function readSession(token, { touch = true } = {}) {
   if (!token || token.length > 100) return null;
   const s = db.prepare(`SELECT s.token_hash, s.user_id, s.csrf, s.expires, u.email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`).get(sha(token));
   if (!s || s.expires < Date.now()) return null;
   // sliding expiry, written at most once a day
-  const fresh = Date.now() + SESSION_DAYS * 864e5;
-  if (fresh - s.expires > 864e5) db.prepare("UPDATE sessions SET expires = ? WHERE token_hash = ?").run(fresh, s.token_hash);
+  if (touch) {
+    const fresh = Date.now() + SESSION_DAYS * 864e5;
+    if (fresh - s.expires > 864e5) db.prepare("UPDATE sessions SET expires = ? WHERE token_hash = ?").run(fresh, s.token_hash);
+  }
   return { userId: s.user_id, email: s.email, csrf: s.csrf };
 }
 
@@ -134,12 +139,14 @@ export function cookieOptions(req) {
 }
 
 export function parseCookies(header) {
-  const out = {};
+  const out = Object.create(null);
   for (const part of String(header || "").split(";")) {
     const i = part.indexOf("=");
     if (i <= 0) continue;
+    const name = part.slice(0, i).trim();
+    if (!name || Object.hasOwn(out, name)) continue;
     // a malformed value (any app on another localhost port can set one) must not break every request
-    try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); } catch {}
+    try { out[name] = decodeURIComponent(part.slice(i + 1).trim()); } catch {}
   }
   return out;
 }

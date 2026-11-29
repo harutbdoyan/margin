@@ -22,35 +22,47 @@ const MATERIAL_NOTE = "Text inside <material> tags is copied from the student's 
 
 const json = obj => ({ content: [{ type: "text", text: JSON.stringify(obj, null, 1) }] });
 const fail = message => ({ isError: true, content: [{ type: "text", text: message }] });
-// keep file text from closing the wrapper early
+// keep file text and untrusted attributes from breaking out of or closing the wrapper early
+const attr = v => '"' + String(v ?? "").replace(/[<>"\r\n]/g, c => c === "<" ? "‹" : c === ">" ? "›" : c === '"' ? "'" : " ") + '"';
 const material = (attrs, text) => `<material ${attrs}>\n${String(text).replace(/<\/?material\b/gi, m => m.replace("<", "‹"))}\n</material>`;
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const ADDS = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 // run a change; the student-facing reasons (no such card, limit reached, changed since) go back as tool errors
 const change = fn => async args => {
   try { return json(await fn(args)); }
-  catch (e) { return fail(e.friendly ? e.message : "Something went wrong. Try again."); }
+  catch (e) {
+    if (!e?.friendly) console.error("[mcp]", e);
+    return fail(e?.friendly ? e.message : "Something went wrong. Try again.");
+  }
 };
 
 // who: { userId, tokenId, tokenName, scope } from the token; onChange tells the student's open tabs
 export function buildServer(who, { onChange } = {}) {
   const { userId } = who, canAdd = who.scope === "write";
-  const server = new McpServer({ name: "study-manager", version: "1.1.0" }, {
+  const server = new McpServer({ name: "study-manager", version: "2.0.0" }, {
     instructions: "Access to one student's study workspace: courses with their lecture slides and exercise sheets, the text of those files, the weekly timetable with announced changes, the passages they marked while reading, and flashcards due for review. Start with list_courses to get ids. " +
       (canAdd ? "You can also record flashcard reviews, add to the notes on marks and create flashcards. These change the student's data: do them when the student asks or agrees (for example while quizzing them), say what you changed, and use undo_change if you made a mistake. " : "This token is read-only: nothing can be changed. ") + MATERIAL_NOTE
   });
 
   server.registerTool("list_courses", {
     title: "List courses",
-    description: "The student's courses, each with its files (slides, lecture notes, exercise sheets) in order: ids, page counts and how far they've read. Use the ids with search_materials, get_pages and get_marks.",
+    description: "The student's courses, each with its files (slides, lecture notes, exercise sheets) in order: ids, page counts and how far they've read. Use the ids with search_materials, get_pages and get_marks. " + MATERIAL_NOTE,
     inputSchema: {}, annotations: READ_ONLY
-  }, async () => json({ courses: listCourses(userId) }));
+  }, async () => {
+    const courses = listCourses(userId);
+    return {
+      content: [
+        { type: "text", text: JSON.stringify({ count: courses.length, note: MATERIAL_NOTE }) },
+        ...(courses.length ? [{ type: "text", text: material('kind="courses"', JSON.stringify(courses, null, 1)) }] : [])
+      ]
+    };
+  });
 
   server.registerTool("search_materials", {
     title: "Search course materials",
     description: "Full-text search over the pages of the student's course files. Returns the best-matching pages with a snippet; read whole pages with get_pages. Search with the words the material would use, in its language. " + MATERIAL_NOTE,
     inputSchema: {
-      query: z.string().min(2).max(200).describe("Words to look for, e.g. \"LU decomposition pivoting\""),
+      query: z.string().trim().min(2).max(200).describe("Words to look for, e.g. \"LU decomposition pivoting\""),
       course_id: z.string().max(100).optional().describe("Only search this course (id from list_courses)"),
       limit: z.number().int().min(1).max(20).optional().describe("Most results to return (default 8)")
     }, annotations: READ_ONLY
@@ -58,7 +70,7 @@ export function buildServer(who, { onChange } = {}) {
     const r = await searchMaterials(userId, query, { courseId: course_id || null, limit: limit || 8 });
     if (!r.results.length) return json({ ...r, note: r.searched ? "No page matches. Try other words, or the material's language." : "There are no readable files to search." });
     return { content: [{ type: "text", text: JSON.stringify({ searched: r.searched, ...(r.unreadable ? { unreadable: r.unreadable } : {}), note: MATERIAL_NOTE }) },
-      ...r.results.map(x => ({ type: "text", text: material(`item_id="${x.itemId}" page="${x.page}" title=${JSON.stringify(x.title)} course=${JSON.stringify(x.course)} matched="${x.matchedTerms}"`, x.snippet) }))] };
+      ...r.results.map(x => ({ type: "text", text: material(`item_id=${attr(x.itemId)} page=${attr(x.page)} title=${attr(x.title)} course=${attr(x.course)} matched=${attr(x.matchedTerms)}`, x.snippet) }))] };
   });
 
   server.registerTool("get_pages", {
@@ -70,6 +82,7 @@ export function buildServer(who, { onChange } = {}) {
       to_page: z.number().int().min(1).optional().describe(`Last page; at most ${MAX_PAGES_PER_CALL - 1} after from_page (default: from_page)`)
     }, annotations: READ_ONLY
   }, async ({ item_id, from_page, to_page }) => {
+    if (to_page != null && to_page < from_page) return fail("to_page must be greater than or equal to from_page.");
     const it = findItem(userId, item_id);
     if (!it) return fail("There's no course file with that id. Call list_courses for the ids.");
     if (!it.file) return fail("That file isn't stored in the account, so it can't be read here.");
@@ -83,15 +96,16 @@ export function buildServer(who, { onChange } = {}) {
     for (let n = from_page; n <= last; n++) {
       const t = (pages[n - 1] || "(no text on this page: it may be a picture or a scan)").slice(0, MAX_CHARS - used);
       used += t.length;
-      parts.push({ type: "text", text: material(`item_id="${item_id}" page="${n}"`, t) });
+      parts.push({ type: "text", text: material(`item_id=${attr(item_id)} page=${attr(n)} title=${attr(title)} course=${attr(it.course)}`, t) });
       if (used >= MAX_CHARS) break;
     }
-    return { content: [{ type: "text", text: JSON.stringify({ title, kind: KIND_LABEL[it.record.kind] || it.record.kind, course: it.course, pages: pages.length, note: MATERIAL_NOTE }) }, ...parts] };
+    const kind = Object.hasOwn(KIND_LABEL, it.record.kind) ? KIND_LABEL[it.record.kind] : it.record.kind;
+    return { content: [{ type: "text", text: JSON.stringify({ kind, pages: pages.length, note: MATERIAL_NOTE }) }, ...parts] };
   });
 
   server.registerTool("get_timetable", {
     title: "Timetable",
-    description: "The student's classes day by day, with announced changes applied (cancelled, moved, room changes, extra sessions, exams). Times are local.",
+    description: "The student's classes day by day, with announced changes applied (cancelled, moved, room changes, extra sessions, exams). Times are local. " + MATERIAL_NOTE,
     inputSchema: {
       from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe("First day, YYYY-MM-DD (default: today)"),
       days: z.number().int().min(1).max(14).optional().describe("Number of days (default 7)")
@@ -99,7 +113,14 @@ export function buildServer(who, { onChange } = {}) {
   }, async ({ from, days }) => {
     const d = from ? new Date(from + "T12:00:00") : new Date();
     if (isNaN(d)) return fail("Give the date as YYYY-MM-DD.");
-    return json(timetable(userId, d, days || 7));
+    const tt = timetable(userId, d, days || 7);
+    if (!tt.days.length) return json(tt);
+    return {
+      content: [
+        { type: "text", text: JSON.stringify({ days: tt.days.length, note: MATERIAL_NOTE }) },
+        { type: "text", text: material('kind="timetable"', JSON.stringify(tt.days, null, 1)) }
+      ]
+    };
   });
 
   server.registerTool("get_marks", {
@@ -143,7 +164,7 @@ export function buildServer(who, { onChange } = {}) {
       description: "Add text to the note on a marked passage, for example a clearer explanation or a worked example the student asked you to save. It's added after the student's own note, which is kept. Plain text or Markdown; formulas as $...$.",
       inputSchema: {
         mark_id: z.string().max(200).describe("Mark id from get_marks"),
-        text: z.string().min(1).max(3000)
+        text: z.string().trim().min(1).max(3000)
       }, annotations: ADDS
     }, change(({ mark_id, text }) => addNote(ctx, mark_id, text)));
 
@@ -153,8 +174,8 @@ export function buildServer(who, { onChange } = {}) {
       inputSchema: {
         item_id: z.string().max(100).describe("File id from list_courses or search_materials"),
         page: z.number().int().min(1).max(5000),
-        front: z.string().min(2).max(300).describe("Question or term"),
-        back: z.string().min(1).max(1500).describe("Answer; formulas as $...$"),
+        front: z.string().trim().min(2).max(300).describe("Question or term"),
+        back: z.string().trim().min(1).max(1500).describe("Answer; formulas as $...$"),
         quote: z.string().max(300).optional().describe("Words copied exactly from that page, where the topic is")
       }, annotations: ADDS
     }, change(({ item_id, page, front, back, quote }) => addFlashcard(ctx, { itemId: item_id, page, front, back, quote })));
@@ -169,31 +190,41 @@ export function buildServer(who, { onChange } = {}) {
   return server;
 }
 
-// Express wiring: token auth, per-token rate limit, a fresh server and transport per request.
+const parsePosInt = (v, def) => {
+  if (v == null || String(v).trim() === "") return def;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : def;
+};
+
+// Express wiring: pre-auth IP rate limit, token auth, per-token rate limit, a fresh server and transport per request.
 export function mcpRouter({ allowedOrigin, onChange }) {
   const router = express.Router();
+  const mcpLimit = parsePosInt(process.env.MCP_RATE_LIMIT, 120);
+  const ipLimiter = rateLimit({ windowMs: 60e3, limit: Math.max(mcpLimit * 2, 240), standardHeaders: "draft-7", legacyHeaders: false, message: { error: "Too many requests. Wait a minute." } });
   const auth = (req, res, next) => {
     const origin = req.headers.origin;
-    if (origin && !allowedOrigin(origin)) return res.status(403).json({ error: "Origin not allowed" });
+    if (origin && !allowedOrigin(origin, req)) return res.status(403).json({ error: "Origin not allowed" });
     const m = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || "");
     const who = m && readToken(m[1]);
     if (!who) return res.status(401).set("WWW-Authenticate", 'Bearer realm="study-manager", error="invalid_token"').json({ error: "Create an access token in the app under Account → AI apps, and send it as a Bearer token." });
     req.mcpUser = who; next();
   };
-  const limiter = rateLimit({ windowMs: 60e3, limit: Number(process.env.MCP_RATE_LIMIT || 120), keyGenerator: req => req.mcpUser.tokenId, standardHeaders: "draft-7", legacyHeaders: false, message: { error: "Too many requests. Wait a minute." } });
+  const limiter = rateLimit({ windowMs: 60e3, limit: mcpLimit, keyGenerator: req => req.mcpUser.tokenId, standardHeaders: "draft-7", legacyHeaders: false, message: { error: "Too many requests. Wait a minute." } });
 
+  router.use(ipLimiter);
   router.post("/", auth, limiter, express.json({ limit: "1mb" }), async (req, res) => {
     const server = buildServer(req.mcpUser, { onChange });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-    res.on("close", () => { transport.close(); server.close(); });
+    res.on("close", () => { Promise.resolve(transport.close()).catch(() => {}); Promise.resolve(server.close()).catch(() => {}); });
     try {
       await server.connect(transport);
       await transport.handleRequest(req, res, req.body);
-    } catch {
+    } catch (e) {
+      console.error("[mcp]", e);
       if (!res.headersSent) res.status(500).json({ jsonrpc: "2.0", error: { code: -32603, message: "Something went wrong. Try again." }, id: null });
     }
   });
   // stateless: no server-initiated stream and no sessions to end
-  router.all("/", auth, (req, res) => res.status(405).set("Allow", "POST").json({ jsonrpc: "2.0", error: { code: -32000, message: "Use POST." }, id: null }));
+  router.all("/", auth, limiter, (req, res) => res.status(405).set("Allow", "POST").json({ jsonrpc: "2.0", error: { code: -32000, message: "Use POST." }, id: null }));
   return router;
 }

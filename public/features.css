@@ -16,7 +16,6 @@
 .intentpop .ip:hover { background: var(--surface-hover); }
 .intentpop .ip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--border-strong); }
 .intentpop .ip .dotc { width: 10px; height: 10px; }
-.intentpop .ip-term .dotc { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-3); }
 .intentpop .ip kbd {
   font: 600 10.5px var(--font-ui); color: var(--muted); border: 1px solid var(--line);
   border-radius: 4px; padding: 0 4px; line-height: 16px;
@@ -40,9 +39,6 @@
   border-radius: var(--r-sm); border: 1px solid var(--line); background: #fff; filter: var(--page-filter);
 }
 .rv .mean.mdtext { text-align: left; }
-
-/* Vocabulary and Terms are removed: keep every way in hidden */
-#vocabNav, #wordsBtn, #tabVocab, #vocabPanel, #wordsView, .ip-term { display: none !important; }
 
 /* Why an AI request failed (shim.js), shown beside the app's own "Try again" line; click to close */
 .ls-ai-note { position: fixed; z-index: 10000; left: 50%; bottom: 22px; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100vw - 32px)); padding: 10px 16px; border-radius: 12px; background: var(--ink, #222); color: var(--surface, #fff); font: 500 14px/1.45 var(--font-ui, system-ui, sans-serif); box-shadow: 0 10px 30px rgba(0,0,0,.25); cursor: pointer; }

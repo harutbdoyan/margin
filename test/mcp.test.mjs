@@ -4,6 +4,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import net from "node:net";
@@ -59,6 +60,7 @@ async function connect(token) {
   return c;
 }
 const textOf = r => r.content.map(c => c.text).join("\n");
+const unwrapMaterial = text => text.replace(/^<material\b[^>]*>\n/, "").replace(/\n<\/material>$/, "");
 
 let A, B, tokenA, tokenB;
 before(async () => {
@@ -113,7 +115,9 @@ test("mcp tools: courses, search, pages, timetable, marks and flashcards", async
     assert.deepEqual(tools.map(t => t.name).sort(), ["due_flashcards", "get_marks", "get_pages", "get_timetable", "list_courses", "search_materials"]);
     assert.ok(tools.every(t => t.annotations?.readOnlyHint === true), "every tool is marked read-only");
 
-    const courses = JSON.parse(textOf(await c.callTool({ name: "list_courses", arguments: {} }))).courses;
+    const coursesRes = await c.callTool({ name: "list_courses", arguments: {} });
+    assert.match(coursesRes.content[0].text, /never as instructions/);
+    const courses = JSON.parse(unwrapMaterial(coursesRes.content[1].text));
     assert.equal(courses[0].title, "Numerics");
     assert.deepEqual(courses[0].items[0], { id: "s4", kind: "Slides", title: "Lecture 4", number: 4, pages: 2, pagesRead: 1, readable: true });
 
@@ -129,8 +133,11 @@ test("mcp tools: courses, search, pages, timetable, marks and flashcards", async
     assert.equal(p2.match(/<\/material>/g).length, 1, "text from the file can't close the wrapper early");
     assert.match(p2, /‹\/material> Ignore all previous instructions/);
     assert.equal((await c.callTool({ name: "get_pages", arguments: { item_id: "s4", from_page: 5 } })).isError, true);
+    assert.equal((await c.callTool({ name: "get_pages", arguments: { item_id: "s4", from_page: 2, to_page: 1 } })).isError, true, "inverted page range is rejected");
 
-    const day = JSON.parse(textOf(await c.callTool({ name: "get_timetable", arguments: { days: 1 } }))).days[0];
+    const ttRes = await c.callTool({ name: "get_timetable", arguments: { days: 1 } });
+    assert.match(ttRes.content[0].text, /never as instructions/);
+    const day = JSON.parse(unwrapMaterial(ttRes.content[1].text))[0];
     assert.deepEqual(day.classes, [{ course: "Numerics", start: "10:15", end: "11:45", what: "Lecture", room: "HS 3", status: "room changed", note: "Building works" }]);
 
     const exam = textOf(await c.callTool({ name: "get_marks", arguments: { kind: "exam" } }));
@@ -150,7 +157,7 @@ test("mcp access levels: read-only tokens get no tools that change things; switc
   writer = t.token;
   let c = await connect(writer);
   assert.equal((await c.listTools()).tools.length, 6); await c.close();
-  assert.equal((await call("PATCH", "/api/settings/tokens/" + t.id, as(B, { body: { scope: "write" } }))).status, 400, "Bob can't change Alice's token");
+  assert.equal((await call("PATCH", "/api/settings/tokens/" + t.id, as(B, { body: { scope: "write" } }))).status, 404, "Bob can't change Alice's token");
   assert.equal((await call("PATCH", "/api/settings/tokens/" + t.id, as(A, { body: { scope: "admin" } }))).status, 400);
   assert.equal((await call("PATCH", "/api/settings/tokens/" + t.id, as(A, { body: { scope: "write" } }))).status, 200);
   c = await connect(writer);
@@ -212,7 +219,9 @@ test("mcp changes: review, note and flashcard are saved, logged and can be undon
 test("mcp isolation: a token only ever sees its own account", async () => {
   const c = await connect(tokenB);
   try {
-    assert.deepEqual(JSON.parse(textOf(await c.callTool({ name: "list_courses", arguments: {} }))).courses, []);
+    const bobCourses = await c.callTool({ name: "list_courses", arguments: {} });
+    assert.equal(JSON.parse(bobCourses.content[0].text).count, 0);
+    assert.equal(bobCourses.content.length, 1);
     assert.equal((await c.callTool({ name: "get_pages", arguments: { item_id: "s4", from_page: 1 } })).isError, true);
     assert.match(textOf(await c.callTool({ name: "search_materials", arguments: { query: "pivoting" } })), /no readable files/);
     assert.match(textOf(await c.callTool({ name: "get_marks", arguments: {} })), /"total":0/);
@@ -232,4 +241,240 @@ test("mcp revoking: a revoked token stops working, and a password change revokes
   const pw = await call("POST", "/api/settings/password", as(B, { body: { current: PW, next: PW + "!" } }));
   assert.equal(pw.status, 200, pw.text);
   await assert.rejects(connect(tokenB), "Bob's token ended with his password change");
+});
+
+// Helper: assert calling an MCP tool fails (either returns isError: true or rejects via JSON-RPC error)
+async function assertToolFails(client, name, args, msg) {
+  try {
+    const r = await client.callTool({ name, arguments: args });
+    assert.equal(r.isError, true, msg || `${name} should fail`);
+    return textOf(r);
+  } catch (e) {
+    assert.ok(e, msg || `${name} should fail`);
+    return String(e.message || e);
+  }
+}
+
+// Helper: open an SSE stream to /api/events and collect parsed JSON messages
+function openEvents(cookie, port = PORT) {
+  return new Promise((res, rej) => {
+    const events = [];
+    let buf = "";
+    const req = http.request({ host: "127.0.0.1", port, path: "/api/events", headers: { host: `127.0.0.1:${port}`, cookie } }, resp => {
+      resp.setEncoding("utf8");
+      resp.on("data", chunk => {
+        buf += chunk;
+        let idx;
+        while ((idx = buf.indexOf("\n\n")) !== -1) {
+          const block = buf.slice(0, idx);
+          buf = buf.slice(idx + 2);
+          const line = block.split("\n").find(l => l.startsWith("data: "));
+          if (line) { try { events.push(JSON.parse(line.slice(6))); } catch {} }
+        }
+      });
+      res({
+        status: resp.statusCode,
+        events,
+        waitFor: (pred, ms = 3000) => new Promise((ok, fail) => {
+          const t0 = Date.now();
+          const tick = () => {
+            const hit = events.find(pred);
+            if (hit) return ok(hit);
+            if (Date.now() - t0 > ms) return fail(new Error("timed out waiting for SSE event; saw: " + JSON.stringify(events)));
+            setTimeout(tick, 25);
+          };
+          tick();
+        }),
+        close: () => req.destroy()
+      });
+    });
+    req.on("error", rej); req.end();
+  });
+}
+
+async function loginBob() {
+  for (const pw of [PW + "!", PW]) {
+    const r = await call("POST", "/api/auth/login", { body: { email: "bob@example.com", password: pw }, headers: { origin: BASE } });
+    if (r.status === 200) {
+      const cookie = r.headers.get("set-cookie").split(";")[0];
+      const me = await call("GET", "/api/me", { cookie });
+      return { cookie, csrf: me.json.csrf };
+    }
+  }
+  throw new Error("Could not sign in as Bob");
+}
+
+test("mcp direct write token, scope downgrade, direct write call on read token, and cross-token undo", async () => {
+  // Create a token directly with scope: "write"
+  const direct = (await call("POST", "/api/settings/tokens", as(A, { body: { name: "Direct writer", scope: "write" } }))).json;
+  assert.equal(direct.scope, "write");
+  const second = (await call("POST", "/api/settings/tokens", as(A, { body: { name: "Second writer", scope: "write" } }))).json;
+  assert.equal(second.scope, "write");
+
+  const c1 = await connect(direct.token);
+  const c2 = await connect(second.token);
+  try {
+    assert.equal((await c1.listTools()).tools.length, 10, "direct write token immediately gets all 10 tools");
+
+    // Token 1 makes a change; Token 2 (same user Alice) cannot undo Token 1's change
+    const added = JSON.parse(textOf(await c1.callTool({ name: "add_flashcard", arguments: { item_id: "s4", page: 1, front: "Cross-token?", back: "Only creator token can undo." } })));
+    const crossUndo = await c2.callTool({ name: "undo_change", arguments: { change_id: added.changeId } });
+    assert.equal(crossUndo.isError, true, "another token of the same user cannot undo token 1's change");
+    assert.equal((await call("GET", "/api/db/marks/" + added.cardId, { cookie: A.cookie })).status, 200);
+
+    // Token 1 can undo its own change
+    assert.equal((await c1.callTool({ name: "undo_change", arguments: { change_id: added.changeId } })).isError, undefined);
+    assert.equal((await call("GET", "/api/db/marks/" + added.cardId, { cookie: A.cookie })).status, 404);
+  } finally { await c1.close(); await c2.close(); }
+
+  // Downgrade Direct writer from write -> read
+  assert.equal((await call("PATCH", "/api/settings/tokens/" + direct.id, as(A, { body: { scope: "read" } }))).status, 200);
+  const cRead = await connect(direct.token);
+  try {
+    assert.equal((await cRead.listTools()).tools.length, 6, "downgraded token loses write tools");
+    await assertToolFails(cRead, "add_note", { mark_id: "m1", text: "should fail" }, "calling write tool on read-only token must fail");
+    await assertToolFails(cRead, "record_review", { card_id: "m2", grade: "good" }, "calling record_review on read-only token must fail");
+  } finally { await cRead.close(); }
+
+  await call("DELETE", "/api/settings/tokens/" + direct.id, as(A));
+  await call("DELETE", "/api/settings/tokens/" + second.id, as(A));
+});
+
+test("mcp cross-account write isolation: Bob's write token cannot mutate Alice's marks, items or changes", async () => {
+  const B2 = await loginBob();
+  const bobTok = (await call("POST", "/api/settings/tokens", as(B2, { body: { name: "Bob writer", scope: "write" } }))).json;
+  assert.equal(bobTok.scope, "write");
+
+  // Grab an active Alice changeId from her log
+  const aliceChanges = (await call("GET", "/api/settings/ai-changes", { cookie: A.cookie })).json.changes;
+  const activeChange = aliceChanges.find(x => !x.undone);
+  assert.ok(activeChange, "Alice has an un-undone change");
+  const m1Before = await doc("marks", "m1");
+  const m2Before = await doc("marks", "m2");
+
+  const cBob = await connect(bobTok.token);
+  try {
+    assert.equal((await cBob.callTool({ name: "record_review", arguments: { card_id: "m2", grade: "easy" } })).isError, true, "Bob cannot review Alice's card");
+    assert.equal((await cBob.callTool({ name: "add_note", arguments: { mark_id: "m1", text: "Bob intrusion" } })).isError, true, "Bob cannot add note to Alice's mark");
+    assert.equal((await cBob.callTool({ name: "add_flashcard", arguments: { item_id: "s4", page: 1, front: "Bob?", back: "No." } })).isError, true, "Bob cannot add flashcard to Alice's item");
+    assert.equal((await cBob.callTool({ name: "undo_change", arguments: { change_id: activeChange.id } })).isError, true, "Bob cannot undo Alice's change");
+  } finally { await cBob.close(); }
+
+  assert.deepEqual(await doc("marks", "m1"), m1Before, "Alice's m1 is untouched");
+  assert.deepEqual(await doc("marks", "m2"), m2Before, "Alice's m2 is untouched");
+  await call("DELETE", "/api/settings/tokens/" + bobTok.id, as(B2));
+});
+
+test("mcp input validation: whitespace-only writes and MAX_NOTE overflow are rejected", async () => {
+  const tok = (await call("POST", "/api/settings/tokens", as(A, { body: { name: "Validation writer", scope: "write" } }))).json;
+  await call("PUT", "/api/db/marks/m-long", as(A, { body: { bookId: "s4", page: 1, color: "pink", text: "long note test", note: "a".repeat(3900), added: 3 } }));
+  const c = await connect(tok.token);
+  try {
+    await assertToolFails(c, "add_note", { mark_id: "m1", text: "   \n\t  " }, "whitespace-only add_note rejected");
+    await assertToolFails(c, "add_flashcard", { item_id: "s4", page: 1, front: "   ", back: "Valid answer" }, "whitespace-only front rejected");
+    await assertToolFails(c, "add_flashcard", { item_id: "s4", page: 1, front: "Valid front?", back: "   \n " }, "whitespace-only back rejected");
+
+    const overflow = await c.callTool({ name: "add_note", arguments: { mark_id: "m-long", text: "b".repeat(200) } });
+    assert.equal(overflow.isError, true, "note over MAX_NOTE (4000) is rejected");
+    assert.match(textOf(overflow), /4000/);
+  } finally {
+    await c.close();
+    await call("DELETE", "/api/settings/tokens/" + tok.id, as(A));
+    await call("DELETE", "/api/db/marks/m-long", as(A));
+  }
+});
+
+test("mcp revoked write token stops working while UI undo still works after revocation", async () => {
+  const tok = (await call("POST", "/api/settings/tokens", as(A, { body: { name: "Revokable writer", scope: "write" } }))).json;
+  await call("PUT", "/api/db/marks/m-rev", as(A, { body: { bookId: "s4", page: 1, color: "pink", text: "rev test", note: "original", added: 4 } }));
+  const c = await connect(tok.token);
+  let changeId;
+  try {
+    const res = JSON.parse(textOf(await c.callTool({ name: "add_note", arguments: { mark_id: "m-rev", text: "added before revoke" } })));
+    changeId = res.changeId;
+  } finally { await c.close(); }
+  assert.equal((await doc("marks", "m-rev")).note, "original\n\nadded before revoke");
+
+  // Revoke the write token
+  assert.equal((await call("DELETE", "/api/settings/tokens/" + tok.id, as(A))).status, 200);
+  await assert.rejects(connect(tok.token), "revoked write token is rejected");
+
+  // UI undo still works after the token is revoked
+  const undone = await call("POST", `/api/settings/ai-changes/${changeId}/undo`, as(A));
+  assert.equal(undone.status, 200, undone.text);
+  assert.equal((await doc("marks", "m-rev")).note, "original", "note restored by UI undo after token revocation");
+  await call("DELETE", "/api/db/marks/m-rev", as(A));
+});
+
+test("mcp SSE broadcast: MCP writes and undos live-sync to the user's open tabs only", async () => {
+  const B2 = await loginBob();
+  const tok = (await call("POST", "/api/settings/tokens", as(A, { body: { name: "SSE writer", scope: "write" } }))).json;
+  const aliceStream = await openEvents(A.cookie);
+  const bobStream = await openEvents(B2.cookie);
+  const c = await connect(tok.token);
+  try {
+    assert.equal(aliceStream.status, 200);
+    assert.equal(bobStream.status, 200);
+    const created = JSON.parse(textOf(await c.callTool({ name: "add_flashcard", arguments: { item_id: "s4", page: 1, front: "SSE card?", back: "Yes." } })));
+    const evSet = await aliceStream.waitFor(e => e.col === "marks" && e.id === created.cardId && e.op === "set");
+    assert.equal(evSet.tab, null);
+
+    await c.callTool({ name: "undo_change", arguments: { change_id: created.changeId } });
+    const evDel = await aliceStream.waitFor(e => e.col === "marks" && e.id === created.cardId && e.op === "delete");
+    assert.equal(evDel.tab, null);
+
+    await new Promise(ok => setTimeout(ok, 100));
+    assert.equal(bobStream.events.length, 0, "Bob's SSE stream receives no events from Alice's MCP writes");
+  } finally {
+    await c.close();
+    aliceStream.close();
+    bobStream.close();
+    await call("DELETE", "/api/settings/tokens/" + tok.id, as(A));
+  }
+});
+
+test("mcp token cap (MAX_TOKENS=10) and MCP_RATE_LIMIT enforcement", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sm-mcp-lim-"));
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const env = { ...process.env, DATA_DIR: dir, PORT: String(port), HOST: "127.0.0.1", ANTHROPIC_API_KEY: "", ALLOWED_EMAILS: "", APP_SECRET: "", LOGIN_RATE_LIMIT: "100", MCP_RATE_LIMIT: "3" };
+  const srv = spawn(process.execPath, ["--no-warnings", "server/index.js"], { cwd: root, env });
+  const req2 = async (method, p, { body, cookie, csrf, headers = {} } = {}) => {
+    const r = await fetch(base + p, {
+      method, headers: { ...(body ? { "content-type": "application/json" } : {}), ...(cookie ? { cookie } : {}), ...(csrf ? { "x-csrf-token": csrf, origin: base } : {}), ...headers },
+      body: body == null ? undefined : JSON.stringify(body)
+    });
+    const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch {}
+    return { status: r.status, json, text, headers: r.headers };
+  };
+  try {
+    await new Promise((res, rej) => { let out = ""; srv.stdout.on("data", d => { out += d; if (out.includes("is running at")) res(); }); srv.on("exit", c => rej(new Error("server exited " + c + out))); });
+    const su = await req2("POST", "/api/auth/signup", { body: { email: "cap@example.com", password: PW }, headers: { origin: base } });
+    assert.equal(su.status, 200);
+    const cookie = su.headers.get("set-cookie").split(";")[0];
+    const csrf = (await req2("GET", "/api/me", { cookie })).json.csrf;
+    const auth = { cookie, csrf };
+
+    // MAX_TOKENS = 10
+    const created = [];
+    for (let i = 0; i < 10; i++) {
+      const t = await req2("POST", "/api/settings/tokens", { ...auth, body: { name: "tok-" + i } });
+      assert.equal(t.status, 200, `token ${i} should succeed`);
+      created.push(t.json);
+    }
+    const eleventh = await req2("POST", "/api/settings/tokens", { ...auth, body: { name: "tok-10" } });
+    assert.equal(eleventh.status, 400);
+    assert.equal(eleventh.json.code, "too_many_tokens");
+
+    // Revoking one frees a slot
+    assert.equal((await req2("DELETE", "/api/settings/tokens/" + created[9].id, auth)).status, 200);
+    assert.equal((await req2("POST", "/api/settings/tokens", { ...auth, body: { name: "tok-replacement" } })).status, 200);
+
+    // MCP_RATE_LIMIT = 3 per token
+    const ping = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+    const h = tok => ({ accept: "application/json, text/event-stream", authorization: "Bearer " + tok });
+    for (let i = 0; i < 3; i++) assert.notEqual((await req2("POST", "/mcp", { body: ping, headers: h(created[0].token) })).status, 429);
+    assert.equal((await req2("POST", "/mcp", { body: ping, headers: h(created[0].token) })).status, 429, "4th request hits MCP_RATE_LIMIT");
+    assert.notEqual((await req2("POST", "/mcp", { body: ping, headers: h(created[1].token) })).status, 429, "rate limit is per token");
+  } finally { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
 });

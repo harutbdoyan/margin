@@ -1,52 +1,52 @@
 # Evaluation
 
-A snapshot of the repository's state in late November 2026, updated after an independent review.
+A snapshot of the repository's state in late November 2026, updated after a full security, frontend, data, docs and test hardening pass.
 
 ## Checks
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Tests | `npm test` | 44 / 44 pass (mock AI, throwaway data folders) |
+| Tests | `npm test` | 60 / 60 tests (4 quiz eval, 8 timetable eval, 12 MCP, 5 netguard, 31 server; mock AI, throwaway data folders) |
 | Types | `npm run typecheck` | clean |
-| Build | `npm run build` | every patch applies; main interface 265 kB JS / 34 kB CSS |
+| Build | `npm run build` | every patch applies; self-hosted PDF.js in `public/vendor/`; main interface built into `dist/` |
 | Dependencies | `npm audit --omit=dev` | 0 vulnerabilities |
 | AI quality | `npm run eval:timetable`, `npm run eval:quiz` | timetable import: 100% slot F1 on 16 cases; quiz: 97% good questions with the profession card (see README) |
 
-Tests, type check and build run on every push to `main` and every pull request (`.github/workflows/ci.yml`). In November CI was failing because `package-lock.json` was out of sync for npm 10 (Node 22); that's fixed.
+`npm audit --omit=dev`, `npm run typecheck`, `npm run build`, and `npm test` run on every push to `main` and every pull request (`.github/workflows/ci.yml`, scoped to `permissions: { contents: read }` with concurrency cancellation).
 
 ## Scorecard
 
 | Area | Score | Notes |
 | --- | --- | --- |
-| Security | 8/10 | Host allowlist against DNS rebinding, strict CSP, origin + CSRF check on every change, scrypt passwords, hashed session tokens, lockout and rate limits, AES-256-GCM API keys, sandboxed uploads, per-account isolation, all covered by end-to-end tests. The review found three real gaps, now fixed and tested: `TRUST_PROXY=1` didn't trust the proxy (so behind one, every visitor shared a single login limit), cloud metadata addresses could be reached through IPv4-mapped IPv6 or a trailing dot, and the spend cap didn't count stopped requests. A follow-up closed the rest: the metadata check now runs on the address each connection uses, live-update streams end with their session and are capped per account, and oversized or parallel uploads are refused before they're read. |
-| Correctness / tests | 8/10 | End-to-end suite against a real server process: auth, isolation, uploads, providers, proxies, the spend cap, the MCP endpoint, the build and the evaluation harness. No browser tests. |
+| Security | 9/10 | Host allowlist against DNS rebinding, strict CSP, origin + CSRF check on every change, scrypt passwords, hashed session tokens, lockout and rate limits (sign-in, sign-up, password change, MCP), AES-256-GCM API keys, sandboxed uploads, per-account isolation, and connect-time SSRF/metadata blocking (IPv4, IPv4-mapped/compatible, NAT64, IPv4-translated, malformed IPs, redirects refused). Hardened static auth gate blocks URL-encoded/normalized bypasses (`/%61pp.html`, `//app.html`), `Object.hasOwn` guards prevent prototype-key routing/pricing bugs, and MCP read/write isolation, scope downgrade, token revocation, and `<material>` prompt-injection boundaries are covered end-to-end. |
+| Correctness / tests | 9/10 | 60 end-to-end and unit tests against real server processes: auth, static gating, isolation, uploads (`QUOTA_GB`, 411/400/413/415, missing blob 404), providers, proxies, monthly spend cap (completed requests and `0` unlimited; mid-stream abort billing and concurrent `reserved` cap races are implemented in `server/claude.js` without dedicated concurrency tests yet), password-change CSRF rotation & SSE stream closure, full MCP read/write/undo/SSE/rate-limit coverage, netguard, live backup script, the build, and both eval harnesses. No browser tests. |
 | AI evaluation | 8/10 | The timetable import is measured on 16 cases with known answers, and the quiz on 10 course excerpts with a grader model's checklist, both through the real prompt and code. The quiz's profession card raised good questions from 92% to 97% and understanding questions from 65% to 88% (one run each), at more than double the cost. The tutor and explanations aren't measured yet. |
-| Architecture | 6/10 | Small, readable server. The client is an 8.9k-line legacy file changed through exact-string patches, plus a React shell in `src/`: two UI stacks and a patch layer that breaks when the source moves. |
-| Docs | 8/10 | README covers setup, AI providers, configuration, security, the evaluation and its results. |
-| Operations | 7/10 | One command to run, all state in `DATA_DIR`. `node:sqlite` still prints an experimental warning; there is no backup command. |
+| Architecture | 7/10 | Small, readable server (`PRAGMA busy_timeout = 5000`, composite `assets(user_id, id)` PK). Legacy Shelf/books and Vocabulary UI removed, and PDF.js is self-hosted in `public/vendor/`. The client still spans two UI stacks (the React shell in `src/` and the patched single-page workspace in `legacy/library-studies.html`). |
+| Docs | 9/10 | README, `.env.example`, `.gitignore` and `EVALUATION.md` stay in sync with actual UI locations, all environment limits, self-hosted assets, live backups, security guarantees, and eval results. |
+| Operations | 8/10 | One command to run, all state in `DATA_DIR`, WAL-safe live backups via `npm run backup` (`VACUUM INTO` + `assets/` + `secret.key` with `0o700`/`0o600` permissions), safe `--force`-guarded `npm run import`, and hardened CI. `node:sqlite` still prints an experimental warning on Node 22. |
 
 ## Strengths
-- Security is designed in and tested, not bolted on.
-- The browser only names a task; the server picks the model, so a page can't run a costlier model, and the monthly spend cap is enforced on the server.
-- Several AI providers behind one interface, with friendly, consistent error messages.
+- Security is designed in and verified end-to-end, not bolted on.
+- The browser only names a task; the server picks the model (with `Object.hasOwn` validation), so a page can't run a costlier model, and the monthly spend cap is enforced on the server.
+- Several AI providers behind one interface, with friendly, consistent error messages and SSRF/metadata protection at both save time and connect time.
 - AI output quality is measured, and prompt changes are checked with repeated runs before they're trusted.
-- An MCP server lets AI apps (Claude Code, Claude Desktop, Cursor) read and, per token, add to the study data: **Read only** by default or **Read and add** (flashcard reviews, appended notes, new flashcards, undo — never deleting or overwriting), with an undoable change log, hourly write limit (`MCP_WRITE_LIMIT`), revocable hashed tokens, account isolation, and file text kept in a wrapper against prompt injection, all tested through the official MCP client.
+- An MCP server (`v2.0.0`) lets AI apps (Claude Code, Claude Desktop, Cursor) read and, per token, add to study data: **Read only** by default or **Read and add** (flashcard reviews, appended notes, new flashcards, undo — never deleting or overwriting), with an atomic undoable change log, per-token hourly write limit (`MCP_WRITE_LIMIT`) and per-minute request limit (`MCP_RATE_LIMIT`), revocable hashed tokens (`MAX_TOKENS=10`), strict cross-account and cross-token isolation, SSE live-sync, and untrusted file text wrapped in `<material>` tags with escaped attributes.
+- Live backups (`npm run backup`) work safely while the server is running.
 
 ## Risks and recommendations
 1. **Two UI stacks.** The React shell (`src/`) and the patched legacy workspace duplicate styles and navigation. Pick one direction and move screens over one at a time.
 2. **Patch fragility.** Every `patch()` must match exactly once, but the final provider-neutral rewording passes in `scripts/build-client.mjs` aren't counted. Fold old patches into the legacy file over time.
-3. **Duplicated timetable rules.** `server/study.js` (for MCP) repeats `occurrencesOn` from `src/data.ts`. Move them into one shared module.
+3. **Duplicated domain rules.** `occurrencesOn` and `cleanSchedule` are duplicated between `server/study.js` and `src/data.ts`, and `srsNext` is duplicated across `server/edits.js`, `src/data.ts`, and `legacy/library-studies.html`. Move them into one shared module.
 4. **Profession cards for the other AI features.** The quiz has a server-side system prompt with its professional standards and an evaluation; the tutor and the explanations should get the same, measured the same way.
-5. **No browser tests.** A small Playwright smoke test (sign up, open a course, add a mark, switch theme) would catch what the server suite can't.
-6. **Backups.** Add an `npm run backup` that copies `library.db` (via `VACUUM INTO`) and `assets/` with a timestamp.
-7. **Smaller items still open:** uploads are still read into memory (bounded now: 200 MB, two at a time per account); the sign-in page's tabs have no arrow-key navigation; colour variables are named after their light-mode hex value.
+5. **No browser tests.** A small Playwright smoke test (sign up, open a course, add a mark, review flashcards, switch theme) would catch what the server suite can't. Dedicated concurrency tests for mid-stream abort billing and parallel spend-cap reservations would also close the remaining AI-proxy test gap.
+6. **Smaller items still open:** uploads are still read into memory (bounded to 200 MB, two at a time per account, `inflate: false`); colour variables are named after their light-mode hex value; `node:sqlite` prints an experimental warning in Node 22.
 
 ## Fixed after the review
-- **Security:** `TRUST_PROXY` parsing, metadata-address checks by resolved IP, a rate limit on password changes, the asset delete query filtered by account, and stopped or parallel AI requests counted against the monthly cap (priced at the model that answered). An account's own cap of 0 now really means no limit, and Models shows the cap that applies.
-- **Correctness:** sign-out works even before your account has loaded; a failed document read in the workspace raises an error instead of returning the error as data; every-other-week classes without dates are labelled as such in the main interface.
-- **Evaluation:** a case only counts as perfect if rooms, session types and every-other-week marks are right too; the every-other-week score is reported; reports no longer overwrite each other; the README's room-change claim was checked with an A/B test and corrected.
-- **Security follow-up:** connections to your own AI server are pinned to the checked address (via `undici`'s connect-time lookup; TLS still checks the hostname); live-update streams close on sign-out or a password change, re-check their session every 25 seconds and are limited to 20 per account; uploads are checked against the quota and a 200 MB limit before they're read, and limited to two at a time per account (the browser queues the rest). The review's "quota race" wasn't real: the check and the save run in one synchronous step, so nothing can slip between them.
-- **Accessibility:** the search field has a label and a visible focus state.
+- **Security & reliability (round 1):** `TRUST_PROXY` parsing, metadata-address checks by resolved IP pinned via `undici`'s connect-time lookup, a rate limit on password changes, per-account asset delete filtering, stopped and parallel AI requests counted against the monthly cap (with `0` meaning no limit), SSE streams closing on sign-out or password change (re-checking sessions and capped per account), and pre-read upload quota/size/concurrency gating.
+- **Security & backend hardening (round 2):** gated `express.static(PUBLIC)` behind authentication with a normalized login-asset allowlist (closing `/%61pp.html` and `//app.html` bypasses); fixed `GET /_blob/:id` missing-file crash via `fs.statSync` + `stream.pipeline`; returned fresh `{ ok: true, csrf }` from `POST /api/settings/password`; guarded all task/model/grade/remap lookups with `Object.hasOwn`/`Object.create(null)`; blocked NAT64 (`64:ff9b::/96`), IPv4-translated (`::ffff:0:0:0/96`), and malformed IPv4/IPv6 addresses in `server/netguard.js`; tightened `uploadGate` (`Content-Type`, positive integer `Content-Length`, `inflate: false`, orphan cleanup); added `PRAGMA busy_timeout = 5000` and migrated `assets` to composite `PRIMARY KEY (user_id, id)`; hardened `scripts/import-data.mjs` (collection allowlist, Shelf/orphan filtering, `--force` timestamp protection, referenced-only asset copy, `page_text` invalidation).
+- **MCP hardening:** atomic `BEGIN IMMEDIATE` writes/undos with `user_id` scoping and 1-hour log-pruning guard; whitespace-trimmed inputs and actual page-count upper bounds; `get_pages` inverted-range rejection; escaped `<material>` attributes and `MATERIAL_NOTE` boundaries across `list_courses`, `get_timetable`, and `get_pages`; PDF parsing concurrency limit and cleanup; aligned `due_flashcards` filter and server version (`2.0.0`); `404` vs `400` on `PATCH /api/settings/tokens/:id`.
+- **Frontend & build:** removed legacy Shelf/books and Vocabulary UI; self-hosted PDF.js in `public/vendor/` with same-origin worker (removing the render-blocking CDN worker script); propagated rotated CSRF token after password change; persisted 4-grade SRS reviews in the React flashcard modal; fixed Account → AI apps rollback/in-flight/mobile/ARIA issues; improved iframe persistence, popover dismissal, focus timer wall-clock accuracy, and login page keyboard/theme polish.
+- **Operations, CI & tests:** added `npm run backup` (`scripts/backup.mjs`); hardened `.github/workflows/ci.yml` (`permissions`, `concurrency`, `npm audit --omit=dev`); updated `.env.example`, `.gitignore`, `README.md`, and expanded the test suite from 44 to 60 tests covering every new security, MCP, netguard, backup, and eval case.
 
 ## Design
 - **Headings:** Source Serif 4 semibold instead of a condensed single-weight display face, in the main interface, the sign-in page and the study workspace.

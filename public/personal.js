@@ -84,8 +84,24 @@
     try {
       const r = await fetch("/api/db/personal", { credentials: "same-origin" });
       if (!r.ok) return;
-      for (const row of await r.json()) if (KINDS[row.id]) replaceIn(KINDS[row.id].obj, CLEAN[row.id](row.data));
+      const rows = await r.json();
+      const seen = new Set();
+      for (const row of rows) {
+        if (KINDS[row.id]) { replaceIn(KINDS[row.id].obj, CLEAN[row.id](row.data)); seen.add(row.id); }
+      }
+      for (const k of Object.keys(KINDS)) {
+        if (!seen.has(k)) replaceIn(KINDS[k].obj, CLEAN[k]({}));
+      }
+      if (typeof window.dispatchEvent === "function" && typeof CustomEvent === "function") {
+        window.dispatchEvent(new CustomEvent("ls-personal-updated"));
+      }
     } catch (e) { /* the app still starts, with an empty schedule and program */ }
+  }
+  if (typeof window.addEventListener === "function") {
+    window.addEventListener("ls-col-change", e => {
+      const col = e && e.detail && e.detail.col;
+      if (col === "personal" || col === "*") load();
+    });
   }
   async function save(kind, raw) {
     const clean = CLEAN[kind](raw);
@@ -106,7 +122,7 @@
     const viewport = page.getViewport({ scale: Math.min(2, 1600 / Math.max(v1.width, v1.height)) });
     const c = document.createElement("canvas"); c.width = Math.round(viewport.width); c.height = Math.round(viewport.height);
     await page.render({ canvasContext: c.getContext("2d"), viewport }).promise;
-    return new Promise(res => c.toBlob(b => res(b), "image/jpeg", 0.85));
+    return new Promise(res => c.toBlob(b => { c.width = 0; res(b); }, "image/jpeg", 0.85));
   }
   async function readFiles(files, pasted, say) {
     let text = pasted ? "[pasted text]\n" + pasted + "\n" : "";
