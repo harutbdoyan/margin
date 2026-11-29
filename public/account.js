@@ -363,7 +363,7 @@
             try {
               await A.api("PATCH", "/api/settings/tokens/" + encodeURIComponent(t.id), { scope: nextScope });
               curScope = nextScope;
-              say(nextScope === "write" ? "“" + t.name + "” can now add reviews, notes and flashcards." : "“" + t.name + "” can only read now.");
+              say(nextScope === "write" ? "“" + t.name + "” can now add reviews, notes, flashcards, courses and files." : "“" + t.name + "” can only read now.");
             } catch (e) {
               acc.value = curScope;
               say(e.message, true);
@@ -413,7 +413,7 @@
       el("p", { class: "sub" }, "Let an AI app such as Claude Code, Claude Desktop or Cursor use your courses, slide text, timetable, marks and flashcards (MCP). Each app gets its own token, which you can revoke here; changing your password revokes them all."),
       el("ul", { class: "ai-scopes" },
         el("li", {}, el("b", {}, "Read only: "), "it can read, and can't change anything."),
-        el("li", {}, el("b", {}, "Read and add: "), "it can also record flashcard reviews, add to the notes on your marks and create flashcards. It can't delete or overwrite anything, and you can undo each change below.")),
+        el("li", {}, el("b", {}, "Read and add: "), "it can also record flashcard reviews, add to the notes on your marks, create flashcards and courses, and upload PDFs or Markdown notes into your courses. It can't delete or overwrite anything, and you can undo each change below.")),
       el("div", { class: "fl" }, el("span", {}, "Server address"), copyField(url, "Server address"),
         location.hostname === "localhost" || location.hostname === "127.0.0.1" ? el("small", { class: "status" }, "This address only works on this computer.") : null),
       el("div", { class: "fl" }, el("span", {}, "New token"), el("div", { class: "ks-row" }, name, scope, create), shown, msg),

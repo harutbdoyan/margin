@@ -163,7 +163,7 @@ test("mcp access levels: read-only tokens get no tools that change things; switc
   c = await connect(writer);
   try {
     const tools = (await c.listTools()).tools;
-    assert.deepEqual(tools.filter(x => !x.annotations.readOnlyHint).map(x => x.name).sort(), ["add_flashcard", "add_note", "record_review", "undo_change"]);
+    assert.deepEqual(tools.filter(x => !x.annotations.readOnlyHint).map(x => x.name).sort(), ["add_flashcard", "add_note", "create_course", "record_review", "undo_change", "upload_file"]);
     assert.ok(tools.every(x => x.annotations.destructiveHint === false));
   } finally { await c.close(); }
   const listed = (await call("GET", "/api/settings/tokens", { cookie: A.cookie })).json.tokens.find(x => x.id === t.id);
@@ -314,7 +314,7 @@ test("mcp direct write token, scope downgrade, direct write call on read token, 
   const c1 = await connect(direct.token);
   const c2 = await connect(second.token);
   try {
-    assert.equal((await c1.listTools()).tools.length, 10, "direct write token immediately gets all 10 tools");
+    assert.equal((await c1.listTools()).tools.length, 12, "direct write token immediately gets all 12 tools");
 
     // Token 1 makes a change; Token 2 (same user Alice) cannot undo Token 1's change
     const added = JSON.parse(textOf(await c1.callTool({ name: "add_flashcard", arguments: { item_id: "s4", page: 1, front: "Cross-token?", back: "Only creator token can undo." } })));
@@ -477,4 +477,49 @@ test("mcp token cap (MAX_TOKENS=10) and MCP_RATE_LIMIT enforcement", async () =>
     assert.equal((await req2("POST", "/mcp", { body: ping, headers: h(created[0].token) })).status, 429, "4th request hits MCP_RATE_LIMIT");
     assert.notEqual((await req2("POST", "/mcp", { body: ping, headers: h(created[1].token) })).status, 429, "rate limit is per token");
   } finally { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("mcp uploads: create a course, upload Markdown and a PDF, refuse bad files and private links, undo removes the file", async () => {
+  const tok = (await call("POST", "/api/settings/tokens", as(A, { body: { name: "Uploader", scope: "write" } }))).json;
+  const c = await connect(tok.token);
+  try {
+    const course = JSON.parse(textOf(await c.callTool({ name: "create_course", arguments: { title: "Linear Algebra", lecturer: "Prof. Matrix" } })));
+    assert.match(course.courseId, /^c-/);
+    assert.equal((await c.callTool({ name: "create_course", arguments: { title: "linear algebra" } })).isError, true, "no duplicate courses");
+
+    const md = JSON.parse(textOf(await c.callTool({ name: "upload_file", arguments: { course_id: course.courseId, kind: "doc", title: "Summary: eigenvalues", markdown: "# Eigenvalues\n\nAv = λv" } })));
+    const pdf = makePdf([["Lecture 1: Vector spaces", "A basis spans the space."], ["Dimension", "Every basis has the same size."]]);
+    const up = JSON.parse(textOf(await c.callTool({ name: "upload_file", arguments: { course_id: course.courseId, kind: "slides", title: "Lecture 1", number: 1, pdf_base64: pdf.toString("base64") } })));
+    assert.equal(up.pages, 2);
+
+    // they're ordinary course files: listed, readable and searchable like ones uploaded in the app
+    const listed = JSON.parse(unwrapMaterial((await c.callTool({ name: "list_courses", arguments: {} })).content[1].text)).find(x => x.id === course.courseId);
+    assert.deepEqual(listed.items.map(i => [i.title, i.kind, i.readable]).sort(), [["Lecture 1", "Slides", true], ["Summary: eigenvalues", "Document", true]]);
+    assert.match(textOf(await c.callTool({ name: "get_pages", arguments: { item_id: md.itemId, from_page: 1 } })), /Av = λv/);
+    assert.match(textOf(await c.callTool({ name: "get_pages", arguments: { item_id: up.itemId, from_page: 2 } })), /Every basis has the same size/);
+    const rec = await doc("library", up.itemId);
+    assert.equal(rec.courseId, course.courseId); assert.equal(rec.files[0].name, "Lecture 1.pdf"); assert.equal(rec.source, "Uploader");
+    const blob = await fetch(BASE + "/_blob/" + rec.files[0].assetId, { headers: { cookie: A.cookie } });
+    assert.equal(blob.status, 200); assert.ok(Buffer.from(await blob.arrayBuffer()).equals(pdf), "stored byte for byte");
+
+    // refused: two sources, a fake PDF, a missing course, plain http, and a link to this computer
+    const bad = async (args, re) => { const r = await c.callTool({ name: "upload_file", arguments: { course_id: course.courseId, kind: "doc", title: "Bad file", ...args } }); assert.equal(r.isError, true, JSON.stringify(args).slice(0, 60)); assert.match(textOf(r), re); };
+    await bad({ markdown: "x", url: "https://example.com/a.pdf" }, /exactly one/);
+    await bad({ pdf_base64: Buffer.from("hello, not a pdf").toString("base64") }, /isn't a PDF/);
+    await bad({ course_id: "nope", markdown: "x" }, /no course/);
+    await bad({ url: "http://example.com/a.pdf" }, /Only https/);
+    await bad({ url: `https://127.0.0.1:${PORT}/x.pdf` }, /isn't allowed/);
+
+    // undo: the course can't go while it has files; undoing the upload removes the record and the stored file
+    const log = (await call("GET", "/api/settings/ai-changes", { cookie: A.cookie })).json.changes;
+    const courseChange = log.find(x => x.summary === "New course “Linear Algebra”"), upChange = log.find(x => /Uploaded slides “Lecture 1”/.test(x.summary));
+    assert.equal((await call("POST", `/api/settings/ai-changes/${courseChange.id}/undo`, as(A))).status, 409);
+    assert.equal((await call("POST", `/api/settings/ai-changes/${upChange.id}/undo`, as(A))).status, 200);
+    assert.equal((await call("GET", "/api/db/library/" + up.itemId, { cookie: A.cookie })).status, 404);
+    assert.equal((await fetch(BASE + "/_blob/" + rec.files[0].assetId, { headers: { cookie: A.cookie } })).status, 404, "the file is gone too");
+
+    // read-only tokens can't upload at all
+    const ro = await connect(tokenA);
+    try { assert.ok(!(await ro.listTools()).tools.some(t => t.name === "upload_file")); } finally { await ro.close(); }
+  } finally { await c.close(); await call("DELETE", "/api/settings/tokens/" + tok.id, as(A)); }
 });

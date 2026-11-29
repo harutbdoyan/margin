@@ -101,3 +101,44 @@ export async function safeFetch(url, init = {}) {
   try { return await undiciFetch(url, { ...init, redirect: "error", dispatcher: agent }); }
   catch (e) { throw e?.cause?.code === "blocked_address" ? e.cause : e; }
 }
+
+// ---------- Downloads for MCP uploads: public internet only ----------
+// A link an AI app asks the server to download must not reach this computer or the local network (the app's
+// own pages, a router, a NAS): loopback, private, carrier-grade NAT, link-local, multicast and reserved ranges
+// are refused, on the name as typed and on the address each connection really uses.
+export function nonPublicIp(ip) {
+  if (blockedIp(ip)) return true;
+  const v4 = v4Parts(ip);
+  if (v4) {
+    const [a, b] = v4;
+    return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)
+      || (a === 192 && b === 0 && v4[2] === 0) || (a === 198 && (b === 18 || b === 19)) || a >= 224;
+  }
+  const g = v6Groups(ip);
+  if (!g) return true;
+  if (g.slice(0, 7).every(x => x === 0) && g[7] <= 1) return true;                 // :: and ::1
+  if (g.slice(0, 5).every(x => x === 0) && (g[5] === 0xffff || g[5] === 0)) return nonPublicIp(embeddedV4(g[6], g[7]));
+  if ((g[0] & 0xfe00) === 0xfc00 || (g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xff00) === 0xff00) return true; // ULA, link-local, multicast
+  if (g[0] === 0x2001 && g[1] === 0x0db8) return true;                              // documentation
+  return false;
+}
+function publicLookup(hostname, options, cb) {
+  if (typeof options === "function") { cb = options; options = {}; }
+  else if (typeof options === "number") { options = { family: options }; }
+  else if (!options || typeof options !== "object") { options = {}; }
+  dnsLookup(hostname, { ...options, all: true }, (err, addrs) => {
+    if (err) return cb(err);
+    if (!addrs.length || addrs.some(a => nonPublicIp(a.address))) return cb(Object.assign(new Error("That server address isn't allowed."), { code: "blocked_address" }));
+    if (options.all) cb(null, addrs); else cb(null, addrs[0].address, addrs[0].family);
+  });
+}
+const publicAgent = new Agent({ connect: { lookup: publicLookup } });
+
+export async function publicFetch(url, init = {}) {
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "").toLowerCase();
+  const blocked = () => Object.assign(new Error("That server address isn't allowed."), { code: "blocked_address" });
+  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || BLOCKED_NAMES.has(host)) throw blocked();
+  if (net.isIP(host) && nonPublicIp(host)) throw blocked();
+  try { return await undiciFetch(url, { ...init, redirect: "error", dispatcher: publicAgent }); }
+  catch (e) { throw e?.cause?.code === "blocked_address" ? e.cause : e; }
+}

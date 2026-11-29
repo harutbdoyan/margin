@@ -1,10 +1,14 @@
 // Changes an AI app makes through /mcp with a "Read and add" token (server/mcp.js). They only add: a flashcard
-// review, text appended to a mark's note, a new flashcard. Nothing is deleted or overwritten. Each change is
+// review, text appended to a mark's note, a new flashcard, a new course, a new file in a course (uploaded as
+// Markdown text, a base64 PDF, or a PDF link the server downloads). Nothing is deleted or overwritten. Each change is
 // logged in ai_changes with the document before and after, so the student (or the app itself) can undo it.
 // Every query is limited to the given user.
 import crypto from "node:crypto";
-import { db } from "./db.js";
-import { findItem, locateQuote, filePageCount } from "./study.js";
+import fs from "node:fs";
+import path from "node:path";
+import { db, assetPath } from "./db.js";
+import { findItem, locateQuote, filePageCount, KIND_LABEL } from "./study.js";
+import { publicFetch } from "./netguard.js";
 
 const DAY = 864e5;
 const HOUR = 36e5;
@@ -37,6 +41,7 @@ function commitTx(ctx, build) {
     if (used >= writeLimit()) throw fail(`This app has made ${used} changes in the last hour, the most allowed. Try again later.`);
     const plan = build();
     col = plan.col; id = plan.id; extra = plan.result;
+    plan.also?.();
     const beforeText = plan.before == null ? null : JSON.stringify(plan.before);
     const afterText = JSON.stringify(plan.after);
     putDoc(ctx.userId, col, id, afterText);
@@ -131,6 +136,111 @@ export async function addFlashcard(ctx, { itemId, page, front, back, quote }) {
   }));
 }
 
+// ---------- New course ----------
+const cleanText = (v, n) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, n) : "");
+const rid = p => p + Date.now().toString(36) + crypto.randomBytes(4).toString("hex");
+const libraryDocs = userId => db.prepare("SELECT id, data FROM docs WHERE user_id = ? AND collection = 'library'").all(userId)
+  .map(r => { try { return { ...JSON.parse(r.data), id: r.id }; } catch { return null; } }).filter(Boolean);
+
+export function createCourse(ctx, { title, lecturer, term }) {
+  const t = cleanText(title, 200);
+  if (t.length < 2) throw fail("Give the course a title.");
+  if (libraryDocs(ctx.userId).some(r => r.kind === "course" && String(r.title || "").toLowerCase() === t.toLowerCase()))
+    throw fail("There's a course with that title already. Call list_courses for its id.");
+  const id = rid("c-");
+  const c = { id, kind: "course", origin: "own", title: t, author: cleanText(lecturer, 120), year: cleanText(term, 60), place: "", themes: [], files: [], source: ctx.tokenName, added: Date.now() };
+  return commitTx(ctx, () => ({ tool: "create_course", summary: `New course “${t}”`, col: "library", id, before: null, after: c, result: { courseId: id } }));
+}
+
+// ---------- Upload a file into a course ----------
+export const MAX_MCP_UPLOAD = () => { const n = Number(process.env.MCP_MAX_UPLOAD_MB); return (Number.isFinite(n) && n > 0 ? Math.min(n, 200) : 30) * 1048576; };
+const QUOTA = () => Number(process.env.QUOTA_GB || 20) * 1024 ** 3;
+const MAX_MARKDOWN = 1048576;
+const isPdf = buf => buf.subarray(0, 1024).indexOf("%PDF") >= 0;
+
+// Download a PDF from a public https address: local and private addresses refused (netguard publicFetch), no redirects
+// (the address the student gave is the one fetched), size capped while reading, 60 s at most.
+async function download(url) {
+  let u;
+  try { u = new URL(url); } catch { throw fail("That isn't a valid link."); }
+  if (u.protocol !== "https:") throw fail("Only https links can be downloaded.");
+  if (u.username || u.password) throw fail("Links with a user name or password aren't allowed.");
+  let r;
+  try { r = await publicFetch(u.href, { signal: AbortSignal.timeout(60e3), headers: { accept: "application/pdf" } }); }
+  catch (e) { throw fail(e?.code === "blocked_address" ? "That server address isn't allowed." : "That link couldn't be downloaded. If it redirects or needs a sign-in, download the file and send it instead."); }
+  if (!r.ok) throw fail(`That link answered with an error (${r.status}). If it needs a sign-in, download the file and send it instead.`);
+  const max = MAX_MCP_UPLOAD();
+  if (Number(r.headers.get("content-length")) > max) throw fail(`That file is over ${Math.round(max / 1048576)} MB.`);
+  const chunks = []; let size = 0;
+  for await (const ch of r.body) {
+    size += ch.length;
+    if (size > max) { try { await r.body.cancel(); } catch {} throw fail(`That file is over ${Math.round(max / 1048576)} MB.`); }
+    chunks.push(ch);
+  }
+  return Buffer.concat(chunks);
+}
+
+// one upload at a time per account: each one is held in memory while it's checked
+const uploading = new Set();
+export async function uploadFile(ctx, args) {
+  if (uploading.has(ctx.userId)) throw fail("Another upload is still running. Try again in a moment.");
+  uploading.add(ctx.userId);
+  try { return await uploadOne(ctx, args); } finally { uploading.delete(ctx.userId); }
+}
+async function uploadOne(ctx, { courseId, kind, title, number, filename, markdown, pdfBase64, url }) {
+  const sources = [markdown, pdfBase64, url].filter(v => typeof v === "string" && v.length);
+  if (sources.length !== 1) throw fail("Send exactly one of markdown, pdf_base64 or url.");
+  if (!Object.hasOwn(KIND_LABEL, kind)) throw fail("Unknown kind. Use slides, exslides, lecture, exercise or doc.");
+  const course = libraryDocs(ctx.userId).find(r => r.kind === "course" && r.id === courseId);
+  if (!course) throw fail("There's no course with that id. Call list_courses, or create_course first.");
+  const t = cleanText(title, 200);
+  if (t.length < 2) throw fail("Give the file a title.");
+
+  let buf, type;
+  if (typeof markdown === "string" && markdown.length) {
+    buf = Buffer.from(markdown.replace(/\r\n?/g, "\n"), "utf8"); type = "text/markdown";
+    if (buf.length > MAX_MARKDOWN) throw fail("That Markdown is over 1 MB. Split it into several files.");
+  } else {
+    if (pdfBase64) {
+      const b64 = pdfBase64.replace(/^data:[^,]*,/, "").replace(/\s+/g, "");
+      if (!/^[A-Za-z0-9+/_-]*={0,2}$/.test(b64)) throw fail("pdf_base64 isn't valid base64.");
+      buf = Buffer.from(b64, "base64");
+      if (buf.length > MAX_MCP_UPLOAD()) throw fail(`That file is over ${Math.round(MAX_MCP_UPLOAD() / 1048576)} MB.`);
+    } else buf = await download(url);
+    type = "application/pdf";
+    if (!isPdf(buf)) throw fail("That file isn't a PDF.");
+  }
+  if (!buf.length) throw fail("That file is empty.");
+  const used = db.prepare("SELECT COALESCE(SUM(size), 0) AS s FROM assets WHERE user_id = ?").get(ctx.userId).s;
+  if (used + buf.length > QUOTA()) throw fail("Your storage is full. Remove some files in the app first.");
+
+  // store the bytes like /api/assets does, then check a PDF really opens before it becomes a course file
+  const assetId = crypto.randomBytes(16).toString("hex"), file = assetPath(ctx.userId, assetId);
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file, buf, { mode: 0o600 });
+  db.prepare("INSERT INTO assets (id, user_id, type, size, sha256, created) VALUES (?, ?, ?, ?, ?, ?)")
+    .run(assetId, ctx.userId, type, buf.length, crypto.createHash("sha256").update(buf).digest("hex"), Date.now());
+  const drop = () => { db.prepare("DELETE FROM assets WHERE id = ? AND user_id = ?").run(assetId, ctx.userId); fs.rmSync(file, { force: true }); };
+  try {
+    const ext = type === "text/markdown" ? ".md" : ".pdf";
+    const name = (cleanText(filename, 120).replace(/[\\/:*?"<>|]+/g, " ").trim() || t.replace(/[\\/:*?"<>|]+/g, " ")).replace(/\.(pdf|md)$/i, "") + ext;
+    const fr = { key: rid("f-"), name, type, size: buf.length, role: "main", assetId };
+    let pages = 0;
+    if (type === "application/pdf") {
+      try { pages = (await filePageCount(ctx.userId, fr)) || 0; } catch { pages = 0; }
+      if (!pages) throw fail("That PDF couldn't be opened. It may be damaged or password-protected.");
+    }
+    const n = Number.isFinite(number) ? number : null;
+    const id = rid("b-");
+    const rec = { id, kind, courseId: course.id, title: t, author: course.author || "", year: "", number: n, themes: [], period: "", edition: "",
+      files: [fr], pages, progress: {}, source: ctx.tokenName, added: Date.now() };
+    return commitTx(ctx, () => ({
+      tool: "upload_file", summary: `Uploaded ${KIND_LABEL[kind].toLowerCase()} “${t}” to ${course.title || "a course"}`, col: "library", id, before: null, after: rec,
+      result: { itemId: id, pages: pages || 1, size: buf.length }
+    }));
+  } catch (e) { drop(); throw e; }
+}
+
 // ---------- Change log and undo ----------
 export function listChanges(userId, limit = 50) {
   return db.prepare("SELECT id, token_id AS tokenId, app, tool, summary, ts, undone FROM ai_changes WHERE user_id = ? ORDER BY id DESC LIMIT ?")
@@ -142,7 +252,7 @@ export function listChanges(userId, limit = 50) {
 export function undoChange(userId, changeId, { onlyToken = null, onChange = null } = {}) {
   const cid = typeof changeId === "number" ? changeId : /^\d+$/.test(String(changeId ?? "").trim()) ? Number(changeId) : NaN;
   if (!Number.isSafeInteger(cid) || cid < 1) throw fail("There's no change with that id.");
-  let c;
+  let c; const dropFiles = [];
   db.exec("BEGIN IMMEDIATE");
   try {
     c = db.prepare("SELECT * FROM ai_changes WHERE user_id = ? AND id = ?").get(userId, cid);
@@ -150,14 +260,22 @@ export function undoChange(userId, changeId, { onlyToken = null, onChange = null
     if (c.undone) throw fail("That change was undone already.");
     const now = db.prepare("SELECT data FROM docs WHERE user_id = ? AND collection = ? AND id = ?").get(userId, c.collection, c.doc_id);
     if (!now || now.data !== c.after) throw fail("That has been changed since, so it can't be undone automatically. Change it in the app instead.");
+    if (c.tool === "create_course" && libraryDocs(userId).some(r => r.courseId === c.doc_id)) throw fail("That course has files in it now, so it can't be undone. Undo the uploads first, or remove it in the app.");
     if (c.before == null) db.prepare("DELETE FROM docs WHERE user_id = ? AND collection = ? AND id = ?").run(userId, c.collection, c.doc_id);
     else putDoc(userId, c.collection, c.doc_id, c.before);
     db.prepare("UPDATE ai_changes SET undone = 1 WHERE user_id = ? AND id = ?").run(userId, c.id);
+    if (c.tool === "upload_file") {
+      for (const f of JSON.parse(c.after).files || []) if (f.assetId) {
+        db.prepare("DELETE FROM assets WHERE id = ? AND user_id = ?").run(f.assetId, userId);
+        dropFiles.push(assetPath(userId, f.assetId));
+      }
+    }
     db.exec("COMMIT");
   } catch (e) {
     try { db.exec("ROLLBACK"); } catch {}
     throw e;
   }
+  for (const f of dropFiles) fs.rmSync(f, { force: true });
   onChange?.(userId, { col: c.collection, id: c.doc_id, op: c.before == null ? "delete" : "set" });
   return { undone: c.summary };
 }

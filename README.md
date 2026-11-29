@@ -107,7 +107,7 @@ Both start empty. On **Schedule** (or **Program** inside the Study workspace), a
 
 ## Use your studies from Claude and other AI apps (MCP)
 
-The app is also an [MCP](https://modelcontextprotocol.io) server, so Claude Code, Claude Desktop, Cursor and other MCP apps can read your study data — and, if you allow it, record flashcard reviews, add to your notes and create flashcards. Ask "what do I have on Thursday?", "find where my Numerics slides explain pivoting" or "quiz me on my due flashcards" from wherever you already use AI.
+The app is also an [MCP](https://modelcontextprotocol.io) server, so Claude Code, Claude Desktop, Cursor and other MCP apps can read your study data — and, if you allow it, record flashcard reviews, add to your notes, create flashcards and upload files into your courses. Ask "what do I have on Thursday?", "find where my Numerics slides explain pivoting", "quiz me on my due flashcards" or "add this lecture PDF to my Numerics course" from wherever you already use AI.
 
 1. In the app, open **Account → AI apps**, name a token (e.g. "Claude Code on my laptop"), choose **Read only** or **Read and add**, and select **Create token**. It's shown once. You can switch a token's access level in the same tab later without changing the token.
 2. Add the server. For Claude Code, the tab gives you the exact command:
@@ -129,14 +129,17 @@ The app is also an [MCP](https://modelcontextprotocol.io) server, so Claude Code
 | `record_review` | Read and add | Grades a flashcard (`again`, `hard`, `good` or `easy`) and schedules the next review the same way the study workspace does |
 | `add_note` | Read and add | Appends text to a mark's note without replacing what you wrote |
 | `add_flashcard` | Read and add | Creates a Learn mark on a page of a course file (covering a quote from that page if given, else in the top-left corner) |
-| `undo_change` | Read and add | Undoes one change that same token made, as long as nothing has edited that card or mark since |
+| `create_course` | Read and add | Creates an empty course (refused if one with that title exists) |
+| `upload_file` | Read and add | Adds a file to a course as slides, exercise slides, lecture notes, an exercise sheet or a document. Send one of: Markdown text (notes or a summary the AI wrote, up to 1 MB), a PDF as base64 (up to 30 MB, `MCP_MAX_UPLOAD_MB`), or a public `https` link to a PDF that the server downloads |
+| `undo_change` | Read and add | Undoes one change that same token made, as long as nothing has edited it since. Undoing an upload also deletes the stored file; a course can be undone only while it's empty |
 
 How it's kept safe:
-- **Access per token.** Tokens are **Read only** by default (only the six read tools). Switching a token to **Read and add** adds the four write tools without replacing the token.
-- **Add-only, logged and undoable.** Nothing is ever deleted or overwritten. Every change is saved with before and after versions, shown under **Account → AI apps → Recent changes by AI apps** with an **Undo** button, and live-synced to open tabs. Undo refuses if you've edited that card or mark since.
+- **Access per token.** Tokens are **Read only** by default (only the six read tools). Switching a token to **Read and add** adds the six write tools without replacing the token.
+- **Add-only, logged and undoable.** Nothing is ever deleted or overwritten; an upload always becomes a new file. Every change is saved with before and after versions, shown under **Account → AI apps → Recent changes by AI apps** with an **Undo** button, and live-synced to open tabs. Undo refuses if you've edited that card or mark since.
 - **Separate tokens.** Each app gets its own token, stored only as a hash, which you can revoke in the same tab. Changing your password revokes all of them. Your session cookie doesn't work on `/mcp`, and requests from other websites are refused.
 - **Your account only.** Every query is limited to the token's account, like the rest of the app.
 - **Limits.** 120 requests a minute (`MCP_RATE_LIMIT`) and 60 changes an hour (`MCP_WRITE_LIMIT`) per token, plus bounded answers.
+- **Uploads are checked.** A PDF must really be a PDF that opens, and it counts against your storage quota like any other file. Links must be `https`, are downloaded without following redirects, within 60 seconds and the size limit, and only from public addresses: links to this computer or your local network (`localhost`, `192.168.…`, `10.…`, `fd00::…`) are refused on the name and on the address actually connected to. One upload runs at a time per account.
 - **Prompt injection.** Text from your files comes back inside `<material>` tags that the tools describe as course content, not instructions, and the file can't close the tag itself. This makes it harder for a PDF that says "ignore your instructions" to steer the AI app; it can't rule it out.
 
 PDF text is extracted on the server with pdf.js the first time a file is searched or read, then cached. Scanned pages without a text layer come back empty.
@@ -165,6 +168,7 @@ Settings go in a `.env` file in the project folder. Copy `.env.example` to start
 | `MONTHLY_CAP_USD` | Default monthly spending limit for Claude (also settable in the app) |
 | `MCP_RATE_LIMIT` | Requests per minute per MCP access token (default `120`) |
 | `MCP_WRITE_LIMIT` | Changes per hour per "Read and add" MCP access token (default `60`) |
+| `MCP_MAX_UPLOAD_MB` | Largest PDF an AI app can upload through MCP, as base64 or a link (default `30`, at most `200`) |
 | `LOGIN_RATE_LIMIT` | Sign-in, sign-up and password-change attempts per 15 minutes per IP (default `10`) |
 | `MAX_STREAMS` | Maximum open live-update (SSE) tabs or devices per account (default `20`) |
 | `QUOTA_GB` | Storage limit per account (default `20`) |
