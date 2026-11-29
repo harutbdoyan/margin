@@ -650,6 +650,42 @@ test("mcp sections: listed per course, set or cleared with update_item, and inhe
   }
 });
 
+test("mcp search: ranked across a course, word forms, phrase bonus, at most 2 pages per file, citations, filters", async () => {
+  const tok = (await call("POST", "/api/settings/tokens", as(A, { body: { name: "Searcher", scope: "write" } }))).json;
+  const c = await connect(tok.token);
+  const res = r => r.content.slice(1).map(x => ({ attrs: x.text.match(/^<material ([^>]*)>/)[1], body: unwrapMaterial(x.text) }));
+  const attr = (x, k) => (x.attrs.match(new RegExp(`${k}="([^"]*)"`)) || [])[1];
+  try {
+    const course = JSON.parse(textOf(await c.callTool({ name: "create_course", arguments: { title: "Search Lab" } }))).courseId;
+    const up = (title, number, section, pages) => c.callTool({ name: "upload_file", arguments: { course_id: course, kind: "slides", title, number, section, pdf_base64: makePdf(pages).toString("base64") } }).then(r => JSON.parse(textOf(r)));
+    const newton = await up("Newton Interpolation", 10, "Interpolation", [["Newton form", "divided differences build the interpolation polynomial"], ["Divided", "the differences are divided step by step"], ["Error", "interpolation error term"], ["More", "interpolation again"]]);
+    await up("Splines", 11, "Interpolation", [["Cubic splines", "piecewise polynomials with smooth joints"]]);
+    await up("LU", 5, "LSE", [["Pivoting", "row exchanges keep elimination stable; interpolating is not covered here"]]);
+
+    // word forms: "interpolating" finds "interpolation"; at most 2 pages of one file by default
+    const r1 = res(await c.callTool({ name: "search_materials", arguments: { query: "interpolating", course_id: course } }));
+    assert.ok(r1.length >= 2);
+    assert.ok(r1.filter(x => attr(x, "item_id") === newton.itemId).length <= 2, "per-file cap");
+    assert.ok(r1.some(x => attr(x, "item_id") !== newton.itemId), "results span the course");
+
+    // the exact phrase beats the same words apart; the citation names course, kind, number, title, section and page
+    const r2 = res(await c.callTool({ name: "search_materials", arguments: { query: "divided differences", course_id: course } }));
+    assert.equal(attr(r2[0], "page"), "1");
+    assert.equal(attr(r2[0], "cite"), "Search Lab · Slides 10 “Newton Interpolation” (Interpolation), p. 1");
+    assert.equal(attr(r2[0], "section"), "Interpolation");
+    const head = JSON.parse((await c.callTool({ name: "search_materials", arguments: { query: "divided differences", course_id: course } })).content[0].text);
+    assert.match(head.howToCite, /Cite each claim/);
+
+    // filters: section and kind
+    const r3 = res(await c.callTool({ name: "search_materials", arguments: { query: "interpolating stable", course_id: course, section: "LSE" } }));
+    assert.deepEqual([...new Set(r3.map(x => attr(x, "title")))], ["LU"]);
+    const r4 = await c.callTool({ name: "search_materials", arguments: { query: "interpolation", course_id: course, kind: "exercise" } });
+    assert.match(textOf(r4), /No readable files match that section or kind/);
+    const r5 = res(await c.callTool({ name: "search_materials", arguments: { query: "interpolation", course_id: course, per_file: 4, limit: 20 } }));
+    assert.equal(r5.filter(x => attr(x, "item_id") === newton.itemId).length, 3, "per_file raises the cap (3 of its 4 pages mention it)");
+  } finally { await c.close(); await call("DELETE", "/api/settings/tokens/" + tok.id, as(A)); }
+});
+
 test("mcp pulling files: get_file returns the PDF itself, files are resources, download links hand out the file", async () => {
   const stored = await doc("library", "s4");
   const original = Buffer.from(await (await fetch(BASE + "/_blob/" + stored.files[0].assetId, { headers: { cookie: A.cookie } })).arrayBuffer());

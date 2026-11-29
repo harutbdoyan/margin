@@ -70,17 +70,21 @@ export function buildServer(who, { onChange, baseUrl = "", local = false } = {})
 
   server.registerTool("search_materials", {
     title: "Search course materials",
-    description: "Full-text search over the pages of the student's course files. Returns the best-matching pages with a snippet; read whole pages with get_pages. Search with the words the material would use, in its language. " + MATERIAL_NOTE,
+    description: "Search the pages of the student's course files, across one course or all of them, and get the best pages with a snippet and a citation. Ranked so words that are rare in the course count most; other word forms match too (\"interpolating\" finds \"interpolation\"); at most per_file pages per file, so results span the course. Search with the words the material would use, in its language; narrow with course_id, section or kind. When you answer from the results, cite each claim with the result's `cite` (e.g. \"Numerics · Slides 10 “Newton Interpolation”, p. 12\") and read whole pages with get_pages before explaining them. " + MATERIAL_NOTE,
     inputSchema: {
       query: z.string().trim().min(2).max(200).describe("Words to look for, e.g. \"LU decomposition pivoting\""),
       course_id: z.string().max(100).optional().describe("Only search this course (id from list_courses)"),
+      section: z.string().max(40).optional().describe("Only files in this section of the course, e.g. \"Interpolation\""),
+      kind: z.enum(Object.keys(KIND_LABEL)).optional().describe("Only this kind: slides · exslides · lecture · exercise · doc"),
+      per_file: z.number().int().min(1).max(10).optional().describe("Most pages per file (default 2)"),
       limit: z.number().int().min(1).max(20).optional().describe("Most results to return (default 8)")
     }, annotations: READ_ONLY
-  }, async ({ query, course_id, limit }) => {
-    const r = await searchMaterials(userId, query, { courseId: course_id || null, limit: limit || 8 });
-    if (!r.results.length) return json({ ...r, note: r.searched ? "No page matches. Try other words, or the material's language." : "There are no readable files to search." });
-    return { content: [{ type: "text", text: JSON.stringify({ searched: r.searched, ...(r.unreadable ? { unreadable: r.unreadable } : {}), note: MATERIAL_NOTE }) },
-      ...r.results.map(x => ({ type: "text", text: material(`item_id=${attr(x.itemId)} page=${attr(x.page)} title=${attr(x.title)} course=${attr(x.course)} matched=${attr(x.matchedTerms)}`, x.snippet) }))] };
+  }, async ({ query, course_id, section, kind, per_file, limit }) => {
+    const r = await searchMaterials(userId, query, { courseId: course_id || null, section: section || null, kind: kind || null, perFile: per_file || 2, limit: limit || 8 });
+    if (!r.results.length) return json({ ...r, note: r.searched ? "No page matches. Try other words, the material's language, or a wider search (no section or kind)." : section || kind ? "No readable files match that section or kind. Search without them, or check list_courses." : "There are no readable files to search." });
+    return { content: [{ type: "text", text: JSON.stringify({ searched: r.searched, results: r.results.length, ...(r.morePages ? { morePages: r.morePages } : {}), ...(r.unreadable ? { unreadable: r.unreadable } : {}),
+        howToCite: "Cite each claim with the result's cite, e.g. [Numerics · Slides 10 “Newton Interpolation”, p. 12]. Quote only text from the snippets or get_pages.", note: MATERIAL_NOTE }) },
+      ...r.results.map(x => ({ type: "text", text: material(`item_id=${attr(x.itemId)} page=${attr(x.page)} title=${attr(x.title)} course=${attr(x.course)}${x.section ? ` section=${attr(x.section)}` : ""} cite=${attr(x.cite)} matched=${attr(x.matchedTerms)}`, x.snippet) }))] };
   });
 
   server.registerTool("get_pages", {

@@ -257,37 +257,73 @@ export async function locateQuote(userId, f, pageNo, quote) {
 const fold = s => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 const terms = q => [...new Set(fold(q).match(/[\p{L}\p{N}]{2,}/gu) || [])].slice(0, 12);
 
-export async function searchMaterials(userId, query, { courseId = null, limit = 8 } = {}) {
+// Search across a course (or all of them) with citations. Pages are ranked with BM25 over the searched pages, so a
+// word that's rare in the course counts for more than one on every slide. Long words also match their other forms
+// ("interpolating" finds "interpolation"); pages with the whole phrase, or the words in the slide's first line or the
+// file's title or section, rank higher. At most `perFile` pages per file, so the answer spans the course. Every
+// result carries a citation ("Numerics · Slides 10 “Newton Interpolation” (Interpolation), p. 12").
+const stem = t => t.length >= 6 ? t.slice(0, Math.max(5, t.length - 3)) : t;
+const countOf = (text, t, max = 20) => { let n = 0, at = text.indexOf(t); while (at >= 0 && n < max) { n++; at = text.indexOf(t, at + t.length); } return n; };
+export function citeOf(r, courseTitle, page) {
+  const kind = Object.hasOwn(KIND_LABEL, r.kind) ? KIND_LABEL[r.kind] : "File";
+  const num = r.number != null && r.number !== "" ? " " + r.number : "";
+  return `${courseTitle ? courseTitle + " · " : ""}${kind}${num} “${r.title || "Untitled"}”${r.part ? ` (${r.part})` : ""}, p. ${page}`;
+}
+export async function searchMaterials(userId, query, { courseId = null, section = null, kind = null, limit = 8, perFile = 2 } = {}) {
   const ts = terms(query);
   if (!ts.length) return { results: [], searched: 0 };
+  const stems = ts.map(stem), phrase = ts.length > 1 ? fold(query).replace(/[^\p{L}\p{N}]+/gu, " ").trim() : "";
   const all = library(userId);
   const courseTitle = id => (all.find(c => c.kind === "course" && c.id === id) || {}).title || "";
-  const items = all.filter(r => COURSE_ITEM.has(r.kind) && !isMerged(r) && (!courseId || r.courseId === courseId) && mainFile(r));
-  const hits = []; let searched = 0, unreadable = 0;
+  const sec = section ? normPart(section).toLowerCase() : null;
+  const items = all.filter(r => COURSE_ITEM.has(r.kind) && !isMerged(r) && (!courseId || r.courseId === courseId) && mainFile(r) &&
+    (!kind || r.kind === kind) && (!sec || String(r.part || "").toLowerCase() === sec));
+  const docs = []; let searched = 0, unreadable = 0;
   for (const r of items) {
     let pages = null;
     try { pages = await pageTexts(userId, mainFile(r)); } catch { pages = null; }
     if (!pages) { unreadable++; continue; }
     searched++;
-    pages.forEach((text, i) => {
-      const t = fold(text);
-      let matched = 0, score = 0, first = -1;
-      for (const term of ts) {
-        let at = t.indexOf(term), n = 0;
-        if (at >= 0) { matched++; if (first < 0 || at < first) first = at; }
-        while (at >= 0 && n < 5) { n++; at = t.indexOf(term, at + term.length); }
-        score += n;
-      }
-      if (matched) hits.push({ r, page: i + 1, matched, score, text, first });
-    });
+    const meta = fold(`${r.title || ""} ${r.part || ""}`);
+    pages.forEach((text, i) => { const t = fold(text); docs.push({ r, page: i + 1, text, t, len: Math.max(1, t.length / 6), meta }); });
   }
+  if (!docs.length) return { results: [], searched, ...(unreadable ? { unreadable } : {}) };
+  // BM25 (k1 1.2, b 0.75) over the searched pages
+  const N = docs.length, avg = docs.reduce((s, d) => s + d.len, 0) / N;
+  const tf = docs.map(d => stems.map(st => countOf(d.t, st)));
+  const idf = stems.map((_, j) => { const df = tf.filter(row => row[j] > 0).length; return Math.log(1 + (N - df + 0.5) / (df + 0.5)); });
+  const hits = [];
+  docs.forEach((d, k) => {
+    let matched = 0, score = 0, first = -1;
+    stems.forEach((st, j) => {
+      const f = tf[k][j];
+      if (!f) { if (d.meta.includes(st)) score += 0.3 * idf[j]; return; }
+      matched++;
+      score += idf[j] * (f * 2.2) / (f + 1.2 * (0.25 + 0.75 * d.len / avg));
+      if (d.t.slice(0, 100).includes(st)) score += 0.5 * idf[j];   // the slide's header
+      if (d.meta.includes(st)) score += 0.3 * idf[j];              // the file's title or section
+      if (d.t.includes(ts[j])) score += 0.1;                       // the exact word, not just its stem
+      const at = d.t.indexOf(st); if (at >= 0 && (first < 0 || at < first)) first = at;
+    });
+    if (!matched) return;
+    if (phrase && d.t.replace(/[^\p{L}\p{N}]+/gu, " ").includes(phrase)) score += 2;
+    hits.push({ ...d, matched, score, first });
+  });
   hits.sort((a, b) => b.matched - a.matched || b.score - a.score);
-  const results = hits.slice(0, limit).map(h => {
-    const from = Math.max(0, h.first - 120);
-    return { itemId: h.r.id, title: h.r.title || "Untitled", course: courseTitle(h.r.courseId), page: h.page, matchedTerms: h.matched + "/" + ts.length,
+  const perItem = new Map(), picked = [];
+  for (const h of hits) {
+    const n = perItem.get(h.r.id) || 0;
+    if (n >= perFile) continue;
+    perItem.set(h.r.id, n + 1); picked.push(h);
+    if (picked.length >= limit) break;
+  }
+  const results = picked.map(h => {
+    const from = Math.max(0, h.first - 120), c = courseTitle(h.r.courseId);
+    return { itemId: h.r.id, title: h.r.title || "Untitled", course: c, ...(h.r.part ? { section: h.r.part } : {}), page: h.page,
+      cite: citeOf(h.r, c, h.page), matchedTerms: h.matched + "/" + ts.length, score: Math.round(h.score * 100) / 100,
       snippet: (from ? "…" : "") + h.text.slice(from, from + 360).replace(/\s+/g, " ").trim() + (h.text.length > from + 360 ? "…" : "") };
   });
-  return { results, searched, ...(unreadable ? { unreadable } : {}) };
+  return { results, searched, ...(unreadable ? { unreadable } : {}), ...(hits.length > picked.length ? { morePages: hits.length - picked.length } : {}) };
 }
 
 // ---------- Timetable (same rules as src/data.ts: cleanSchedule and occurrencesOn) ----------

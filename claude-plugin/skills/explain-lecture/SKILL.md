@@ -2,7 +2,7 @@
 name: explain-lecture
 description: "This skill should be used when the user asks to \"explain lecture 10\", \"walk me through these slides\", \"what is this page about\", \"explain page 12 of Numerics lecture 10\" or wants a theoretical/mathematical concept from a Study Manager course explained, or searches across course material (\"where did we cover Chebyshev nodes?\").\n"
 metadata:
-  version: "0.1.0"
+  version: "0.4.0"
 ---
 
 # Explain lecture material from Study Manager
@@ -10,9 +10,11 @@ metadata:
 ## Find the material
 
 - A named lecture or page → resolve with `list_courses`, then `get_pages` (up to 6 consecutive pages per call).
-- A topic without a location → `search_materials` with the topic (and `course_id` when known), then read the best-matching pages with `get_pages`.
+- A topic without a location → `search_materials` with the topic, the course's words and language (and `course_id` when known; `section` or `kind` to narrow, e.g. only exercise sheets). Results span the whole course, at most 2 pages per file. Read the best pages in full with `get_pages` before explaining.
+- "Where did we cover X?" → answer with the list of results' citations, best first, and one line on what each page says.
 - When text extraction garbles formulas or figures matter, fetch the PDF with `get_file` and render the pages with `pdftoppm` to read them.
-- Cite slide locations in the answer, e.g. "(Lecture 10, p. 14)".
+- Cite every claim taken from the material with the search result's `cite`, in square brackets: [Numerics · Slides 10 “Newton Interpolation” (Interpolation), p. 12]. For pages read with `get_pages` without a search, cite the same way from `list_courses` (course · kind number “title”, p. N). End with a short "Sources" list of the citations used.
+- Say so when the course material doesn't cover something, instead of filling the gap silently; mark general knowledge that isn't from the slides as such.
 
 ## Answer format for theory and math
 
