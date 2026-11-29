@@ -327,7 +327,7 @@ The main interface is React and TypeScript, built with Vite into `dist/`. The se
 | SSRF and cloud-metadata guard for custom AI servers | `server/netguard.js` |
 | MCP server: read/add tools, study views, change log and undo, uploads by path, download links | `server/mcp.js`, `server/study.js`, `server/edits.js`, `server/downloads.js` |
 | Claude plugin and its setup | `claude-plugin/`, `scripts/connect-claude.mjs` (`npm run connect:claude`), `scripts/check-plugin.mjs`, `scripts/package-plugin.sh`, [docs/claude-integration.md](docs/claude-integration.md) |
-| The study workspace (single page) | `legacy/library-studies.html` |
+| The study workspace (single page) | `legacy/library-studies.html` (the page) and `legacy/src/NN-area.js` (its script, split by area and joined back in name order by `scripts/legacy-source.mjs`) |
 | Build step that turns it into `public/app.html`, `public/app.js` and `public/vendor/` | `scripts/build-client.mjs` |
 | Live backup script (`VACUUM INTO` + `assets/` + `secret.key`) | `scripts/backup.mjs` |
 | Bridge between the app and the server | `public/shim.js` |

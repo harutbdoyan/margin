@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { db, assetPath } from "./db.js";
+import { legacyScript } from "../scripts/legacy-source.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -90,7 +91,7 @@ function assetId(id) {
   if (!remap) {
     remap = Object.create(null);
     try {
-      const m = fs.readFileSync(path.join(ROOT, "legacy/library-studies.html"), "utf8").match(/const ASSET_REMAP = (\{[^}]*\})/);
+      const m = legacyScript(ROOT).match(/const ASSET_REMAP = (\{[^}]*\})/); // legacy/src/00-setup.js
       if (m) Object.assign(remap, JSON.parse(m[1]));
     } catch {}
   }

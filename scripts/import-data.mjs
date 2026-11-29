@@ -8,6 +8,7 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { db, DATA_DIR, assetPath } from "../server/db.js";
 import { normEmail } from "../server/auth.js";
+import { legacyScript } from "./legacy-source.mjs";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -27,14 +28,12 @@ const TYPES = { pdf: "application/pdf", png: "image/png", jpg: "image/jpeg", jpe
 const ALLOWED_COLS = ["library", "marks", "schedule"];
 const isShelfBook = doc => doc && (doc.kind == null || doc.kind === "book");
 
-// Load ASSET_REMAP from legacy/library-studies.html (fallback: public/app.js)
+// Load ASSET_REMAP from the workspace source, legacy/src/00-setup.js (fallback: public/app.js)
 const remap = Object.create(null);
 let remapLoaded = false;
-for (const rel of ["legacy/library-studies.html", "public/app.js"]) {
-  const p = path.join(ROOT, rel);
-  if (!fs.existsSync(p)) continue;
+for (const [rel, read] of [["legacy/src", () => legacyScript(ROOT)], ["public/app.js", () => fs.readFileSync(path.join(ROOT, "public/app.js"), "utf8")]]) {
   try {
-    const m = fs.readFileSync(p, "utf8").match(/const ASSET_REMAP = (\{[^}]*\})/);
+    const m = read().match(/const ASSET_REMAP = (\{[^}]*\})/);
     if (m) {
       Object.assign(remap, JSON.parse(m[1]));
       remapLoaded = true;
@@ -44,7 +43,7 @@ for (const rel of ["legacy/library-studies.html", "public/app.js"]) {
     console.warn(`Warning: failed to read ASSET_REMAP from ${rel}: ${e.message}`);
   }
 }
-if (!remapLoaded) console.warn("Warning: ASSET_REMAP not found in legacy/library-studies.html or public/app.js.");
+if (!remapLoaded) console.warn("Warning: ASSET_REMAP not found in legacy/src or public/app.js.");
 const resolveAssetId = id => (typeof id === "string" && Object.hasOwn(remap, id) && typeof remap[id] === "string") ? remap[id] : id;
 
 const fileKeysOf = doc => (Array.isArray(doc?.files) ? doc.files : [])

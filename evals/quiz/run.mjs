@@ -18,6 +18,7 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { judgePrompt, JUDGE_SYSTEM, scoreQuiz, summarize } from "./score.mjs";
 import { costUSD } from "../../server/models.js";
+import { legacyScript } from "../../scripts/legacy-source.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..", "..");
@@ -28,11 +29,11 @@ const MODEL = opt("model", ""), EFFORT = opt("effort", ""), OUT = opt("out", "")
 const ONLY = opt("only", "") ? opt("only").split(",") : null;
 const JUDGE_MODEL = "claude-opus-5-5";
 
-// ---------- The study workspace's own quiz prompt, taken from legacy/library-studies.html ----------
-const legacy = fs.readFileSync(path.join(root, "legacy", "library-studies.html"), "utf8");
+// ---------- The study workspace's own quiz prompt, taken from its source (legacy/src/13-materials-quiz.js) ----------
+const legacy = legacyScript(root);
 const qpExpr = legacy.match(/const qp = ("You are writing a quiz[\s\S]*?textBlock\("TEXT"\));/);
 const mathConst = legacy.match(/const MATH = ("[^\n]*");/);
-if (!qpExpr || !mathConst) { console.error("Couldn't find the quiz prompt in legacy/library-studies.html."); process.exit(2); }
+if (!qpExpr || !mathConst) { console.error("Couldn't find the quiz prompt in legacy/src."); process.exit(2); }
 const KIND_NOUN = { lecture: "lecture notes", slides: "slides", exercise: "exercise sheet" };
 function quizPrompt(c, text) {
   const it = c.item;

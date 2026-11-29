@@ -247,7 +247,7 @@ export const isoDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 
 export const hhmm = (h: number) => { const m = Math.round(h * 60); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` }
 
 // ---------- Announcements (collection "schedule"): cancelled, moved, new room, extra sessions, exams ----------
-// Same rules as occurrencesOn() in the workspace (legacy/library-studies.html).
+// Same rules as occurrencesOn() in the workspace (legacy/src/05-schedule.js).
 export type Change = {
   type?: string; course?: string; day?: number | string | null; start?: number | string | null; end?: number | string | null
   date?: string; from?: string; to?: string; newDate?: string; newDay?: number | string | null; newStart?: number | string | null; newEnd?: number | string | null

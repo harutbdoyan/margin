@@ -1,4 +1,5 @@
-// Builds public/app.html + public/app.js + public/vendor/* from legacy/library-studies.html.
+// Builds public/app.html + public/app.js + public/vendor/* from legacy/library-studies.html and its script, split by area
+// into legacy/src/NN-area.js (joined back in name order first, so the patches and checks below see one script).
 // - copies self-hosted PDF.js (pdf.min.mjs + pdf.worker.min.mjs + pdf-bridge.mjs) from node_modules/pdfjs-dist
 // - moves the inline script into app.js so the page can run under a strict Content-Security-Policy
 // - loads shim.js first (it provides window.claude, backed by this server), then personal.js (your timetable and
@@ -8,9 +9,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { legacyHtml } from "./legacy-source.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-let html = fs.readFileSync(path.join(root, "legacy", "library-studies.html"), "utf8");
+let html = legacyHtml(root); // the page with legacy/src/*.js joined back into its inline script (scripts/legacy-source.mjs)
 
 function patch(label, from, to) {
   const n = html.split(from).length - 1;
