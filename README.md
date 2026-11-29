@@ -139,8 +139,9 @@ If it doesn't connect, `npm run connect:claude -- --check` says what's wrong. Ho
 
 | Tool | Access | What it does |
 | --- | --- | --- |
+| `whoami` | Read | Which account and token the connection uses, its access level, changes left this hour, and whether uploads by path work |
 | `list_courses` | Read | Your courses and their files (slides, lecture notes, exercise sheets) with ids, pages, reading progress and sections |
-| `search_materials` | Read | The pages of your files that best match some words, with a snippet |
+| `search_materials` | Read | Searches one course or all of them and returns the best pages with a snippet and a citation ("Numerics · Slides 10 “Newton Interpolation”, p. 12"). Ranked so rare words count most, other word forms match, at most 2 pages per file; filter by section or kind |
 | `get_pages` | Read | The text of up to 6 pages of one file |
 | `get_timetable` | Read | Your classes day by day, with cancellations, moves, room changes, extra sessions and exams applied |
 | `get_marks` | Read | Passages you marked (learn, unclear, exam) with ids, your notes and the app's explanations |
@@ -152,7 +153,7 @@ If it doesn't connect, `npm run connect:claude -- --check` says what's wrong. Ho
 | `add_flashcard` | Read and add | Creates a Learn mark on a page of a course file (covering a quote from that page if given, else in the top-left corner) |
 | `create_course` | Read and add | Creates an empty course (refused if one with that title exists) |
 | `update_item` | Read and add | Changes a file's title, number, kind or section (e.g. a placeholder "Lecture10" to "Newton Interpolation", in the "Interpolation" section); the file, its pages and marks stay the same. The AI suggests a section and sets it, or creates a new one, only after you agree |
-| `upload_file` | Read and add | Adds a file to a course as slides, exercise slides, lecture notes, an exercise sheet or a document: a PDF or Markdown file on this computer by its path (up to 100 MB, `MCP_MAX_UPLOAD_MB`), Markdown text the AI wrote (up to 1 MB), a public `https` link to a PDF that the server downloads, or a tiny PDF as base64 (up to 10 MB) |
+| `upload_file` | Read and add | Adds a file to a course as slides, exercise slides, lecture notes, an exercise sheet or a document: a PDF or Markdown file on this computer by its path (up to 100 MB, `MCP_MAX_UPLOAD_MB`), Markdown text the AI wrote (up to 1 MB), a public `https` link to a PDF that the server downloads, or a tiny PDF as base64 (up to 10 MB). The exact same file already in the course is refused, and a file with the same kind and number gets a warning |
 | `undo_change` | Read and add | Undoes one change that same token made, as long as nothing has edited it since. Undoing an upload also deletes the stored file; a course can be undone only while it's empty |
 
 ### Pull PDFs into Claude
@@ -169,7 +170,7 @@ Ask "add Lecture09.pdf from my Downloads to my Numerics course as lecture 9". Cl
 Uploading by path works only for an AI app running on this computer. Only `.pdf` and `.md` files in your home folder are read, never ones in hidden folders (`~/.ssh`, `~/.config`, …) or `~/Library`, and links that lead out of those are followed and refused. A PDF must really be a PDF that opens.
 
 How it's kept safe:
-- **Access per token.** Tokens are **Read only** by default (only the eight read tools). Switching a token to **Read and add** adds the seven write tools without replacing the token.
+- **Access per token.** Tokens are **Read only** by default (only the nine read tools). Switching a token to **Read and add** adds the seven write tools without replacing the token.
 - **Add-only, logged and undoable.** Nothing is ever deleted and no file's contents are overwritten; an upload always becomes a new file, and `update_item` changes only a title, number, kind or section. Every change is saved with before and after versions, shown under **Account → AI apps → Recent changes by AI apps** with an **Undo** button, and live-synced to open tabs. Undo refuses if you've edited that card or mark since.
 - **Separate tokens.** Each app gets its own token, stored only as a hash, which you can revoke in the same tab. Changing your password revokes all of them. Your session cookie doesn't work on `/mcp`, and requests from other websites are refused.
 - **Your account only.** Every query is limited to the token's account, like the rest of the app.
@@ -251,7 +252,7 @@ If the project is in a folder that syncs to the cloud (such as an iCloud Desktop
 - **AI changes are add-only, logged and undoable.** MCP write tools never delete data or overwrite file contents. Every change stores before and after snapshots, appears under **Account → AI apps**, and can be undone unless you edited the item since.
 - **Hashed tokens kept out of config files.** MCP access tokens are stored in the database only as SHA-256 hashes (compared in constant time). The Claude plugin reads the raw token from `~/.config/study-manager/token` (`600` permissions) at startup, so tokens never sit in the repo or in config files.
 - **File text wrapped in `<material>` tags.** Extracted text returned by MCP tools is wrapped in `<material>` tags (with closing tags escaped) and marked as course content rather than instructions, reducing prompt-injection risk from PDFs.
-- **Per-task model routing on the server.** Every AI call sends a task name, and `server/models.js` picks the model, effort and budget on the server. The browser cannot request an arbitrary model or spend tier.
+- **Per-task model routing on the server.** Every AI call sends a task name, and `server/models.js` picks the model and effort on the server, within your monthly spending cap. The browser cannot pick an arbitrary model.
 
 ## Development
 
