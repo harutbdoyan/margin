@@ -24,9 +24,11 @@ export const TASKS = {
   readPages:      { label: "Read many pages (transcribe)",      model: "claude-sonnet-5-5", effort: "medium" },
   timetable:      { label: "Timetable update",                  model: "claude-sonnet-5-5", effort: "high" },
   topics:         { label: "Topics from slide headers",         model: "claude-sonnet-5-5", effort: "medium" },
+  // New lectures: title and the section they belong to. Picking the section takes judgment, so a strong model
+  lectureDetails: { label: "New lecture: title and section",    model: "claude-opus-5-5",   effort: "medium" },
+  importDetails:  { label: "eLearning import: titles and sections", model: "claude-opus-5-5", effort: "medium" },
   // Simple extraction: fast and cheap
-  lectureDetails: { label: "New lecture details",               model: "claude-haiku-5-5",  effort: "low" },
-  importDetails:  { label: "eLearning import details",          model: "claude-haiku-5-5",  effort: "low" },
+
   courseDetails:  { label: "New course details",                model: "claude-haiku-5-5",  effort: "low" },
   fileDetails:    { label: "File details and cover style",      model: "claude-haiku-5-5",  effort: "low" },
   sizeCheck:      { label: "File size check",                   model: "claude-haiku-5-5",  effort: "low" },

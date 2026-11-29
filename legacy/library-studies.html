@@ -2469,22 +2469,24 @@ body.inking-on .hl { pointer-events: none; }
         const used = mine().map(b => +b.number).filter(Number.isFinite);
         const fromName = (f.name.replace(/\.pdf$/i, "").match(/(\d{1,3})(?!.*\d)/) || [])[1];
         let number = fromName != null && !used.includes(+fromName) ? +fromName : (used.length ? Math.max(...used) : 0) + 1;
-        let title = f.name.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ").trim(), themes = [], year = "";
+        let title = f.name.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ").trim(), themes = [], year = "", suggested = "";
         const ft = await firstPagesText(f, 10);
         if (sample) {
           try {
             const pr = "A student is adding the slides of a new lecture of the course \"" + course.title + "\" to their study library. From the file name and the text of its first pages, give the lecture's details.\nFile name: " + f.name + "\n\nFirst pages:\n\"\"\"\n" + String(ft.text || "").slice(0, 9000) + "\n\"\"\"\n\n" +
-              "Return ONLY a JSON object with keys: \"title\" (the topic of this lecture, short, in the language of the slides; not the course name), \"year\" (the date of this lecture if the slides show it, else \"\"), \"themes\" (array of 3 to 5 short topics covered).";
+              "Return ONLY a JSON object with keys: \"title\" (the topic of this lecture, short, in the language of the slides; not the course name), \"year\" (the date of this lecture if the slides show it, else \"\"), \"themes\" (array of 3 to 5 short topics covered)." + sectionsPrompt(courseId, "slides", made);
             let m;
             if (typeof sample.json === "function") m = await sample.json(pr, { task: "lectureDetails", cache: false });
             else { const r = await sample(pr, { task: "lectureDetails", cache: false }); const t = (r && r.text) || ""; m = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); }
             if (m && m.title) title = String(m.title).slice(0, 160);
             if (m && m.year) year = String(m.year).slice(0, 60);
             if (m && Array.isArray(m.themes)) themes = m.themes.slice(0, 6).map(String);
+            if (m && typeof m.section === "string") suggested = m.section;
           } catch (e) {}
         }
         const fr = await storeFile(f, "main", t => stat(tag + t));
         const rec = { id: rid("b-"), kind: "slides", courseId, title, author: course.author || "", year, number, themes, period: "", edition: "", files: [fr], pages: ft.pages || 0, progress: {}, added: Date.now() + n };
+        const part = partForNewDeck(courseId, "slides", number, suggested, title, made); if (part) rec.part = part;
         await libStore.save(rec); made.push(rec);
       }
       lock(false);
@@ -2563,28 +2565,31 @@ body.inking-on .hl { pointer-events: none; }
       yes.disabled = no.disabled = true;
       let added = 0, skipped = 0, failed = 0;
       const sample = await getSample();
+      const saved = []; // decks added in this import, for the sections of the ones after them
       for (let i = 0; i < items.length; i++) {
         const x = items[i];
         if (have.has(x.name)) { skipped++; continue; }
         try {
           st.textContent = "Saving " + (i + 1) + " of " + items.length + ": " + x.name + "…";
           const file = new File([x.buf], x.name, { type: "application/pdf" });
-          let title = x.title || x.name.replace(/\.pdf$/i, "").replace(/^\d+/, "").replace(/-web$/, "").replace(/[-_]+/g, " ").trim(), themes = [];
+          let title = x.title || x.name.replace(/\.pdf$/i, "").replace(/^\d+/, "").replace(/-web$/, "").replace(/[-_]+/g, " ").trim(), themes = [], suggested = "";
           const ft = await firstPagesText(file, 10);
           if (sample) {
             try {
-              const pr = "A student is adding lecture slides for the course \"" + course.title + "\" to their study library. From the file name and the text of its first pages, give the deck's details.\nFile name: " + x.name + "\n\nFirst pages:\n\"\"\"\n" + String(ft.text || "").slice(0, 9000) + "\n\"\"\"\n\nReturn ONLY a JSON object with keys: \"title\" (the topic of this lecture or deck as its title page states it, short, in the language of the slides; not the course name or part name), \"themes\" (array of 3 to 5 short topics covered).";
+              const pr = "A student is adding lecture slides for the course \"" + course.title + "\" to their study library. From the file name and the text of its first pages, give the deck's details.\nFile name: " + x.name + "\n\nFirst pages:\n\"\"\"\n" + String(ft.text || "").slice(0, 9000) + "\n\"\"\"\n\nReturn ONLY a JSON object with keys: \"title\" (the topic of this lecture or deck as its title page states it, short, in the language of the slides; not the course name or part name), \"themes\" (array of 3 to 5 short topics covered)." + (x.part ? "" : sectionsPrompt(course.id, "slides", saved));
               let m;
               if (typeof sample.json === "function") m = await sample.json(pr, { task: "importDetails", cache: false });
               else { const r = await sample(pr, { task: "importDetails", cache: false }); const t = (r && r.text) || ""; m = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); }
               if (m && m.title) title = String(m.title).slice(0, 160);
               if (m && Array.isArray(m.themes)) themes = m.themes.slice(0, 6).map(String);
+              if (m && typeof m.section === "string") suggested = m.section;
             } catch (er) {}
           }
           const fr = await storeFile(file, "main", t => (st.textContent = x.name + ": " + t));
           const rec = { id: rid("b-"), kind: "slides", courseId: course.id, title, author: course.author || "", year: x.year || "", number: Number.isFinite(+x.number) ? +x.number : null, themes, period: "", edition: "", files: [fr], pages: ft.pages || 0, progress: {}, added: Date.now() + i };
-          const pt = normPart(x.part || ""); if (pt) rec.part = pt;
-          await libStore.save(rec); added++; have.add(x.name);
+          // the eLearning part if it has one, else the AI's section (a new one only after asking), else the neighbour's
+          const pt = normPart(x.part || "") || partForNewDeck(course.id, "slides", rec.number, suggested, title, saved); if (pt) rec.part = pt;
+          await libStore.save(rec); saved.push(rec); added++; have.add(x.name);
         } catch (er) { failed++; }
       }
       st.textContent = "Added " + added + (skipped ? ", skipped " + skipped + " already there" : "") + (failed ? ", " + failed + " couldn't be saved" : "") + ".";
@@ -2607,10 +2612,31 @@ body.inking-on .hl { pointer-events: none; }
     if (/^[A-Z]$/.test(p)) { const i = p.charCodeAt(0) - 65; return i === 0 ? courseTone : PART_TONES[(i - 1) % PART_TONES.length]; }
     return PART_TONES[Math.abs([...p].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0)) % PART_TONES.length];
   }
-  // a new deck goes into the same part as the latest one of that kind in the course
-  function lastPartOf(courseId, kind) {
-    const l = books.filter(x => isCourseItem(x) && x.courseId === courseId && x.kind === kind && x.part).sort((a, b) => (+a.number || 0) - (+b.number || 0) || (a.added || 0) - (b.added || 0));
-    return l.length ? l[l.length - 1].part : "";
+  // a new deck goes into the part of the same-kind deck with the nearest lower number (lecture 10 follows lecture 9),
+  // else into the part of the latest one; extra: decks saved in this batch that aren't in books yet
+  function lastPartOf(courseId, kind, number, extra) {
+    const l = books.concat(extra || []).filter(x => isCourseItem(x) && x.courseId === courseId && x.kind === kind && x.part && !isMerged(x)).sort((a, b) => (+a.number || 0) - (+b.number || 0) || (a.added || 0) - (b.added || 0));
+    const n = +number, below = Number.isFinite(n) && number !== "" && number != null ? l.filter(x => Number.isFinite(+x.number) && +x.number < n) : [];
+    return below.length ? below[below.length - 1].part : l.length ? l[l.length - 1].part : "";
+  }
+  function coursePartsOf(courseId, kind, extra) {
+    const its = books.concat(extra || []).filter(x => isCourseItem(x) && x.courseId === courseId && x.kind === kind && !isMerged(x));
+    return [...new Set(its.filter(x => x.part).map(x => x.part))].map(p => ({ name: p, its: its.filter(x => x.part === p).sort((a, b) => (+a.number || 0) - (+b.number || 0)) }));
+  }
+  // what the AI is told about the course's parts, so it can pick the section of a new deck
+  function sectionsPrompt(courseId, kind, extra) {
+    const parts = coursePartsOf(courseId, kind, extra);
+    if (!parts.length) return "";
+    return "\n\nThe course's decks are sorted into sections: " + parts.map(p => "\"" + p.name + "\" (" + p.its.map(x => (x.number != null && x.number !== "" ? x.number + ". " : "") + x.title).join("; ") + ")").join(", ") +
+      ". Also return \"section\": the existing section this deck belongs to (a lecture usually continues the section of the lecture before it), or a new short section name of at most 16 characters only if this deck clearly starts a new topic.";
+  }
+  // the AI's section if it's one the course has; a new one only if the student agrees; else the neighbouring deck's
+  function partForNewDeck(courseId, kind, number, suggested, title, extra) {
+    const parts = coursePartsOf(courseId, kind, extra).map(p => p.name), s = normPart(suggested || "");
+    const same = s && parts.find(p => p.toLowerCase() === s.toLowerCase());
+    if (same) return same;
+    if (s && parts.length && confirm("The AI suggests a new section “" + s + "” for “" + title + "” (this course has " + parts.map(p => "“" + p + "”").join(", ") + ").\n\nOK creates it. Cancel puts the lecture with the one before it.")) return s;
+    return lastPartOf(courseId, kind, number, extra);
   }
   function hashColor(s) { let h = 0; for (const ch of s || "") h = (h * 31 + ch.charCodeAt(0)) >>> 0; return COVER_COLORS[h % COVER_COLORS.length]; }
   function mainFile(b) { return (b.files || []).find(f => f.role === "main") || (b.files || [])[0]; }
@@ -3458,7 +3484,8 @@ body.inking-on .hl { pointer-events: none; }
             for (const pv of parts) {
               const its = part.filter(b => (b.part || "") === pv), pt = partTone(pv, tone);
               const h4 = document.createElement("h4"); h4.className = "csub-part"; h4.style.setProperty("--ptone", pt || "var(--muted)");
-              h4.textContent = pv ? "Part " + pv : "Not in a part";
+              h4.textContent = pv ? "Part " + pv : "No section yet";
+              if (!pv) h4.title = "Edit a file and set “Part of the course” to put it in a section, or ask the AI to sort them.";
               const nn2 = document.createElement("small"); nn2.textContent = its.length + " " + (its.length === 1 ? label.replace(/s$/, "").toLowerCase() : label.toLowerCase()); h4.appendChild(nn2);
               const sh = document.createElement("div"); sh.className = "shelf";
               its.forEach(b => sh.appendChild(bookCard(b, pt)));
@@ -3744,7 +3771,7 @@ body.inking-on .hl { pointer-events: none; }
     if (!b) {
       const c = books.find(x => x.id === $("fCourse").value); if (c) $("fAuthor").value = c.author || "";
       const n = books.filter(x => isCourseItem(x) && x.courseId === $("fCourse").value && x.kind === dlgKind).length; $("fNum").value = n + 1;
-      $("fPart").value = lastPartOf($("fCourse").value, dlgKind);
+      $("fPart").value = lastPartOf($("fCourse").value, dlgKind, $("fNum").value);
     }
     applyDialogKind();
     const mf = b && mainFile(b);
