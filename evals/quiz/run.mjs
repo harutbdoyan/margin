@@ -57,8 +57,8 @@ function mockQuiz(c) {
     question: `Which statement about ${t} is right?`, options: ["first", "second", "third", "fourth"].map(o => `${o} statement about ${t}`), answer: i % 4, explanation: `See p. ${1 + (i % c.pages.length)}.` })) };
 }
 let current = null;
-function startMock(port) {
-  return new Promise(res => {
+function startMock() {
+  return new Promise((res, rej) => {
     const srv = http.createServer((req, rq) => {
       req.resume(); req.on("end", () => {
         const text = JSON.stringify(mockQuiz(current));
@@ -70,8 +70,53 @@ function startMock(port) {
         ev("content_block_delta", { index: 0, delta: { type: "text_delta", text } });
         ev("content_block_stop", { index: 0 }); ev("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 0 } }); ev("message_stop", {}); rq.end();
       });
-    }).listen(port, "127.0.0.1", () => res(srv));
+    });
+    srv.once("error", rej);
+    srv.listen(0, "127.0.0.1", () => res({ server: srv, port: srv.address().port }));
   });
+}
+
+async function startServer(baseEnv) {
+  const retryUntil = Date.now() + 10000;
+  for (;;) {
+    const port = await freePort();
+    const server = spawn(process.execPath, ["--no-warnings", "server/index.js"], {
+      cwd: root,
+      env: { ...baseEnv, PORT: String(port), HOST: "127.0.0.1" },
+      stdio: ["ignore", "pipe", "pipe"]
+    });
+    let log = "";
+    const ready = await new Promise(resolve => {
+      let settled = false;
+      const done = result => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        server.stdout.off("data", onData);
+        server.stderr.off("data", onData);
+        server.off("exit", onExit);
+        server.off("error", onErr);
+        resolve(result);
+      };
+      const timer = setTimeout(() => done({ ok: false, reason: "timeout" }), 15000);
+      const onData = d => { log += d; if (log.includes("is running at")) done({ ok: true }); };
+      const onExit = code => done({ ok: false, reason: "exit", code });
+      const onErr = err => { log += String(err); done({ ok: false, reason: "error" }); };
+      server.stdout.on("data", onData);
+      server.stderr.on("data", onData);
+      server.once("exit", onExit);
+      server.once("error", onErr);
+    });
+    if (ready.ok) {
+      server.stdout.resume();
+      server.stderr.resume();
+      return { server, port, base: `http://127.0.0.1:${port}` };
+    }
+    server.kill();
+    const transient = ready.reason === "exit" && (log.includes("is missing. Run `npm run build`") || log.includes("EADDRINUSE"));
+    if (!transient || Date.now() >= retryUntil) throw new Error("The server didn't start:\n" + log);
+    await new Promise(r => setTimeout(r, 150));
+  }
 }
 
 async function judge(c, quiz) {
@@ -87,15 +132,14 @@ async function judge(c, quiz) {
 
 async function main() {
   const data = fs.mkdtempSync(path.join(os.tmpdir(), "sm-quiz-eval-"));
-  const port = await freePort(), base = `http://127.0.0.1:${port}`;
-  let mock = null;
-  const env = { ...process.env, DATA_DIR: data, PORT: String(port), HOST: "127.0.0.1", OPEN_BROWSER: "0", PROMPT_CARDS: NO_CARD ? "off" : "" };
-  if (MOCK) { const mp = await freePort(); mock = await startMock(mp); Object.assign(env, { ANTHROPIC_API_KEY: "sk-ant-mock-not-a-real-key-000000", ANTHROPIC_BASE_URL: `http://127.0.0.1:${mp}` }); }
-  const server = spawn(process.execPath, ["--no-warnings", "server/index.js"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
-  let log = ""; server.stdout.on("data", d => log += d); server.stderr.on("data", d => log += d);
-  const stop = () => { server.kill(); mock?.close(); fs.rmSync(data, { recursive: true, force: true }); };
+  let server = null, mock = null;
+  const stop = () => { server?.kill(); mock?.close(); fs.rmSync(data, { recursive: true, force: true }); };
   try {
-    for (let i = 0; !log.includes("is running at"); i++) { if (i > 100) throw new Error("The server didn't start:\n" + log); await new Promise(r => setTimeout(r, 100)); }
+    const env = { ...process.env, DATA_DIR: data, OPEN_BROWSER: "0", PROMPT_CARDS: NO_CARD ? "off" : "", ALLOWED_EMAILS: "", ALLOWED_HOSTS: "", TRUST_PROXY: "", APP_SECRET: "" };
+    if (MOCK) { const m = await startMock(); mock = m.server; Object.assign(env, { ANTHROPIC_API_KEY: "sk-ant-mock-not-a-real-key-000000", ANTHROPIC_BASE_URL: `http://127.0.0.1:${m.port}` }); }
+    const started = await startServer(env);
+    server = started.server;
+    const base = started.base;
     const headers = { "Content-Type": "application/json", Origin: base };
     const su = await fetch(base + "/api/auth/signup", { method: "POST", headers, body: JSON.stringify({ email: "eval@example.test", password: "eval-" + Math.random().toString(36).slice(2) + "-pw" }) });
     if (!su.ok) throw new Error("Sign-up failed: " + await su.text());
