@@ -1,29 +1,29 @@
-/* "Paper and moss": warm paper surfaces, ink-green text, one sage accent, a colour per course.
+/* "Slate and blue": cool neutral surfaces, near-black text, one muted blue accent, a colour per course.
    Serif for what you read, sans-serif for what you click. Design: Figma file "Study Manager redesign".
    Every colour is a token here, so dark mode only swaps values. Contrast is checked in both modes:
    body text 6:1 or more, secondary 4.8:1, muted 4.5:1, control borders 3:1. */
 :root {
-  --page: #F6F4EC; --side: #EFECE2; --card: #FFFDF8; --raised: #FFFFFF; --line: #E1DDD0; --line-2: #858D7C;
-  --ink: #1F2E25; --ink-2: #4E5D52; --muted: #5C695F;
-  --acc: #4A6650; --on-acc: #FFFFFF; --acc-soft: #E2E9D9; --acc-text: #3E5844; --hover: #E8E5D9;
+  --page: #F4F5F7; --side: #ECEEF1; --card: #FBFBFC; --raised: #FFFFFF; --line: #DFE2E7; --line-2: #828A96;
+  --ink: #1B1F24; --ink-2: #4D5562; --muted: #5A6270;
+  --acc: #3D5A80; --on-acc: #FFFFFF; --acc-soft: #E3E9F2; --acc-text: #2F4766; --hover: #E8EBEF;
   --learn: #DCE8CC; --learn-ink: #3A5230; --unclear: #DCE5F3; --unclear-ink: #2D4A78; --exam: #F5DDD0; --exam-ink: #8A3B1E;
-  --warn: #F7E7C4; --warn-ink: #6E4A08; --danger: #A6382A; --today: #EDF1E5; --paper: #FFFFFF;
-  --shadow: 0 1px 2px rgba(31, 46, 37, .06), 0 8px 24px rgba(31, 46, 37, .08);
+  --warn: #F7E7C4; --warn-ink: #6E4A08; --danger: #A6382A; --today: #E9EEF5; --paper: #FFFFFF;
+  --shadow: 0 1px 2px rgba(27, 31, 36, .06), 0 8px 24px rgba(27, 31, 36, .08);
   --serif: 'Source Serif 4', Georgia, serif;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark;
-  --page: #131813; --side: #181E19; --card: #1D241E; --raised: #232B24; --line: #2C372E; --line-2: #657466;
-  --ink: #E3EADC; --ink-2: #AEB9A8; --muted: #8F9B8A;
-  --acc: #A8C699; --on-acc: #13200F; --acc-soft: #26322A; --acc-text: #B9D4AB; --hover: #222A23;
+  --page: #121417; --side: #171A1E; --card: #1C2025; --raised: #22272D; --line: #2B3038; --line-2: #66707D;
+  --ink: #E7EAEE; --ink-2: #A7AFBA; --muted: #8C95A1;
+  --acc: #9DB6D9; --on-acc: #111821; --acc-soft: #222B38; --acc-text: #B7CBE6; --hover: #20252B;
   --learn: #2B3A25; --learn-ink: #C5DEB4; --unclear: #22304A; --unclear-ink: #B9CDEE; --exam: #43291E; --exam-ink: #F2C1A8;
-  --warn: #3E3216; --warn-ink: #EED39A; --danger: #EE8E7E; --today: #1B241D; --paper: #F4F2EA;
+  --warn: #3E3216; --warn-ink: #EED39A; --danger: #EE8E7E; --today: #1A2029; --paper: #F2F3F5;
   --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 28px rgba(0, 0, 0, .35); } }
 :root[data-theme="dark"] { color-scheme: dark;
-  --page: #131813; --side: #181E19; --card: #1D241E; --raised: #232B24; --line: #2C372E; --line-2: #657466;
-  --ink: #E3EADC; --ink-2: #AEB9A8; --muted: #8F9B8A;
-  --acc: #A8C699; --on-acc: #13200F; --acc-soft: #26322A; --acc-text: #B9D4AB; --hover: #222A23;
+  --page: #121417; --side: #171A1E; --card: #1C2025; --raised: #22272D; --line: #2B3038; --line-2: #66707D;
+  --ink: #E7EAEE; --ink-2: #A7AFBA; --muted: #8C95A1;
+  --acc: #9DB6D9; --on-acc: #111821; --acc-soft: #222B38; --acc-text: #B7CBE6; --hover: #20252B;
   --learn: #2B3A25; --learn-ink: #C5DEB4; --unclear: #22304A; --unclear-ink: #B9CDEE; --exam: #43291E; --exam-ink: #F2C1A8;
-  --warn: #3E3216; --warn-ink: #EED39A; --danger: #EE8E7E; --today: #1B241D; --paper: #F4F2EA;
+  --warn: #3E3216; --warn-ink: #EED39A; --danger: #EE8E7E; --today: #1A2029; --paper: #F2F3F5;
   --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 28px rgba(0, 0, 0, .35); }
 
 /* ---------- Minimal base reset ---------- */
@@ -141,7 +141,7 @@ kbd { margin-left: auto; font: 500 11.5px 'DM Sans', sans-serif; border: 1px sol
 .continue-row p { color: var(--ink-2); font-size: 13px; }
 .continue .btn { align-self: flex-start; }
 .thumb { width: 54px; height: 70px; flex: none; border-radius: 6px; background: var(--paper); border: 1px solid var(--line); padding: 7px; display: flex; flex-direction: column; gap: 4px; }
-.thumb i { height: 3px; border-radius: 2px; background: #D8D5CB; }
+.thumb i { height: 3px; border-radius: 2px; background: #D3D8DF; }
 .thumb i:first-child { height: 4px; width: 70%; margin-bottom: 2px; }
 .thumb i:nth-child(3) { width: 80%; } .thumb i:nth-child(4) { width: 60%; }
 .card.due { background: var(--acc-soft); border-color: transparent; color: var(--acc-text); }
@@ -179,7 +179,7 @@ kbd { margin-left: auto; font: 500 11.5px 'DM Sans', sans-serif; border: 1px sol
 .course-band i { position: absolute; bottom: -1px; width: 46px; border-radius: 4px 4px 0 0; background: var(--paper); box-shadow: 0 1px 3px rgba(0, 0, 0, .18); overflow: hidden; }
 .course-band i::before { content: ""; position: absolute; left: 8px; right: 12px; top: 9px; height: 4px; border-radius: 2px; background: var(--band, var(--line-2)); }
 .course-band i::after { content: ""; position: absolute; left: 8px; right: 8px; top: 19px; bottom: 0;
-  background: repeating-linear-gradient(to bottom, rgba(31, 46, 37, .2) 0 2px, transparent 2px 7px); }
+  background: repeating-linear-gradient(to bottom, rgba(27, 31, 36, .2) 0 2px, transparent 2px 7px); }
 .course-band i:nth-of-type(1) { right: 16px; height: 58px; z-index: 1; }
 .course-band i:nth-of-type(2) { right: 46px; height: 50px; transform: rotate(-6deg); transform-origin: bottom right; opacity: .88; }
 .course-body { padding: 16px 18px 18px; }

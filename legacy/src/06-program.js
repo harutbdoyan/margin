@@ -146,7 +146,7 @@
   let openCourse = LS.get("tbr.openCourse", null);
   function setOpenCourse(id) { openCourse = id; LS.set("tbr.openCourse", id); libSearch.value = ""; renderLibrary(); document.querySelector(".lib").scrollTop = 0; }
   // a course's colour, the same one the main interface uses: its timetable colour, else by the order courses were added
-  const COURSE_COLORS = ["#3B6FB6", "#1A7A71", "#B8487A", "#94660E", "#6E55B8", "#4A6650", "#B4502E", "#2F7FA0"];
+  const COURSE_COLORS = ["#3B6FB6", "#1A7A71", "#B8487A", "#94660E", "#6E55B8", "#5B6B7F", "#B4502E", "#2F7FA0"];
   function courseColor(c) {
     const k = schedKeyOf(c);
     if (k && SCHED.courses[k].color) return SCHED.courses[k].color;

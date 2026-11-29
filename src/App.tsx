@@ -26,7 +26,7 @@ const TABS: { page: Page; icon: IconName; label: string }[] = [
   { page: 'Schedule', icon: 'calendar', label: 'Schedule' }, { page: 'Flashcards', icon: 'cards', label: 'Cards' },
 ]
 // one colour per course, the same everywhere (deep enough for white text: 5:1 or more)
-const COURSE_COLORS = ['#3B6FB6', '#1A7A71', '#B8487A', '#94660E', '#6E55B8', '#4A6650', '#B4502E', '#2F7FA0']
+const COURSE_COLORS = ['#3B6FB6', '#1A7A71', '#B8487A', '#94660E', '#6E55B8', '#5B6B7F', '#B4502E', '#2F7FA0']
 const COLLECTIONS = ['library', 'marks', 'personal', 'schedule']
 const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const DAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
