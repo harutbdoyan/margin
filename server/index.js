@@ -552,6 +552,9 @@ app.use((err, req, res, next) => {
 
 app.listen(PORT, HOST, () => {
   console.log(`Study Manager is running at http://localhost:${PORT}`);
+  // Listening beyond this computer is only meant for running behind an HTTPS reverse proxy (see README)
+  if (!["127.0.0.1", "::1", "localhost"].includes(HOST))
+    console.warn(`Warning: listening on ${HOST}, so other devices on the network can reach the app (and /mcp). Keep HOST=127.0.0.1 unless HTTPS is in front of it.`);
   if (!hasUsers()) console.log("No account yet: open the app in your browser to create yours.");
   if (!process.env.ANTHROPIC_API_KEY) console.log("ANTHROPIC_API_KEY isn't set; AI tools will ask for a key when you first use one.");
   // npm start passes --open: open the app (or its sign-in page) in your default browser

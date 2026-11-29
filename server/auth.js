@@ -205,8 +205,11 @@ export const setTokenScope = (userId, id, scope) =>
   TOKEN_SCOPES.includes(scope) && db.prepare("UPDATE tokens SET scope = ? WHERE user_id = ? AND id = ?").run(scope, userId, String(id)).changes > 0;
 export function readToken(token) {
   if (typeof token !== "string" || !token.startsWith("smt_") || token.length > 100) return null;
-  const r = db.prepare("SELECT t.token_hash, t.id, t.name, t.scope, t.user_id, t.last_used, u.email FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?").get(sha(token));
-  if (!r) return null;
+  // Looked up by its SHA-256 hash (the token itself is never stored or compared), then the hash is checked again in
+  // constant time, so the time an answer takes says nothing about how much of a guess was right.
+  const h = sha(token);
+  const r = db.prepare("SELECT t.token_hash, t.id, t.name, t.scope, t.user_id, t.last_used, u.email FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ?").get(h);
+  if (!r || !safeEqual(r.token_hash, h)) return null;
   if (!r.last_used || Date.now() - r.last_used > 60e3) db.prepare("UPDATE tokens SET last_used = ? WHERE token_hash = ?").run(Date.now(), r.token_hash);
   return { userId: r.user_id, email: r.email, tokenId: r.id, tokenName: r.name, scope: cleanScope(r.scope) };
 }

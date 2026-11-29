@@ -16,7 +16,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "sm-mcp-"));
 const HOME = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "sm-home-"))); // the server's home folder, for uploads by path
 const PW = "correct horse battery staple";
-let PORT, server, BASE;
+let PORT, server, BASE, serverOutput = "";
 
 const freePort = () => new Promise(res => { const s = net.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); }); });
 
@@ -71,7 +71,8 @@ before(async () => {
   if (!fs.existsSync(path.join(root, "public/app.html"))) execFileSync(process.execPath, ["scripts/build-client.mjs"], { cwd: root });
   if (!fs.existsSync(path.join(root, "dist/index.html"))) execFileSync(process.execPath, ["node_modules/vite/bin/vite.js", "build", "--logLevel", "error"], { cwd: root });
   server = spawn(process.execPath, ["--no-warnings", "server/index.js"], { cwd: root, env });
-  await new Promise((res, rej) => { let out = ""; server.stdout.on("data", d => { out += d; if (out.includes("is running at")) res(); }); server.on("exit", c => rej(new Error("server exited " + c + out))); });
+  server.stderr.on("data", d => { serverOutput += d; });
+  await new Promise((res, rej) => { server.stdout.on("data", d => { serverOutput += d; if (serverOutput.includes("is running at")) res(); }); server.on("exit", c => rej(new Error("server exited " + c + serverOutput))); });
   A = await login("alice@example.com"); B = await login("bob@example.com");
 
   // Alice: a course with one slide deck (a stored PDF), a timetable, marks
@@ -662,4 +663,10 @@ test("mcp pulling files: get_file returns the PDF itself, files are resources, d
     assert.ok(!(await cb.listResources()).resources.some(x => x.uri === "study://file/s4"));
     await assert.rejects(cb.readResource({ uri: "study://file/s4" }));
   } finally { await cb.close(); }
+});
+
+// runs last: after every test above (good, bad, revoked and wrong tokens, errors), no token reached the server's output
+test("mcp logs: the server never prints an access token", () => {
+  assert.ok(serverOutput.includes("is running at"), "output was captured");
+  assert.ok(!/smt_[A-Za-z0-9_-]{8,}/.test(serverOutput), "no smt_ token in stdout or stderr");
 });
