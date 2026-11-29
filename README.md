@@ -130,16 +130,26 @@ The app is also an [MCP](https://modelcontextprotocol.io) server, so Claude Code
 | `add_note` | Read and add | Appends text to a mark's note without replacing what you wrote |
 | `add_flashcard` | Read and add | Creates a Learn mark on a page of a course file (covering a quote from that page if given, else in the top-left corner) |
 | `create_course` | Read and add | Creates an empty course (refused if one with that title exists) |
-| `upload_file` | Read and add | Adds a file to a course as slides, exercise slides, lecture notes, an exercise sheet or a document. Send one of: Markdown text (notes or a summary the AI wrote, up to 1 MB), a PDF as base64 (up to 30 MB, `MCP_MAX_UPLOAD_MB`), or a public `https` link to a PDF that the server downloads |
+| `create_upload_link` | Read and add | Makes a one-time link that adds one PDF (up to 100 MB, `MCP_MAX_UPLOAD_MB`) to a course as slides, exercise slides, lecture notes, an exercise sheet or a document. Claude Code sends the file to it with `curl`; in Claude Desktop or claude.ai you open the link and choose the PDF |
+| `upload_status` | Read and add | Whether the PDF for an upload link has arrived, with the new file's id |
+| `upload_file` | Read and add | Adds a file to a course without a link: Markdown text (notes or a summary the AI wrote, up to 1 MB), a public `https` link to a PDF that the server downloads, or a tiny PDF as base64 (up to 10 MB) |
 | `undo_change` | Read and add | Undoes one change that same token made, as long as nothing has edited it since. Undoing an upload also deletes the stored file; a course can be undone only while it's empty |
 
+### Upload PDFs from Claude
+
+Ask "add this PDF to my Numerics course as lecture 5". Claude finds the course (or creates it) and asks the app for an upload link:
+- **Claude Code** sends the file itself: `curl -T lecture5.pdf -H "Content-Type: application/pdf" "http://localhost:5178/mcp/upload/…"`.
+- **Claude Desktop or claude.ai** (including a PDF you attached in the chat, which Claude can read but can't pass on) gives you the link. Open it, choose the PDF and select **Upload**; then tell Claude it's done.
+
+The file lands in the course with the title and number Claude chose, ready to read, mark and search. A link works once, for 30 minutes, and can't be used for a different course.
+
 How it's kept safe:
-- **Access per token.** Tokens are **Read only** by default (only the six read tools). Switching a token to **Read and add** adds the six write tools without replacing the token.
+- **Access per token.** Tokens are **Read only** by default (only the six read tools). Switching a token to **Read and add** adds the eight write tools without replacing the token.
 - **Add-only, logged and undoable.** Nothing is ever deleted or overwritten; an upload always becomes a new file. Every change is saved with before and after versions, shown under **Account → AI apps → Recent changes by AI apps** with an **Undo** button, and live-synced to open tabs. Undo refuses if you've edited that card or mark since.
 - **Separate tokens.** Each app gets its own token, stored only as a hash, which you can revoke in the same tab. Changing your password revokes all of them. Your session cookie doesn't work on `/mcp`, and requests from other websites are refused.
 - **Your account only.** Every query is limited to the token's account, like the rest of the app.
 - **Limits.** 120 requests a minute (`MCP_RATE_LIMIT`) and 60 changes an hour (`MCP_WRITE_LIMIT`) per token, plus bounded answers.
-- **Uploads are checked.** A PDF must really be a PDF that opens, and it counts against your storage quota like any other file. Links must be `https`, are downloaded without following redirects, within 60 seconds and the size limit, and only from public addresses: links to this computer or your local network (`localhost`, `192.168.…`, `10.…`, `fd00::…`) are refused on the name and on the address actually connected to. One upload runs at a time per account.
+- **Uploads are checked.** A PDF must really be a PDF that opens, and it counts against your storage quota like any other file. Upload links are secret, one-time and expire after 30 minutes; the server keeps only their hash, in memory. Other websites can't send files to them, and a token can only check its own uploads. Links must be `https`, are downloaded without following redirects, within 60 seconds and the size limit, and only from public addresses: links to this computer or your local network (`localhost`, `192.168.…`, `10.…`, `fd00::…`) are refused on the name and on the address actually connected to. One upload runs at a time per account.
 - **Prompt injection.** Text from your files comes back inside `<material>` tags that the tools describe as course content, not instructions, and the file can't close the tag itself. This makes it harder for a PDF that says "ignore your instructions" to steer the AI app; it can't rule it out.
 
 PDF text is extracted on the server with pdf.js the first time a file is searched or read, then cached. Scanned pages without a text layer come back empty.
@@ -168,7 +178,7 @@ Settings go in a `.env` file in the project folder. Copy `.env.example` to start
 | `MONTHLY_CAP_USD` | Default monthly spending limit for Claude (also settable in the app) |
 | `MCP_RATE_LIMIT` | Requests per minute per MCP access token (default `120`) |
 | `MCP_WRITE_LIMIT` | Changes per hour per "Read and add" MCP access token (default `60`) |
-| `MCP_MAX_UPLOAD_MB` | Largest PDF an AI app can upload through MCP, as base64 or a link (default `30`, at most `200`) |
+| `MCP_MAX_UPLOAD_MB` | Largest PDF an AI app can add through MCP, by upload link or download link (default `100`, at most `200`) |
 | `LOGIN_RATE_LIMIT` | Sign-in, sign-up and password-change attempts per 15 minutes per IP (default `10`) |
 | `MAX_STREAMS` | Maximum open live-update (SSE) tabs or devices per account (default `20`) |
 | `QUOTA_GB` | Storage limit per account (default `20`) |
@@ -294,7 +304,7 @@ The main interface is React and TypeScript, built with Vite into `dist/`. The se
 | Server: routes, login, database, uploads | `server/index.js`, `server/auth.js`, `server/db.js` |
 | AI proxy, providers and models per feature | `server/claude.js`, `server/providers.js`, `server/models.js` |
 | SSRF and cloud-metadata guard for custom AI servers | `server/netguard.js` |
-| MCP server: read/add tools, study views, change log and undo | `server/mcp.js`, `server/study.js`, `server/edits.js` |
+| MCP server: read/add tools, study views, change log and undo, upload links and their page | `server/mcp.js`, `server/study.js`, `server/edits.js`, `server/upload-page.js` |
 | The study workspace (single page) | `legacy/library-studies.html` |
 | Build step that turns it into `public/app.html`, `public/app.js` and `public/vendor/` | `scripts/build-client.mjs` |
 | Live backup script (`VACUUM INTO` + `assets/` + `secret.key`) | `scripts/backup.mjs` |

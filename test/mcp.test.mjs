@@ -163,7 +163,7 @@ test("mcp access levels: read-only tokens get no tools that change things; switc
   c = await connect(writer);
   try {
     const tools = (await c.listTools()).tools;
-    assert.deepEqual(tools.filter(x => !x.annotations.readOnlyHint).map(x => x.name).sort(), ["add_flashcard", "add_note", "create_course", "record_review", "undo_change", "upload_file"]);
+    assert.deepEqual(tools.filter(x => !x.annotations.readOnlyHint).map(x => x.name).sort(), ["add_flashcard", "add_note", "create_course", "create_upload_link", "record_review", "undo_change", "upload_file"]);
     assert.ok(tools.every(x => x.annotations.destructiveHint === false));
   } finally { await c.close(); }
   const listed = (await call("GET", "/api/settings/tokens", { cookie: A.cookie })).json.tokens.find(x => x.id === t.id);
@@ -314,7 +314,7 @@ test("mcp direct write token, scope downgrade, direct write call on read token, 
   const c1 = await connect(direct.token);
   const c2 = await connect(second.token);
   try {
-    assert.equal((await c1.listTools()).tools.length, 12, "direct write token immediately gets all 12 tools");
+    assert.equal((await c1.listTools()).tools.length, 14, "direct write token immediately gets all 14 tools");
 
     // Token 1 makes a change; Token 2 (same user Alice) cannot undo Token 1's change
     const added = JSON.parse(textOf(await c1.callTool({ name: "add_flashcard", arguments: { item_id: "s4", page: 1, front: "Cross-token?", back: "Only creator token can undo." } })));
@@ -522,4 +522,51 @@ test("mcp uploads: create a course, upload Markdown and a PDF, refuse bad files 
     const ro = await connect(tokenA);
     try { assert.ok(!(await ro.listTools()).tools.some(t => t.name === "upload_file")); } finally { await ro.close(); }
   } finally { await c.close(); await call("DELETE", "/api/settings/tokens/" + tok.id, as(A)); }
+});
+
+test("mcp upload links: a one-time address takes the PDF itself, from curl or the browser page", async () => {
+  const tok = (await call("POST", "/api/settings/tokens", as(A, { body: { name: "Claude Code", scope: "write" } }))).json;
+  const c = await connect(tok.token);
+  try {
+    const link = JSON.parse(textOf(await c.callTool({ name: "create_upload_link", arguments: { course_id: "c1", kind: "exercise", title: "Sheet 3", number: 3 } })));
+    assert.match(link.url, new RegExp(`^${BASE}/mcp/upload/[A-Za-z0-9_-]{32}$`));
+    assert.match(link.if_you_can_run_commands, /curl .*-T .*application\/pdf/);
+    const p = link.url.slice(BASE.length);
+    assert.equal(JSON.parse(textOf(await c.callTool({ name: "upload_status", arguments: { upload_id: link.upload_id } }))).status, "waiting");
+    assert.equal((await c.callTool({ name: "create_upload_link", arguments: { course_id: "nope", kind: "doc", title: "x y" } })).isError, true, "checked before a link exists");
+
+    // the page shows what the file will become, with no inline script (CSP)
+    const page = await fetch(link.url);
+    const html = await page.text();
+    assert.equal(page.status, 200); assert.match(html, /Sheet 3/); assert.match(html, /Exercise sheet · Numerics/);
+    assert.match(html, /<script src="\/mcp\/upload\.js"><\/script>/); assert.ok(!/<script>/.test(html));
+    assert.equal(page.headers.get("cache-control"), "no-store");
+
+    const put = (body, headers = {}) => call("PUT", p, { body, headers: { "content-type": "application/pdf", ...headers } });
+    assert.equal((await put(makePdf([["x"]]), { origin: "https://evil.example" })).status, 403, "other websites can't post to it");
+    const notPdf = await put(Buffer.from("just text"));
+    assert.equal(notPdf.status, 400); assert.match(notPdf.json.error, /isn't a PDF/);
+    const pdf = makePdf([["Exercise sheet 3", "1. Solve the system with LU decomposition."]]);
+    const ok = await put(pdf, { "x-filename": encodeURIComponent("blatt03.pdf") });
+    assert.equal(ok.status, 200, ok.text); assert.match(ok.json.message, /Added “Sheet 3” to Numerics/);
+
+    const st = JSON.parse(textOf(await c.callTool({ name: "upload_status", arguments: { upload_id: link.upload_id } })));
+    assert.equal(st.status, "done"); assert.equal(st.itemId, ok.json.item_id);
+    const rec = await doc("library", st.itemId);
+    assert.equal(rec.kind, "exercise"); assert.equal(rec.number, 3); assert.equal(rec.files[0].name, "blatt03.pdf"); assert.equal(rec.pages, 1);
+    assert.match(textOf(await c.callTool({ name: "get_pages", arguments: { item_id: st.itemId, from_page: 1 } })), /LU decomposition/);
+
+    // one file per link
+    assert.equal((await put(pdf)).status, 404);
+    assert.equal((await fetch(link.url)).status, 404);
+    assert.equal((await fetch(BASE + "/mcp/upload/not-a-real-secret")).status, 404);
+  } finally { await c.close(); }
+
+  // another token, even of the same account, can't see the upload
+  const other = (await call("POST", "/api/settings/tokens", as(A, { body: { name: "Other", scope: "write" } }))).json;
+  const c2 = await connect(other.token);
+  try {
+    const l2 = JSON.parse(textOf(await (await connect(tok.token)).callTool({ name: "create_upload_link", arguments: { course_id: "c1", kind: "doc", title: "Later" } })));
+    assert.equal((await c2.callTool({ name: "upload_status", arguments: { upload_id: l2.upload_id } })).isError, true);
+  } finally { await c2.close(); await call("DELETE", "/api/settings/tokens/" + tok.id, as(A)); await call("DELETE", "/api/settings/tokens/" + other.id, as(A)); }
 });
