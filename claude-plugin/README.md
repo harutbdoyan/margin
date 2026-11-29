@@ -1,10 +1,11 @@
 # Study Manager plugin
 
-Connects Claude to your locally hosted Study Manager app (http://localhost:5178/mcp) and adds four skills.
+Connects Claude to your locally hosted Study Manager app (http://localhost:5178/mcp) and adds five skills.
 
 | Skill | What it does |
 |---|---|
 | course-files | Pull slides/sheets/notes into the chat; upload files into a course (checks for duplicates) |
+| course-sections | Suggests a section for lectures in "Not in a part" (an existing one, or a new one), and sets it only after you approve |
 | quiz-me | Runs due flashcards one by one, records grades; explains "unclear" marks |
 | exam-prep | Exam-style practice problems + worked solutions as a PDF, weighted by your exam marks |
 | explain-lecture | Explains lecture pages in structured LaTeX; searches across course material |

@@ -1,6 +1,6 @@
 {
   "name": "study-manager",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Connects Claude to the locally hosted Study Manager app and adds skills to pull and upload course files, run flashcard quizzes, build exam practice and explain lectures.",
   "author": { "name": "Harutyun Bdoyan" },
   "repository": "https://github.com/harutbdoyan/studies-manager",

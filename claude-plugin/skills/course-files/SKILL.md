@@ -29,7 +29,8 @@ Study Manager is the user's own locally hosted study app, reached through the `s
    - Public https PDF → `url`.
    - Notes or a summary Claude wrote → `markdown`.
 4. Set `kind`, `number` and a descriptive `title` read from the file's first page (e.g. "AI Lifecycle: Deployment"), not the raw filename.
-5. Report the new item id and where it landed. If the upload was wrong, offer `undo_change`.
+   Sections: look at the course's `sections` in `list_courses`. If the right section is clear and the user agreed, pass `section`; otherwise leave it out and the file goes into the section of the lecture before it.
+5. Report the new item id and the section it landed in (the answer's `section`). If that section looks wrong, or the file starts a new topic, suggest the right or a new section and set it with `update_item` only after the user agrees (see the course-sections skill). If the upload was wrong, offer `undo_change`.
 
 ## Rules
 
