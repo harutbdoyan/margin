@@ -28,16 +28,46 @@ function mainFile(r) {
   return files.find(f => f.role === "main" && readable(f)) || files.find(readable) || null;
 }
 
+// Sections ("Part of the course" in the app, at most 16 characters): the same rules as the study workspace's normPart,
+// so "part b" and "B" are one section and "Interpolation" stays as written.
+export const MAX_PART = 16;
+export function normPart(v) {
+  v = String(v ?? "").replace(/[\u0000-\u001f]+/g, " ").trim().replace(/^part\s+/i, "");
+  if (!v) return "";
+  return /^[a-z]$/i.test(v) || /^[ivx]+$/i.test(v) ? v.toUpperCase() : v;
+}
+// The section a new file most likely belongs to: that of the same-kind file with the nearest lower number (lecture
+// 10 follows lecture 9), else of the latest same-kind file that has one. "" when the course has no sections yet.
+export function inheritPart(items, kind, number) {
+  const withPart = items.filter(i => i.kind === kind && i.part && !isMerged(i));
+  const n = Number(number), num = i => Number(i.number);
+  const below = Number.isFinite(n) ? withPart.filter(i => Number.isFinite(num(i)) && num(i) < n).sort((a, b) => num(b) - num(a)) : [];
+  if (below.length) return below[0].part;
+  const latest = withPart.sort((a, b) => (num(b) || 0) - (num(a) || 0) || (b.added || 0) - (a.added || 0));
+  return latest.length ? latest[0].part : "";
+}
+// each section of a course with its files' numbers, in the order the app shows them (named sections first)
+function sectionsOf(items) {
+  const m = new Map();
+  for (const i of items) if (i.part) { if (!m.has(i.part)) m.set(i.part, []); m.get(i.part).push(i); }
+  return [...m].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([name, its]) => ({
+    name, files: its.length, numbers: [...new Set(its.map(i => i.number).filter(x => x != null && x !== ""))].sort((a, b) => a - b) }));
+}
+
 export function listCourses(userId) {
   const all = library(userId);
   const items = all.filter(r => COURSE_ITEM.has(r.kind) && !isMerged(r));
   const itemView = i => ({ id: i.id, kind: Object.hasOwn(KIND_LABEL, i.kind) ? KIND_LABEL[i.kind] : i.kind, title: i.title || "Untitled", ...(i.number != null && i.number !== "" ? { number: i.number } : {}),
+    ...(i.part ? { section: i.part } : {}),
     ...(i.pages ? { pages: i.pages, pagesRead: Math.min(pagesRead(i), i.pages) } : {}), readable: !!mainFile(i) });
   const byOrder = (a, b) => (Number(a.number) || 0) - (Number(b.number) || 0) || String(a.title).localeCompare(String(b.title));
   const courseIds = new Set(all.filter(r => r.kind === "course").map(c => c.id));
   const courses = all.filter(r => r.kind === "course").map(c => ({
     id: c.id, title: c.title || "Untitled course", ...(c.author ? { lecturer: c.author } : {}), ...(c.year ? { year: c.year } : {}),
-    items: items.filter(i => i.courseId === c.id).sort(byOrder).map(itemView)
+    ...(() => {
+      const its = items.filter(i => i.courseId === c.id), secs = sectionsOf(its), unsorted = secs.length ? its.filter(i => !i.part).length : 0;
+      return { ...(secs.length ? { sections: secs } : {}), ...(unsorted ? { notInASection: unsorted } : {}), items: its.sort(byOrder).map(itemView) };
+    })()
   }));
   const loose = items.filter(i => !courseIds.has(i.courseId));
   if (loose.length) courses.push({ id: null, title: "Not in a course", items: loose.sort(byOrder).map(itemView) });

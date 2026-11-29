@@ -51,12 +51,12 @@ export function buildServer(who, { onChange, baseUrl = "", local = false } = {})
   const { userId } = who, canAdd = who.scope === "write";
   const server = new McpServer({ name: "study-manager", version: "2.0.0" }, {
     instructions: "Access to one student's study workspace: courses with their lecture slides and exercise sheets, the text of those files, the weekly timetable with announced changes, the passages they marked while reading, and flashcards due for review. Start with list_courses to get ids. To pull a file itself into the chat (the real PDF, with its formulas and figures), use get_file, or create_download_link for a big file or to save it to disk. " +
-      (canAdd ? "You can also record flashcard reviews, add to the notes on marks, create flashcards, create courses, rename course files with update_item, and add files to a course with upload_file (a PDF or Markdown file on this computer by its path, or Markdown notes you write). These change the student's data: do them when the student asks or agrees (for example while quizzing them), say what you changed, and use undo_change if you made a mistake. " : "This token is read-only: nothing can be changed. ") + MATERIAL_NOTE
+      (canAdd ? "You can also record flashcard reviews, add to the notes on marks, create flashcards, create courses, rename course files and sort them into sections with update_item, and add files to a course with upload_file (a PDF or Markdown file on this computer by its path, or Markdown notes you write). These change the student's data: do them when the student asks or agrees (for example while quizzing them), say what you changed, and use undo_change if you made a mistake. Sections (a course's parts, e.g. \"Interpolation\") are the student's own structure: suggest one and set it only after they agree, and create a new section only if they want one. " : "This token is read-only: nothing can be changed. ") + MATERIAL_NOTE
   });
 
   server.registerTool("list_courses", {
     title: "List courses",
-    description: "The student's courses, each with its files (slides, lecture notes, exercise sheets) in order: ids, page counts and how far they've read. Use the ids with search_materials, get_pages and get_marks. " + MATERIAL_NOTE,
+    description: "The student's courses, each with its files (slides, lecture notes, exercise sheets) in order: ids, page counts, how far they've read, and the sections (parts) they're sorted into, with the number of files in no section. Use the ids with search_materials, get_pages and get_marks. " + MATERIAL_NOTE,
     inputSchema: {}, annotations: READ_ONLY
   }, async () => {
     const courses = listCourses(userId);
@@ -255,31 +255,33 @@ export function buildServer(who, { onChange, baseUrl = "", local = false } = {})
       title: "Upload a file into a course",
       description: `Add a file to one of the student's courses, where they can read and mark it in the study workspace. Send exactly one of: ` +
         (local ? `\`path\` (the full path of a PDF or Markdown file on the student's computer, up to ${mb} MB, e.g. "~/Downloads/Lecture09.pdf"; the app reads it directly, so this is the way to add a file the student has on their computer: ask them where it is if you don't know), ` : "") +
-        `\`markdown\` (notes, a summary or practice sheet you wrote, up to 1 MB of text), \`url\` (a public https link to a PDF, up to ${mb} MB; the app downloads it, no redirects or sign-ins) or \`pdf_base64\` (only for a tiny PDF, up to ${MAX_BASE64_PDF / 1048576} MB). Upload only what the student asks for. Returns the new file's item_id for get_pages and add_flashcard.`,
+        `\`markdown\` (notes, a summary or practice sheet you wrote, up to 1 MB of text), \`url\` (a public https link to a PDF, up to ${mb} MB; the app downloads it, no redirects or sign-ins) or \`pdf_base64\` (only for a tiny PDF, up to ${MAX_BASE64_PDF / 1048576} MB). Upload only what the student asks for. Without \`section\` the file goes into the section of the lecture just before it (the answer says which), so tell the student and offer to change it. Returns the new file's item_id for get_pages and add_flashcard.`,
       inputSchema: {
         course_id: z.string().max(100).describe("Course id from list_courses or create_course"),
         kind: z.enum(Object.keys(KIND_LABEL)).describe("slides · exslides (exercise slides) · lecture (lecture notes) · exercise (exercise sheet) · doc (anything else, e.g. your notes)"),
         title: z.string().trim().min(2).max(200).describe("e.g. \"Lecture 5: LU decomposition\""),
         number: z.number().int().min(0).max(999).optional().describe("Lecture or sheet number, for ordering"),
         filename: z.string().max(120).optional(),
+        section: z.string().max(40).nullable().optional().describe("Section to put it in (at most 16 characters). Leave out to use the section of the lecture just before it; null for none"),
         ...(local ? { path: z.string().max(1024).optional().describe("Full path of a .pdf or .md file in the student's home folder") } : {}),
         markdown: z.string().max(1048576).optional(),
         pdf_base64: z.string().max(Math.ceil(MAX_BASE64_PDF * 4 / 3) + 16).optional(),
         url: z.string().url().max(2000).optional()
       }, annotations: ADDS_FROM_WEB
-    }, change(({ course_id, kind, title, number, filename, path, markdown, pdf_base64, url }) =>
-      uploadFile(ctx, { courseId: course_id, kind, title, number, filename, localPath: local ? path : undefined, markdown, pdfBase64: pdf_base64, url })));
+    }, change(({ course_id, kind, title, number, filename, section, path, markdown, pdf_base64, url }) =>
+      uploadFile(ctx, { courseId: course_id, kind, title, number, filename, part: section, localPath: local ? path : undefined, markdown, pdfBase64: pdf_base64, url })));
 
     server.registerTool("update_item", {
-      title: "Rename a course file",
-      description: "Change a course file's title, lecture or sheet number, or kind, e.g. a placeholder title like \"Lecture10\" to the lecture's real topic (read its first pages to find it). The file, its pages, marks and reading progress stay the same. Send only what should change; number null removes the number. Can be undone with undo_change.",
+      title: "Rename a course file or set its section",
+      description: "Change a course file's title, lecture or sheet number, kind or section, e.g. a placeholder title like \"Lecture10\" to the lecture's real topic (read its first pages to find it), or move it into the course's \"Interpolation\" section. list_courses shows each course's sections and which files have none. Suggest a section and set it only after the student agrees; a section name that doesn't exist yet creates a new one, so only use one the student asked for. The file, its pages, marks and reading progress stay the same. Send only what should change; number null removes the number, section null takes it out of its section. Can be undone with undo_change.",
       inputSchema: {
         item_id: z.string().max(100).describe("File id from list_courses"),
         title: z.string().trim().min(2).max(200).optional().describe("e.g. \"Newton Interpolation\""),
         number: z.number().int().min(0).max(999).nullable().optional().describe("Lecture or sheet number, for ordering"),
-        kind: z.enum(Object.keys(KIND_LABEL)).optional().describe("slides · exslides · lecture · exercise · doc")
+        kind: z.enum(Object.keys(KIND_LABEL)).optional().describe("slides · exslides · lecture · exercise · doc"),
+        section: z.string().max(40).nullable().optional().describe("Section (the app's \"Part of the course\"), at most 16 characters: an existing one from list_courses, or a new one the student agreed to")
       }, annotations: { ...ADDS, idempotentHint: true }
-    }, change(({ item_id, title, number, kind }) => updateItem(ctx, { itemId: item_id, title, number, kind })));
+    }, change(({ item_id, title, number, kind, section }) => updateItem(ctx, { itemId: item_id, title, number, kind, part: section })));
 
     server.registerTool("undo_change", {
       title: "Undo a change",

@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { db, assetPath } from "./db.js";
-import { findItem, locateQuote, filePageCount, KIND_LABEL } from "./study.js";
+import { findItem, locateQuote, filePageCount, KIND_LABEL, normPart, inheritPart, MAX_PART } from "./study.js";
 import { publicFetch } from "./netguard.js";
 
 const DAY = 864e5;
@@ -154,11 +154,21 @@ export function createCourse(ctx, { title, lecturer, term }) {
   return commitTx(ctx, () => ({ tool: "create_course", summary: `New course “${t}”`, col: "library", id, before: null, after: c, result: { courseId: id } }));
 }
 
-// ---------- Rename a course file ----------
-// Changes only a file's title, number and kind (e.g. a placeholder "Lecture10" to "Newton Interpolation"). The
-// file itself, its pages, marks and progress stay as they are, and the old values are logged so it can be undone.
-export function updateItem(ctx, { itemId, title, number, kind }) {
-  if (title === undefined && number === undefined && kind === undefined) throw fail("Send at least one of title, number or kind.");
+// a section name from a tool call: "" or null clears it, anything else is normalized and at most MAX_PART characters
+function cleanPart(v) {
+  if (v === null) return "";
+  const p = normPart(v);
+  if (p.length > MAX_PART) throw fail(`Section names are at most ${MAX_PART} characters (e.g. "Interpolation", "LSE"). Use a shorter one.`);
+  return p;
+}
+
+// ---------- Rename a course file or move it to a section ----------
+// Changes only a file's title, number, kind and section (e.g. a placeholder "Lecture10" to "Newton Interpolation",
+// in the "Interpolation" section). The file itself, its pages, marks and progress stay as they are, and the old
+// values are logged so it can be undone.
+export function updateItem(ctx, { itemId, title, number, kind, part }) {
+  if (title === undefined && number === undefined && kind === undefined && part === undefined) throw fail("Send at least one of title, number, kind or section.");
+  const newPart = part === undefined ? undefined : cleanPart(part);
   if (kind !== undefined && !Object.hasOwn(KIND_LABEL, kind)) throw fail("Unknown kind. Use slides, exslides, lecture, exercise or doc.");
   return commitTx(ctx, () => {
     const id = String(itemId || "");
@@ -172,12 +182,15 @@ export function updateItem(ctx, { itemId, title, number, kind }) {
     }
     if (number !== undefined) after.number = number === null ? null : number;
     if (kind !== undefined) after.kind = kind;
-    const changed = ["title", "number", "kind"].filter(k => after[k] !== before[k]);
+    if (newPart !== undefined) { if (newPart) after.part = newPart; else delete after.part; }
+    const changed = ["title", "number", "kind", "part"].filter(k => (after[k] ?? null) !== (before[k] ?? null));
     if (!changed.length) throw fail("Nothing to change: the file already has those values.");
     const was = before.title || "Untitled";
     return { tool: "update_item", col: "library", id, before, after,
-      summary: changed.includes("title") ? `Renamed “${was}” to “${after.title}”` : `Updated ${changed.join(" and ")} of “${was}”`,
-      result: { itemId: id, title: after.title, number: after.number ?? null, kind: after.kind } };
+      summary: changed.includes("title") ? `Renamed “${was}” to “${after.title}”`
+        : changed.length === 1 && changed[0] === "part" ? (after.part ? `Moved “${was}” to section “${after.part}”` : `Took “${was}” out of its section`)
+        : `Updated ${changed.map(k => k === "part" ? "section" : k).join(" and ")} of “${was}”`,
+      result: { itemId: id, title: after.title, number: after.number ?? null, kind: after.kind, section: after.part || null } };
   });
 }
 
@@ -254,7 +267,8 @@ function target(userId, { courseId, kind, title }) {
   if (t.length < 2) throw fail("Give the file a title.");
   return { course, t };
 }
-async function uploadOne(ctx, { courseId, kind, title, number, filename, markdown, pdfBase64, url, localPath }) {
+async function uploadOne(ctx, { courseId, kind, title, number, filename, markdown, pdfBase64, url, localPath, part }) {
+  const givenPart = part === undefined ? undefined : cleanPart(part);
   const sources = [markdown, pdfBase64, url, localPath].filter(v => typeof v === "string" && v.length).length;
   if (sources !== 1) throw fail("Send exactly one of path, markdown, url or pdf_base64.");
   const { course, t } = target(ctx.userId, { courseId, kind, title });
@@ -304,11 +318,14 @@ async function uploadOne(ctx, { courseId, kind, title, number, filename, markdow
     }
     const n = Number.isFinite(number) ? number : null;
     const id = rid("b-");
+    // no section given: the one the neighbouring lecture is in (the study workspace does the same)
+    const sec = givenPart !== undefined ? givenPart : inheritPart(libraryDocs(ctx.userId).filter(r => r.courseId === course.id), kind, n);
     const rec = { id, kind, courseId: course.id, title: t, author: course.author || "", year: "", number: n, themes: [], period: "", edition: "",
-      files: [fr], pages, progress: {}, source: ctx.tokenName, added: Date.now() };
+      files: [fr], pages, progress: {}, source: ctx.tokenName, added: Date.now(), ...(sec ? { part: sec } : {}) };
     return commitTx(ctx, () => ({
       tool: "upload_file", summary: `Uploaded ${KIND_LABEL[kind].toLowerCase()} “${t}” to ${course.title || "a course"}`, col: "library", id, before: null, after: rec,
-      result: { itemId: id, pages: pages || 1, size: buf.length }
+      result: { itemId: id, pages: pages || 1, size: buf.length, section: sec || null,
+        sectionChosen: givenPart !== undefined ? "given" : sec ? "same as the neighbouring lecture; confirm with the student or change it with update_item" : "none (the course has no sections)" }
     }));
   } catch (e) { drop(); throw e; }
 }

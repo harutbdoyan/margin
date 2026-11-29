@@ -611,6 +611,45 @@ test("mcp update_item: renames a placeholder title, keeps the file, and can be u
   } finally { await c.close(); await call("DELETE", "/api/settings/tokens/" + tok.id, as(A)); }
 });
 
+test("mcp sections: listed per course, set or cleared with update_item, and inherited by uploads", async () => {
+  const tok = (await call("POST", "/api/settings/tokens", as(A, { body: { name: "Sorter", scope: "write" } }))).json;
+  const c = await connect(tok.token);
+  const courses = async () => JSON.parse(unwrapMaterial((await c.callTool({ name: "list_courses", arguments: {} })).content[1].text));
+  try {
+    assert.equal((await courses()).find(x => x.id === "c1").sections, undefined, "no sections yet");
+    const before = await doc("library", "s4");
+
+    const set = JSON.parse(textOf(await c.callTool({ name: "update_item", arguments: { item_id: "s4", section: "part b" } })));
+    assert.equal(set.section, "B", "normalized like the app's Part field");
+    const c1 = (await courses()).find(x => x.id === "c1");
+    assert.deepEqual(c1.sections, [{ name: "B", files: 1, numbers: [4] }]);
+    assert.equal(c1.items.find(i => i.id === "s4").section, "B");
+    const log = (await call("GET", "/api/settings/ai-changes", { cookie: A.cookie })).json.changes;
+    assert.ok(log.some(x => x.summary === "Moved “Lecture 4” to section “B”"));
+
+    // a new lecture without a section goes where the one before it is, and says so
+    const up = JSON.parse(textOf(await c.callTool({ name: "upload_file", arguments: { course_id: "c1", kind: "slides", title: "Lecture 5 notes", number: 5, markdown: "# Lecture 5" } })));
+    assert.equal(up.section, "B"); assert.match(up.sectionChosen, /neighbouring lecture/);
+    const own = JSON.parse(textOf(await c.callTool({ name: "upload_file", arguments: { course_id: "c1", kind: "slides", title: "Lecture 6 notes", number: 6, markdown: "# Lecture 6", section: "Interpolation" } })));
+    assert.equal(own.section, "Interpolation");
+    assert.deepEqual((await courses()).find(x => x.id === "c1").sections.map(x => x.name), ["B", "Interpolation"]);
+
+    const long = await c.callTool({ name: "update_item", arguments: { item_id: "s4", section: "A very long section name" } });
+    assert.equal(long.isError, true); assert.match(textOf(long), /at most 16 characters/);
+
+    const cleared = JSON.parse(textOf(await c.callTool({ name: "update_item", arguments: { item_id: "s4", section: null } })));
+    assert.equal(cleared.section, null);
+    assert.equal((await doc("library", "s4")).part, undefined);
+    await c.callTool({ name: "undo_change", arguments: { change_id: cleared.changeId } });
+    assert.equal((await doc("library", "s4")).part, "B", "undo puts it back");
+    await c.callTool({ name: "undo_change", arguments: { change_id: set.changeId } }).catch(() => {});
+  } finally {
+    await c.close();
+    await call("PUT", "/api/db/library/s4", as(A, { body: await doc("library", "s4").then(d => { delete d.part; return d; }) })).catch(() => {});
+    await call("DELETE", "/api/settings/tokens/" + tok.id, as(A));
+  }
+});
+
 test("mcp pulling files: get_file returns the PDF itself, files are resources, download links hand out the file", async () => {
   const stored = await doc("library", "s4");
   const original = Buffer.from(await (await fetch(BASE + "/_blob/" + stored.files[0].assetId, { headers: { cookie: A.cookie } })).arrayBuffer());
