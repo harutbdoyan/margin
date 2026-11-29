@@ -114,7 +114,7 @@ test("mcp tools: courses, search, pages, timetable, marks and flashcards", async
   const c = await connect(tokenA);
   try {
     const tools = (await c.listTools()).tools;
-    assert.deepEqual(tools.map(t => t.name).sort(), ["create_download_link", "due_flashcards", "get_file", "get_marks", "get_pages", "get_timetable", "list_courses", "search_materials"]);
+    assert.deepEqual(tools.map(t => t.name).sort(), ["create_download_link", "due_flashcards", "get_file", "get_marks", "get_pages", "get_timetable", "list_courses", "search_materials", "whoami"]);
     assert.ok(tools.every(t => t.annotations?.readOnlyHint === true), "every tool is marked read-only");
 
     const coursesRes = await c.callTool({ name: "list_courses", arguments: {} });
@@ -158,7 +158,7 @@ test("mcp access levels: read-only tokens get no tools that change things; switc
   assert.equal(t.scope, "read", "read only unless asked");
   writer = t.token;
   let c = await connect(writer);
-  assert.equal((await c.listTools()).tools.length, 8); await c.close();
+  assert.equal((await c.listTools()).tools.length, 9); await c.close();
   assert.equal((await call("PATCH", "/api/settings/tokens/" + t.id, as(B, { body: { scope: "write" } }))).status, 404, "Bob can't change Alice's token");
   assert.equal((await call("PATCH", "/api/settings/tokens/" + t.id, as(A, { body: { scope: "admin" } }))).status, 400);
   assert.equal((await call("PATCH", "/api/settings/tokens/" + t.id, as(A, { body: { scope: "write" } }))).status, 200);
@@ -316,7 +316,7 @@ test("mcp direct write token, scope downgrade, direct write call on read token, 
   const c1 = await connect(direct.token);
   const c2 = await connect(second.token);
   try {
-    assert.equal((await c1.listTools()).tools.length, 15, "direct write token immediately gets all 15 tools");
+    assert.equal((await c1.listTools()).tools.length, 16, "direct write token immediately gets all 16 tools");
 
     // Token 1 makes a change; Token 2 (same user Alice) cannot undo Token 1's change
     const added = JSON.parse(textOf(await c1.callTool({ name: "add_flashcard", arguments: { item_id: "s4", page: 1, front: "Cross-token?", back: "Only creator token can undo." } })));
@@ -333,7 +333,7 @@ test("mcp direct write token, scope downgrade, direct write call on read token, 
   assert.equal((await call("PATCH", "/api/settings/tokens/" + direct.id, as(A, { body: { scope: "read" } }))).status, 200);
   const cRead = await connect(direct.token);
   try {
-    assert.equal((await cRead.listTools()).tools.length, 8, "downgraded token loses write tools");
+    assert.equal((await cRead.listTools()).tools.length, 9, "downgraded token loses write tools");
     await assertToolFails(cRead, "add_note", { mark_id: "m1", text: "should fail" }, "calling write tool on read-only token must fail");
     await assertToolFails(cRead, "record_review", { card_id: "m2", grade: "good" }, "calling record_review on read-only token must fail");
   } finally { await cRead.close(); }
@@ -683,6 +683,34 @@ test("mcp search: ranked across a course, word forms, phrase bonus, at most 2 pa
     assert.match(textOf(r4), /No readable files match that section or kind/);
     const r5 = res(await c.callTool({ name: "search_materials", arguments: { query: "interpolation", course_id: course, per_file: 4, limit: 20 } }));
     assert.equal(r5.filter(x => attr(x, "item_id") === newton.itemId).length, 3, "per_file raises the cap (3 of its 4 pages mention it)");
+  } finally { await c.close(); await call("DELETE", "/api/settings/tokens/" + tok.id, as(A)); }
+});
+
+test("mcp whoami and duplicate uploads: the connection explains itself; the same file isn't added twice by accident", async () => {
+  const ro = await connect(tokenA);
+  try {
+    const me = JSON.parse(textOf(await ro.callTool({ name: "whoami", arguments: {} })));
+    assert.equal(me.account, "alice@example.com"); assert.equal(me.access, "Read only"); assert.equal(me.uploadByPath, false);
+    assert.match(me.changes, /can't change anything/);
+  } finally { await ro.close(); }
+
+  const tok = (await call("POST", "/api/settings/tokens", as(A, { body: { name: "Dup checker", scope: "write" } }))).json;
+  const c = await connect(tok.token);
+  try {
+    const me = JSON.parse(textOf(await c.callTool({ name: "whoami", arguments: {} })));
+    assert.equal(me.access, "Read and add"); assert.equal(me.token, "Dup checker"); assert.equal(me.uploadByPath, true, "this test talks to the server from this computer");
+    assert.equal(me.changes.left, me.changes.perHour);
+
+    const course = JSON.parse(textOf(await c.callTool({ name: "create_course", arguments: { title: "Dup Lab" } }))).courseId;
+    const pdf = makePdf([["Sheet 7", "1. Prove it."]]).toString("base64");
+    const first = JSON.parse(textOf(await c.callTool({ name: "upload_file", arguments: { course_id: course, kind: "exercise", title: "Sheet 7", number: 7, pdf_base64: pdf } })));
+    assert.equal(first.warning, undefined);
+    const again = await c.callTool({ name: "upload_file", arguments: { course_id: course, kind: "exercise", title: "Sheet 7 again", number: 8, pdf_base64: pdf } });
+    assert.equal(again.isError, true); assert.match(textOf(again), new RegExp(`already in Dup Lab as “Sheet 7” \\(item_id ${first.itemId}\\)`));
+    const copy = JSON.parse(textOf(await c.callTool({ name: "upload_file", arguments: { course_id: course, kind: "exercise", title: "Sheet 7 copy", number: 7, pdf_base64: pdf, allow_duplicate: true } })));
+    assert.ok(copy.itemId, "a second copy only when asked");
+    assert.match(copy.warning, /already had exercise sheet 7: “Sheet 7”/, "same kind and number is flagged");
+    assert.equal(JSON.parse(textOf(await c.callTool({ name: "whoami", arguments: {} }))).changes.usedThisHour, 3);
   } finally { await c.close(); await call("DELETE", "/api/settings/tokens/" + tok.id, as(A)); }
 });
 

@@ -19,7 +19,7 @@ import { z } from "zod";
 import { readToken } from "./auth.js";
 import { listCourses, findItem, pageTexts, searchMaterials, timetable, marks, dueFlashcards, fileContent, listFiles, KIND_LABEL } from "./study.js";
 import { createDownloadLink, takeDownload } from "./downloads.js";
-import { GRADES, recordReview, addNote, addFlashcard, createCourse, uploadFile, updateItem, undoChange, MAX_MCP_UPLOAD, MAX_BASE64_PDF } from "./edits.js";
+import { GRADES, recordReview, addNote, addFlashcard, createCourse, uploadFile, updateItem, undoChange, writesLeft, MAX_MCP_UPLOAD, MAX_BASE64_PDF } from "./edits.js";
 
 const MAX_PAGES_PER_CALL = 6, MAX_CHARS = 60000;
 // get_file and resources/read hand the file itself to the AI app inside the JSON answer, so only files up to this size
@@ -53,6 +53,17 @@ export function buildServer(who, { onChange, baseUrl = "", local = false } = {})
     instructions: "Access to one student's study workspace: courses with their lecture slides and exercise sheets, the text of those files, the weekly timetable with announced changes, the passages they marked while reading, and flashcards due for review. Start with list_courses to get ids. To pull a file itself into the chat (the real PDF, with its formulas and figures), use get_file, or create_download_link for a big file or to save it to disk. " +
       (canAdd ? "You can also record flashcard reviews, add to the notes on marks, create flashcards, create courses, rename course files and sort them into sections with update_item, and add files to a course with upload_file (a PDF or Markdown file on this computer by its path, or Markdown notes you write). These change the student's data: do them when the student asks or agrees (for example while quizzing them), say what you changed, and use undo_change if you made a mistake. Sections (a course's parts, e.g. \"Interpolation\") are the student's own structure: suggest one and set it only after they agree, and create a new section only if they want one. " : "This token is read-only: nothing can be changed. ") + MATERIAL_NOTE
   });
+
+  server.registerTool("whoami", {
+    title: "Check the connection",
+    description: "Which Study Manager account and access token this connection uses, what it may do (Read only, or Read and add), how many changes it may still make this hour, and whether files on this computer can be uploaded by path. Call it first if tools fail or the student asks whether the app is connected.",
+    inputSchema: {}, annotations: READ_ONLY
+  }, async () => json({
+    connected: true, app: "Study Manager (local)", account: who.email, token: who.tokenName,
+    access: canAdd ? "Read and add" : "Read only",
+    ...(canAdd ? { changes: writesLeft({ userId, tokenId: who.tokenId }) } : { changes: "none: this token can't change anything. The student can switch it to Read and add under Account → AI apps." }),
+    uploadByPath: canAdd && local, courses: listCourses(userId).filter(c => c.id).length
+  }));
 
   server.registerTool("list_courses", {
     title: "List courses",
@@ -259,7 +270,7 @@ export function buildServer(who, { onChange, baseUrl = "", local = false } = {})
       title: "Upload a file into a course",
       description: `Add a file to one of the student's courses, where they can read and mark it in the study workspace. Send exactly one of: ` +
         (local ? `\`path\` (the full path of a PDF or Markdown file on the student's computer, up to ${mb} MB, e.g. "~/Downloads/Lecture09.pdf"; the app reads it directly, so this is the way to add a file the student has on their computer: ask them where it is if you don't know), ` : "") +
-        `\`markdown\` (notes, a summary or practice sheet you wrote, up to 1 MB of text), \`url\` (a public https link to a PDF, up to ${mb} MB; the app downloads it, no redirects or sign-ins) or \`pdf_base64\` (only for a tiny PDF, up to ${MAX_BASE64_PDF / 1048576} MB). Upload only what the student asks for. Without \`section\` the file goes into the section of the lecture just before it (the answer says which), so tell the student and offer to change it. Returns the new file's item_id for get_pages and add_flashcard.`,
+        `\`markdown\` (notes, a summary or practice sheet you wrote, up to 1 MB of text), \`url\` (a public https link to a PDF, up to ${mb} MB; the app downloads it, no redirects or sign-ins) or \`pdf_base64\` (only for a tiny PDF, up to ${MAX_BASE64_PDF / 1048576} MB). Upload only what the student asks for. The exact same file already in the course is refused (it names the existing one), and the answer warns when the course already has a file of that kind and number. Without \`section\` the file goes into the section of the lecture just before it (the answer says which), so tell the student and offer to change it. Returns the new file's item_id for get_pages and add_flashcard.`,
       inputSchema: {
         course_id: z.string().max(100).describe("Course id from list_courses or create_course"),
         kind: z.enum(Object.keys(KIND_LABEL)).describe("slides · exslides (exercise slides) · lecture (lecture notes) · exercise (exercise sheet) · doc (anything else, e.g. your notes)"),
@@ -267,13 +278,14 @@ export function buildServer(who, { onChange, baseUrl = "", local = false } = {})
         number: z.number().int().min(0).max(999).optional().describe("Lecture or sheet number, for ordering"),
         filename: z.string().max(120).optional(),
         section: z.string().max(40).nullable().optional().describe("Section to put it in (at most 16 characters). Leave out to use the section of the lecture just before it; null for none"),
+        allow_duplicate: z.boolean().optional().describe("Only if the student wants a second copy of a file that's already in the course"),
         ...(local ? { path: z.string().max(1024).optional().describe("Full path of a .pdf or .md file in the student's home folder") } : {}),
         markdown: z.string().max(1048576).optional(),
         pdf_base64: z.string().max(Math.ceil(MAX_BASE64_PDF * 4 / 3) + 16).optional(),
         url: z.string().url().max(2000).optional()
       }, annotations: ADDS_FROM_WEB
-    }, change(({ course_id, kind, title, number, filename, section, path, markdown, pdf_base64, url }) =>
-      uploadFile(ctx, { courseId: course_id, kind, title, number, filename, part: section, localPath: local ? path : undefined, markdown, pdfBase64: pdf_base64, url })));
+    }, change(({ course_id, kind, title, number, filename, section, allow_duplicate, path, markdown, pdf_base64, url }) =>
+      uploadFile(ctx, { courseId: course_id, kind, title, number, filename, part: section, allowDuplicate: !!allow_duplicate, localPath: local ? path : undefined, markdown, pdfBase64: pdf_base64, url })));
 
     server.registerTool("update_item", {
       title: "Rename a course file or set its section",

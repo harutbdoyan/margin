@@ -24,6 +24,11 @@ const writeLimit = () => {
 }; // changes per token per hour
 
 const fail = message => Object.assign(new Error(message), { friendly: true });
+// what whoami reports: how many changes this token may still make this hour
+export function writesLeft(ctx) {
+  const used = db.prepare("SELECT COUNT(*) AS n FROM ai_changes WHERE user_id = ? AND token_id = ? AND ts > ?").get(ctx.userId, ctx.tokenId, Date.now() - HOUR).n;
+  return { perHour: writeLimit(), usedThisHour: used, left: Math.max(0, writeLimit() - used) };
+}
 function getDoc(userId, col, id) {
   const r = db.prepare("SELECT data FROM docs WHERE user_id = ? AND collection = ? AND id = ?").get(userId, col, id);
   if (!r) return null;
@@ -267,7 +272,7 @@ function target(userId, { courseId, kind, title }) {
   if (t.length < 2) throw fail("Give the file a title.");
   return { course, t };
 }
-async function uploadOne(ctx, { courseId, kind, title, number, filename, markdown, pdfBase64, url, localPath, part }) {
+async function uploadOne(ctx, { courseId, kind, title, number, filename, markdown, pdfBase64, url, localPath, part, allowDuplicate = false }) {
   const givenPart = part === undefined ? undefined : cleanPart(part);
   const sources = [markdown, pdfBase64, url, localPath].filter(v => typeof v === "string" && v.length).length;
   if (sources !== 1) throw fail("Send exactly one of path, markdown, url or pdf_base64.");
@@ -297,6 +302,14 @@ async function uploadOne(ctx, { courseId, kind, title, number, filename, markdow
     if (!isPdf(buf)) throw fail("That file isn't a PDF.");
   }
   if (!buf.length) throw fail("That file is empty.");
+  // the same file already in this course: refuse unless the AI says the student wants a second copy
+  const sha = crypto.createHash("sha256").update(buf).digest("hex");
+  const sameBytes = new Set(db.prepare("SELECT id FROM assets WHERE user_id = ? AND sha256 = ?").all(ctx.userId, sha).map(r => r.id));
+  const inCourse = libraryDocs(ctx.userId).filter(r => r.courseId === course.id && r.kind !== "course");
+  const twin = sameBytes.size && inCourse.find(r => (r.files || []).some(f => sameBytes.has(f.assetId)));
+  if (twin && !allowDuplicate) throw fail(`This exact file is already in ${course.title || "the course"} as “${twin.title || "Untitled"}” (item_id ${twin.id}). Tell the student; send allow_duplicate: true only if they want a second copy.`);
+  const n0 = Number.isFinite(number) ? number : null;
+  const sameSlot = n0 != null && inCourse.find(r => r.kind === kind && Number(r.number) === n0);
   const used = db.prepare("SELECT COALESCE(SUM(size), 0) AS s FROM assets WHERE user_id = ?").get(ctx.userId).s;
   if (used + buf.length > QUOTA()) throw fail("Your storage is full. Remove some files in the app first.");
 
@@ -305,7 +318,7 @@ async function uploadOne(ctx, { courseId, kind, title, number, filename, markdow
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   fs.writeFileSync(file, buf, { mode: 0o600 });
   db.prepare("INSERT INTO assets (id, user_id, type, size, sha256, created) VALUES (?, ?, ?, ?, ?, ?)")
-    .run(assetId, ctx.userId, type, buf.length, crypto.createHash("sha256").update(buf).digest("hex"), Date.now());
+    .run(assetId, ctx.userId, type, buf.length, sha, Date.now());
   const drop = () => { db.prepare("DELETE FROM assets WHERE id = ? AND user_id = ?").run(assetId, ctx.userId); fs.rmSync(file, { force: true }); };
   try {
     const ext = type === "text/markdown" ? ".md" : ".pdf";
@@ -325,7 +338,8 @@ async function uploadOne(ctx, { courseId, kind, title, number, filename, markdow
     return commitTx(ctx, () => ({
       tool: "upload_file", summary: `Uploaded ${KIND_LABEL[kind].toLowerCase()} “${t}” to ${course.title || "a course"}`, col: "library", id, before: null, after: rec,
       result: { itemId: id, pages: pages || 1, size: buf.length, section: sec || null,
-        sectionChosen: givenPart !== undefined ? "given" : sec ? "same as the neighbouring lecture; confirm with the student or change it with update_item" : "none (the course has no sections)" }
+        sectionChosen: givenPart !== undefined ? "given" : sec ? "same as the neighbouring lecture; confirm with the student or change it with update_item" : "none (the course has no sections)",
+        ...(sameSlot ? { warning: `The course already had ${KIND_LABEL[kind].toLowerCase()} ${n0}: “${sameSlot.title || "Untitled"}” (item_id ${sameSlot.id}). Check with the student that both should stay; undo_change removes this upload.` } : {}) }
     }));
   } catch (e) { drop(); throw e; }
 }
