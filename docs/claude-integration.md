@@ -62,7 +62,7 @@ For Claude Code, add `--claude-code` to step 1: it registers the same bridge (re
 | Your files | Never leave your Mac except what you pull into a chat | The app must be hosted where Anthropic can reach it |
 | Uploading a file by its path | Yes | No (the server isn't your computer) |
 
-The local bridge needs neither a public address nor OAuth and keeps the app off the internet. That's why it's the supported way. See [Remote mode](#remote-mode-not-built) for what a connector would take.
+The local bridge needs neither a public address nor OAuth and keeps the app off the internet. That's why it's the only supported way (see [Local only, by design](#local-only-by-design)).
 
 ## Troubleshooting
 
@@ -77,13 +77,6 @@ The local bridge needs neither a public address nor OAuth and keeps the app off 
 | No tools at all | Study Manager isn't running (`npm start`), or `npx` isn't on the PATH Claude starts with (install Node.js 22+). |
 | A claude.ai custom connector can't reach `localhost` | Expected: connectors are reached from Anthropic's servers. Use the plugin in the desktop app. |
 
-## Remote mode (not built)
+## Local only, by design
 
-To work as a claude.ai custom connector, from any device, the app would need:
-
-1. **Public HTTPS hosting**: a server or a tunnel (e.g. Cloudflare Tunnel) with a fixed address, `HOST` behind a reverse proxy, `TRUST_PROXY` and `ALLOWED_HOSTS` set.
-2. **OAuth 2.1 for MCP**: protected-resource and authorization-server metadata under `/.well-known/`, authorization-code flow with PKCE, dynamic client registration, a consent page using the existing login, short-lived access tokens with refresh tokens, and per-client scopes mapped to **Read only** and **Read and add**.
-3. **A smaller surface**: uploading by path off (it already is for proxied requests), stricter rate limits, an audit log of client sign-ins, and revocation in **Account → AI apps**.
-4. **A decision about data**: the PDFs would live on a server instead of your Mac.
-
-That's an estimated 2–4 days to do well, and it puts an internet-facing sign-in in front of an app whose point is staying local. It's worth building only if other people will use it.
+Study Manager isn't meant to be hosted on the web. It listens on `127.0.0.1` (it warns at startup if `HOST` is set to anything else), and Claude reaches it only through the local bridge above, so your files and the app never face the internet. A claude.ai custom connector would need public HTTPS hosting and an OAuth sign-in, and isn't planned.
