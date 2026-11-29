@@ -135,7 +135,7 @@ If it doesn't connect, `npm run connect:claude -- --check` says what's wrong. Ho
    claude mcp add --transport http study-manager http://localhost:5178/mcp --header "Authorization: Bearer smt_…"
    ```
 
-   Other apps take the address `http://localhost:5178/mcp` (or your server's address) and the header `Authorization: Bearer smt_…`.
+   Other apps take the address `http://localhost:5178/mcp` and the header `Authorization: Bearer smt_…`.
 
 | Tool | Access | What it does |
 | --- | --- | --- |
@@ -166,7 +166,7 @@ Ask "open my Numerics lecture 4 slides" or "go through exercise sheet 3 with me"
 
 Ask "add Lecture09.pdf from my Downloads to my Numerics course as lecture 9". Claude finds the course (or creates it) and calls `upload_file` with the file's path, e.g. `~/Downloads/Lecture09.pdf`; the app reads the file straight from disk. No browser window, upload link or `curl` is involved, and it works the same in Claude Desktop and Claude Code. The file lands in the course with the title and number Claude chose, ready to read, mark and search.
 
-Uploading by path works only for an AI app on the same computer as the app: the path is offered only to requests from this computer that came through no proxy (and never with `TRUST_PROXY`). Only `.pdf` and `.md` files in your home folder are read, never ones in hidden folders (`~/.ssh`, `~/.config`, …) or `~/Library`, and links that lead out of those are followed and refused. A PDF must really be a PDF that opens.
+Uploading by path works only for an AI app running on this computer. Only `.pdf` and `.md` files in your home folder are read, never ones in hidden folders (`~/.ssh`, `~/.config`, …) or `~/Library`, and links that lead out of those are followed and refused. A PDF must really be a PDF that opens.
 
 How it's kept safe:
 - **Access per token.** Tokens are **Read only** by default (only the eight read tools). Switching a token to **Read and add** adds the seven write tools without replacing the token.
@@ -184,7 +184,7 @@ PDF text is extracted on the server with pdf.js the first time a file is searche
 
 Every account is separate: its own courses, files, marks, timetable, program and API keys.
 
-While the app is only reachable from your own computer, anyone who opens it there can sign up. Once you make it reachable from elsewhere (see [Running on a server](#running-on-a-server)), only the first account and the emails listed in `ALLOWED_EMAILS` can sign up.
+Anyone who opens the app on your computer can sign up unless you restrict sign-ups with `ALLOWED_EMAILS`.
 
 ## Configuration
 
@@ -197,10 +197,6 @@ Settings go in a `.env` file in the project folder. Copy `.env.example` to start
 | `PORT` | Port to listen on (default `5178`) |
 | `DATA_DIR` | Folder for the database, files and encryption key (default `./data`) |
 | `OPEN_BROWSER` | Set to `0` to stop `npm start` from opening the browser |
-| `HOST` | Address to listen on (default `127.0.0.1`) |
-| `ALLOWED_HOSTS` | Extra `host:port` names the app answers to, e.g. behind a reverse proxy |
-| `TRUST_PROXY` | Behind a reverse proxy: the number of proxies in front (`1`), or their addresses (`loopback`, `10.0.0.0/8`). Then rate limits count each visitor, not the proxy |
-| `COOKIE_SECURE` | Set to `1` when served over HTTPS |
 | `MONTHLY_CAP_USD` | Default monthly spending limit for Claude (also settable in the app) |
 | `MCP_RATE_LIMIT` | Requests per minute per MCP access token (default `120`) |
 | `MCP_WRITE_LIMIT` | Changes per hour per "Read and add" MCP access token (default `60`) |
@@ -210,20 +206,9 @@ Settings go in a `.env` file in the project folder. Copy `.env.example` to start
 | `MAX_STREAMS` | Maximum open live-update (SSE) tabs or devices per account (default `20`) |
 | `QUOTA_GB` | Storage limit per account (default `20`) |
 | `APP_SECRET` | 64 hex characters used to encrypt API keys; otherwise `secret.key` is generated |
-| `ALLOW_CUSTOM_AI` | Set to `1` to let every account use the Other provider even when the app is reachable from other computers (otherwise only the first account can then) |
 | `ELEARNING_ORIGINS` | Comma-separated `https://` sites, such as your university eLearning, allowed to send slides straight into the app |
 
-## Running on a server
-
-By default the app only listens on `127.0.0.1`. To use it from your phone or another computer, put it behind HTTPS, for example with a reverse proxy, and set:
-
-```bash
-HOST=0.0.0.0              # or the interface your proxy connects to
-ALLOWED_HOSTS=study.example.com
-COOKIE_SECURE=1
-TRUST_PROXY=1             # if a reverse proxy is in front
-ALLOWED_EMAILS=you@example.com,friend@example.com
-```
+The app stays on `127.0.0.1` by design and is not meant to be hosted on the web.
 
 ## Your data and backups
 
@@ -248,7 +233,7 @@ If the project is in a folder that syncs to the cloud (such as an iCloud Desktop
 
 ## Security
 
-- Listens on `127.0.0.1` only by default, and rejects requests for unknown host names (protects against DNS rebinding).
+- Listens on `127.0.0.1` only, and rejects requests for unknown host names (protects against DNS rebinding).
 - Passwords are hashed with scrypt. Sessions use random tokens, stored hashed, in HttpOnly SameSite=Strict cookies.
 - Sign-in is rate-limited, and an account locks for a while after repeated wrong passwords.
 - Every request that changes data needs a CSRF token and must come from the app's own origin.
@@ -258,7 +243,15 @@ If the project is in a folder that syncs to the cloud (such as an iCloud Desktop
 - Live updates between tabs stop when the session ends (sign-out or a password change), and each account can keep 20 open.
 - Every record and file belongs to one account, and every database query is limited to it.
 - API keys are encrypted with AES-256-GCM. The browser only sends prompts; the server adds the key.
-- The Other provider makes the server connect to the address you enter. Every account can use it while the app runs only on your computer; once it's reachable from elsewhere, only the first account can, unless `ALLOW_CUSTOM_AI=1`. Cloud metadata addresses (169.254.x.x, fe80::, Alibaba's 100.100.100.200, metadata.google.internal, in any spelling, including IPv4-mapped, NAT64 and IPv4-translated IPv6) are refused when the address is saved, and checked again on the address each connection actually uses, so a DNS server can't answer the check with one address and the connection with another. Redirects are refused. Its key is only ever sent to the address it was saved for.
+- The Other provider makes the server connect to the address you enter. Cloud metadata addresses (169.254.x.x, fe80::, Alibaba's 100.100.100.200, metadata.google.internal, in any spelling, including IPv4-mapped, NAT64 and IPv4-translated IPv6) are refused when the address is saved, and checked again on the address each connection actually uses, so a DNS server can't answer the check with one address and the connection with another. Redirects are refused. Its key is only ever sent to the address it was saved for.
+
+## Design decisions
+
+- **Local MCP bridge instead of a claude.ai connector.** The Claude plugin runs `mcp-remote` locally over stdio to `http://localhost:5178/mcp`. A claude.ai custom connector would require public HTTPS hosting and OAuth 2.1; the local bridge keeps the app on `127.0.0.1` and off the internet (see [docs/claude-integration.md](docs/claude-integration.md)).
+- **AI changes are add-only, logged and undoable.** MCP write tools never delete data or overwrite file contents. Every change stores before and after snapshots, appears under **Account → AI apps**, and can be undone unless you edited the item since.
+- **Hashed tokens kept out of config files.** MCP access tokens are stored in the database only as SHA-256 hashes (compared in constant time). The Claude plugin reads the raw token from `~/.config/study-manager/token` (`600` permissions) at startup, so tokens never sit in the repo or in config files.
+- **File text wrapped in `<material>` tags.** Extracted text returned by MCP tools is wrapped in `<material>` tags (with closing tags escaped) and marked as course content rather than instructions, reducing prompt-injection risk from PDFs.
+- **Per-task model routing on the server.** Every AI call sends a task name, and `server/models.js` picks the model, effort and budget on the server. The browser cannot request an arbitrary model or spend tier.
 
 ## Development
 
